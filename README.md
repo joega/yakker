@@ -49,7 +49,13 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## What’s new in 1.8
+## What’s new in 1.8.1
+
+Omarchy 4.6 compatibility checks uncovered a schedule-editor focus race. Save
+now keeps focus and stays visible above the playback controls after a resize.
+See the [v1.8.1 release notes](docs/releases/1.8.1.md) for validation details.
+
+### Also in 1.8
 
 Recovered recording parts now share one expandable library entry, with Resume
 opening the right part. The station picker adds **All / Sports / News** and
@@ -73,8 +79,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.8.0-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.8.0-linux-amd64.tar.gz
+sha256sum -c yakker-1.8.1-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.8.1-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
