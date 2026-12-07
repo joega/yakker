@@ -34,7 +34,7 @@ func installFixture(t *testing.T) (string, string) {
 			t.Fatal(err)
 		}
 		mode := os.FileMode(0644)
-		if name == "yakker-controller" {
+		if name == "yakker-controller" || name == "yakker" {
 			mode = 0755
 		}
 		if err := os.WriteFile(path, []byte("original "+name), mode); err != nil {

@@ -52,7 +52,7 @@ def main():
             shutil.copy2(SMOKE / "KeyboardPanel.qml", qs / "Ui/KeyboardPanel.qml")
         for name in ("Commons", "services"):
             (qs / name).symlink_to(shell / name, target_is_directory=True)
-        for name in ("BarWidget.qml", "Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "qmldir"):
+        for name in ("UpdateCard.qml", "UpdateService.qml", "manifest.json", "BarWidget.qml", "Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "qmldir"):
             shutil.copy2(ROOT / name, plugin / name)
         (plugin / "assets").symlink_to(ROOT / "assets", target_is_directory=True)
         bar_widget = plugin / "BarWidget.qml"
@@ -82,6 +82,7 @@ def main():
   property alias testMute: muteButton
   property alias testConnectionState: connectionState
   property alias testDockRetry: dockRetry
+  property alias testUpdates: updatesCard
   property alias testView: recordingsView
   property alias testCatcher: keyCatcher
   property alias testListenButton: listenButton
@@ -193,11 +194,12 @@ def main():
         (plugin / "stations.json").write_text(json.dumps(stations))
         env = os.environ.copy()
         env.pop("QT_QPA_PLATFORMTHEME", None)
-        env.update(XDG_RUNTIME_DIR=str(runtime), XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(config),
+        env.update(XDG_RUNTIME_DIR=str(runtime), XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(config), XDG_STATE_HOME=str(base / "state"),
                    QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QML_XHR_ALLOW_FILE_READ="1",
                    QML_IMPORT_PATH=str(imports), GOCACHE=env.get("GOCACHE", str(cache)), CGO_ENABLED="0",
                    PATH=str(bin_dir) + os.pathsep + env["PATH"], YAKKER_NOTIFICATION_LOG=str(base / "notifications.log"))
         subprocess.run(["go", "build", "-o", str(plugin / "yakker-controller"), "./cmd/yakker-controller"], cwd=ROOT, env=env, check=True)
+        subprocess.run(["go", "build", "-o", str(plugin / "yakker"), "./cmd/yakker"], cwd=ROOT, env=env, check=True)
         (bin_dir / "mpv").write_text('#!/bin/sh\nexec /usr/bin/mpv --ao=null "$@"\n')
         (bin_dir / "mpv").chmod(0o755)
         (bin_dir / "notify-send").write_text('#!/usr/bin/env python3\nimport json, os, sys\nwith open(os.environ["YAKKER_NOTIFICATION_LOG"], "a") as output:\n    output.write(json.dumps(sys.argv[1:]) + "\\n")\n')

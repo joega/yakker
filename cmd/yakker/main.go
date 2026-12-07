@@ -20,6 +20,7 @@ const usage = `Usage: yakker <command>
   tui [options]     Open the interactive radio player
   listen [options]  Listen independently of the Omarchy widget
   install           Install the built widget locally
+  update [options]  Check for or install a verified widget update
 
 Try: yakker tui --volume 60
      yakker listen --list-stations
@@ -42,7 +43,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, logs io.Wr
 		fmt.Fprint(output, usage)
 		return 0
 	}
-	if args[0] != "listen" && args[0] != "tui" && len(args) != 1 {
+	if args[0] != "listen" && args[0] != "tui" && args[0] != "update" && len(args) != 1 {
 		fmt.Fprintln(logs, "yakker: unexpected arguments")
 		return 2
 	}
@@ -55,6 +56,8 @@ func run(ctx context.Context, args []string, input io.Reader, output, logs io.Wr
 			err = tool.Listen(ctx, root, args[1:], input, output, logs)
 		case "install":
 			err = tool.Install(root)
+		case "update":
+			err = tool.Update(ctx, root, args[1:], output)
 		default:
 			err = fmt.Errorf("unknown command %q; try yakker --help", args[0])
 		}

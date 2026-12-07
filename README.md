@@ -121,6 +121,46 @@ are also incompatible with v1.6.0. Keep the index backup with the previous plugi
 for rollback. Plugin backups contain code, not recording metadata.
 Restoring an older index hides recordings added since that backup.
 
+## App updates
+
+Open **Settings → Listening → App updates** to see the installed version, check
+for a release, or choose **Update and restart**. The bar tooltip also announces
+an available update. Updates restart the Omarchy shell; finish active recordings
+and stop listening first. A capture due within three minutes, including padding,
+also postpones installation.
+
+Daily checks are on by default while the widget runs. Turn **Daily checks**
+off in the same section to check only when asked. Checks read the official GitHub
+release API and the repository's `packaging/release-lock.json`; downloads start
+only when you choose to update. Automatic checks stay quiet offline and retain
+the last useful notice. All monitors share one saved daily deadline.
+
+The separate update helper verifies the repository pin, archive size and SHA-256,
+source revision, platform, and the complete runtime inventory before replacing
+anything. Updates use an atomic directory exchange, retain the previous plugin,
+and roll back if the new controller cannot start. Reopening the widget recovers
+an interrupted transaction. Locally edited or unmanaged plugin files are
+preserved and must be resolved before retrying. The source checkout or original
+extracted download stays unchanged; automatic updates affect the installed widget.
+
+This feature needs one manual installation of an updater-enabled release. Older
+releases, including 1.8.1, cannot acquire it automatically. A release published
+before its repository pin is ready is not offered for installation. Existing
+recordings, schedules, custom stations, preferences and bar placement are kept.
+
+For terminal access, run these from the installed plugin directory:
+
+```sh
+./yakker update --check
+./yakker update --apply
+```
+
+Update status, daily-check preferences, the worker lock and recovery journal are
+stored in `$XDG_STATE_HOME/yakker/updates`, or `~/.local/state/yakker/updates`.
+Fresh download staging is removed after success or failure; plugin backups stay
+in `~/.config/omarchy/plugin-backups`. Removing the plugin retains this update
+state and its backups along with your recordings and recording metadata.
+
 ## Listen
 
 Click the bar icon, choose a station, and press **Play**. Your last station and

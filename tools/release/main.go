@@ -28,6 +28,7 @@ import (
 var bundleFiles = []string{
 	"docs/yakker-bar-states.png", "docs/yakker-bar-tooltips.png",
 	"manifest.json", "qmldir", "BarWidget.qml",
+	"UpdateService.qml", "UpdateCard.qml",
 	"Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml",
 	"stations.json", "README.md", "LICENSE", "docs/releases/1.6.0.md", "docs/releases/1.7.0.md", "docs/releases/1.8.0.md", "docs/releases/1.8.1.md",
 	"assets/wbns-fm.png", "assets/wkrk-fm.webp", "assets/kwfn-fm.webp",
@@ -64,9 +65,11 @@ type module struct {
 }
 type packageInfo struct{ Module *module }
 type buildRecord struct {
-	Version  string `json:"version"`
-	Platform string `json:"platform"`
-	Go       string `json:"go"`
+	Version      string `json:"version"`
+	Platform     string `json:"platform"`
+	Go           string `json:"go"`
+	SourceCommit string `json:"sourceCommit"`
+	SourceDirty  bool   `json:"sourceDirty"`
 }
 
 var validVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$`)
@@ -156,11 +159,35 @@ func release(ctx context.Context, source, output, arch, version string) (string,
 	}
 	files["THIRD_PARTY_NOTICES.txt"] = entry{notices, 0644}
 	record := buildRecord{Version: version, Platform: "linux/" + arch, Go: runtime.Version()}
+	git := exec.CommandContext(ctx, "git", "rev-parse", "HEAD")
+	git.Dir = source
+	if revision, err := git.Output(); err == nil {
+		record.SourceCommit = strings.TrimSpace(string(revision))
+		status := exec.CommandContext(ctx, "git", "status", "--porcelain")
+		status.Dir = source
+		changes, err := status.Output()
+		record.SourceDirty = err != nil || len(changes) > 0
+	} else {
+		record.SourceDirty = true
+	}
 	data, err = json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return "", err
 	}
 	files["BUILDINFO.json"] = entry{append(data, '\n'), 0644}
+	inventory := struct {
+		SchemaVersion int               `json:"schemaVersion"`
+		Files         map[string]string `json:"files"`
+	}{1, map[string]string{}}
+	for name, file := range files {
+		hash := sha256.Sum256(file.data)
+		inventory.Files[name] = hex.EncodeToString(hash[:])
+	}
+	data, err = json.MarshalIndent(inventory, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	files["INVENTORY.json"] = entry{append(data, '\n'), 0644}
 	if err = os.MkdirAll(output, 0755); err != nil {
 		return "", err
 	}

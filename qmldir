@@ -1,4 +1,6 @@
 singleton RadioService 1.0 RadioService.qml
+singleton UpdateService 1.0 UpdateService.qml
+UpdateCard 1.0 UpdateCard.qml
 StationLogo 1.0 StationLogo.qml
 RecordingsView 1.0 RecordingsView.qml
 FocusButton 1.0 FocusButton.qml

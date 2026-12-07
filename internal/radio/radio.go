@@ -29,6 +29,9 @@ import (
 type Station map[string]any
 
 type Status struct {
+	Version                 string              `json:"version"`
+	UpdateReady             bool                `json:"updateReady"`
+	UpdateError             string              `json:"updateError"`
 	State                   string              `json:"state"`
 	Wanted                  bool                `json:"wanted"`
 	Error                   string              `json:"error"`
@@ -260,6 +263,7 @@ type controller struct {
 	lastCheckpoint time.Time
 	sleepDeadline  time.Time
 	sleepTicker    *time.Ticker
+	updateUntil    time.Time
 }
 
 func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Writer) error {
@@ -297,6 +301,12 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 	defer lock.Close()
 	r := &controller{cfg: cfg, stations: stations, bundled: bundled, custom: custom, customPath: customPath, customLoadErr: customErr, socket: filepath.Join(dir, "mpv.sock"), events: make(chan playerEvent, 64), output: json.NewEncoder(output), logs: logs,
 		state: Status{State: "stopped", PlaybackKind: "live", PlaybackSpeed: 1, Volume: 65, Station: Station{}, Stations: stations, BufferMinutes: int(cfg.DVRWindow / time.Minute)}}
+	if raw, err := os.ReadFile(filepath.Join(filepath.Dir(cfg.StationFile), "manifest.json")); err == nil && len(raw) <= 16384 {
+		var manifest struct{ ID, Version string }
+		if json.Unmarshal(raw, &manifest) == nil && manifest.ID == PluginID {
+			r.state.Version = manifest.Version
+		}
+	}
 	if customErr != nil {
 		r.state.CustomStationError = "Unable to load custom stations; repair the file and restart Yakker."
 	}
@@ -420,6 +430,7 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 }
 
 func (r *controller) publish() error {
+	r.state.UpdateReady = time.Now().Before(r.updateUntil)
 	if r.writeErr == nil {
 		r.writeErr = r.output.Encode(r.state)
 	}
@@ -461,7 +472,27 @@ func (r *controller) command(raw []byte) (bool, error) {
 	}
 	var action string
 	_ = json.Unmarshal(data["action"], &action)
+	if time.Now().Before(r.updateUntil) && action != "status" && action != "cancelUpdate" && action != "prepareUpdate" && action != "quit" {
+		return false, errors.New("Yakker is restarting for an update; try again shortly")
+	}
 	switch action {
+	case "prepareUpdate":
+		r.state.UpdateError = ""
+		if r.state.Wanted {
+			r.state.UpdateError = "Stop listening before updating."
+		} else if r.recorder == nil {
+			r.state.UpdateError = "Recording status is unavailable. Restart Yakker before updating."
+		} else if err := r.recorder.ReserveUpdate(); err != nil {
+			r.state.UpdateError = err.Error()
+		} else {
+			r.updateUntil = time.Now().Add(30 * time.Second)
+		}
+	case "cancelUpdate":
+		r.updateUntil = time.Time{}
+		r.state.UpdateError = ""
+		if r.recorder != nil {
+			r.recorder.ReleaseUpdate()
+		}
 	case "previewSchedule":
 		r.previewScheduleCommand(data)
 	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording":

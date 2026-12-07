@@ -22,6 +22,18 @@ ShellRoot {
       onReleased: value => sliderFixture.value = value
     }
     QtObject {
+      id: updateFixture
+      property var status: ({state:"available",installed:"1.8.1",available:"1.9.0",automatic:true,message:"A verified update is available."})
+      property bool checking: false
+      property bool updating: false
+      property bool available: true
+      property int checks: 0
+      property int installs: 0
+      function check() { checks++ }
+      function install() { installs++ }
+      function automatic(value) { status=Object.assign({},status,{automatic:value}) }
+    }
+    QtObject {
       id: barConfig
       property bool vertical: false
       property int barSize: 32
@@ -81,6 +93,44 @@ ShellRoot {
         tooltipFixture.grabToImage(function(result) { saved = result.saveToFile("__OUTPUT__/" + name + ".png"); done = true })
         tryVerify(function() { return done }, 5000); verify(saved)
         tooltipFixture.visible = false
+      }
+      function checkUpdates() {
+        console.log("QA: updater controls and idle protection")
+        const saved = panel.testUpdates.updater
+        const wanted = panel.radio.wanted
+        const recordings = panel.radio.recordings
+        try {
+          panel.testUpdates.updater = updateFixture
+          panel.openSettings()
+          panel.radio.wanted = false
+          panel.radio.recordings = Object.assign({},recordings,{activeCount:0})
+          verify(panel.testUpdates.installControl.enabled)
+          panel.testCatcher.forceActiveFocus(); panel.cursor = 43
+          keyClick(Qt.Key_Tab); compare(panel.cursor,44)
+          keyClick(Qt.Key_Return); compare(updateFixture.checks,1)
+          keyClick(Qt.Key_Tab); compare(panel.cursor,45)
+          keyClick(Qt.Key_Return); compare(updateFixture.installs,1)
+          keyClick(Qt.Key_Tab); compare(panel.cursor,46)
+          keyClick(Qt.Key_Return); verify(!updateFixture.status.automatic)
+          panel.radio.wanted = true; verify(!panel.testUpdates.installControl.enabled)
+          panel.radio.wanted = false; panel.radio.recordings = Object.assign({},recordings,{activeCount:1})
+          verify(!panel.testUpdates.installControl.enabled)
+          panel.radio.recordings = Object.assign({},recordings,{activeCount:0})
+          panel.testUpdates.controls[0].forceActiveFocus()
+          wait(60); capture("updates")
+          window.width=320;window.height=300
+          panel.testUpdates.installControl.forceActiveFocus();wait(100)
+          const y=panel.testUpdates.installControl.mapToItem(panel.testScroller,0,0).y
+          verify(y>=0 && y+panel.testUpdates.installControl.height<=panel.testScroller.height,"Update action hidden behind playback controls")
+          capture("updates-small")
+          updateFixture.updating=true;verify(!panel.testUpdates.controls[0].enabled && !panel.testUpdates.installControl.enabled)
+        } finally {
+          updateFixture.updating=false
+          panel.testUpdates.updater=saved
+          panel.radio.wanted=wanted;panel.radio.recordings=recordings
+          window.width=420;window.height=650
+          panel.showPlayer()
+        }
       }
       function checkBarStates() {
         const radio = panel.radio
@@ -666,6 +716,7 @@ ShellRoot {
           checkNavigationRows()
           checkPlaybackStates()
           checkBarStates()
+          checkUpdates()
           panel.radio.play(); verify(!panel.radio.wanted, "Play started without a station choice")
           panel.radio.configureSettings({stationId: "tsn-690"})
           tryVerify(function() { return panel.radio.hasStation && panel.radio.stationId === "tsn-690" }, 3000)

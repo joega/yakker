@@ -94,6 +94,7 @@ Ui.BarWidget {
       if (count > 3) captures.push("+ " + (count - 3) + " more in Library")
       groups.push(captures.join("\n"))
     }
+    if (Radio.UpdateService.available) groups.push("Yakker " + Radio.UpdateService.status.available + " available · Settings → Listening → App updates")
     groups.push("Click: player · Right-click: stations")
     return groups.join("\n\n")
   }
@@ -136,8 +137,9 @@ Ui.BarWidget {
   Component.onCompleted: Qt.callLater(function() {
     root.attached = true
     Radio.RadioService.acquire(root.settings)
+    Radio.UpdateService.acquire()
   })
-  Component.onDestruction: { if (attached) Radio.RadioService.release() }
+  Component.onDestruction: { if (attached) { Radio.RadioService.release(); Radio.UpdateService.release() } }
 
   Connections {
     target: Radio.RadioService
@@ -153,6 +155,11 @@ Ui.BarWidget {
   }
   IpcHandler {
     target: root.moduleName
+    function prepareUpdate(): void { Radio.RadioService.send({action: "prepareUpdate"}) }
+    function cancelUpdate(): void { Radio.RadioService.send({action: "cancelUpdate"}) }
+    function showUpdates(): void {
+      if (panelLoader.item) { panelLoader.item.open(); panelLoader.item.openSettings(); panelLoader.item.selectSettingsTab("listening"); Qt.callLater(function() { panelLoader.item.cursor = 44; panelLoader.item.ensureCursorVisible() }) }
+    }
     function play(): void { Radio.RadioService.play() }
     function stop(): void { Radio.RadioService.stop() }
     function pause(): void { if (!Radio.RadioService.paused) Radio.RadioService.togglePause() }
@@ -165,7 +172,8 @@ Ui.BarWidget {
     function setStation(stationId: string): void { Radio.RadioService.selectStation(stationId) }
     function chooseStation(): void { root.chooseStation() }
     function status(): string {
-      return JSON.stringify({state: Radio.RadioService.playbackState, wanted: Radio.RadioService.wanted,
+      return JSON.stringify({version: Radio.RadioService.controllerVersion, updateReady: Radio.RadioService.updateReady, updateError: Radio.RadioService.updateError, update: Radio.UpdateService.status,
+        state: Radio.RadioService.playbackState, wanted: Radio.RadioService.wanted,
         volume: Radio.RadioService.volume, muted: Radio.RadioService.muted,
         error: Radio.RadioService.error, playerPid: Radio.RadioService.playerPid,
         title: Radio.RadioService.title, stationId: Radio.RadioService.stationId,
@@ -217,6 +225,12 @@ Ui.BarWidget {
           fallbackColor: button.foreground
           // Use the shell's glyph size, rather than filling the artwork canvas.
           fallbackIconSize: Style.bar.iconSize
+        }
+        Rectangle {
+          visible: Radio.UpdateService.available
+          anchors.top: parent.top; anchors.left: parent.left
+          width: Style.space(5); height: width; radius: width / 2
+          color: Commons.Color.accent
         }
         Rectangle {
           visible: root.vertical

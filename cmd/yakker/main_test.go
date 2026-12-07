@@ -16,6 +16,7 @@ func TestCommandHelpAndArgumentErrors(t *testing.T) {
 		code     int
 		contains string
 	}{
+		{"update-help", []string{"update", "--help"}, 0, "--apply"},
 		{"help", []string{"--help"}, 0, "listen [options]"},
 		{"tui-help", []string{"tui", "--help"}, 0, "enter tune"},
 		{"tui-needs-terminal", []string{"tui"}, 1, "interactive terminal"},

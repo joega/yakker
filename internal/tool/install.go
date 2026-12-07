@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/joega/yakker/internal/radio"
+	"golang.org/x/sys/unix"
 )
 
 var installFiles = []string{
@@ -31,7 +32,7 @@ var installFiles = []string{
 	"assets/krld-fm.webp", "assets/kfan.png",
 	"assets/kiro-am.webp", "assets/sportsnet-590.png", "assets/tsn-690.png",
 	"assets/talksport.png", "assets/talksport-2.png", "assets/bbc-radio-5-live.png",
-	"assets/off-the-ball.png", "assets/README.md", "yakker-controller",
+	"assets/off-the-ball.png", "assets/README.md", "yakker-controller", "yakker", "UpdateService.qml", "UpdateCard.qml",
 	"stations.json", "README.md", "LICENSE", "docs/releases/1.6.0.md", "docs/releases/1.7.0.md", "docs/releases/1.8.0.md", "docs/releases/1.8.1.md",
 	"docs/yakker-popup.png", "docs/yakker-stations.png", "docs/yakker-dvr.png",
 	"docs/yakker-recordings.png", "docs/yakker-schedule.png", "docs/yakker-settings.png",
@@ -49,7 +50,7 @@ type installMarker struct {
 }
 
 func digest(path string) (string, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path, 32<<20)
 	if err != nil {
 		return "", err
 	}
@@ -101,10 +102,19 @@ func validateOwned(target, source string) error {
 // stageInstall validates and stages every file before replacing an owned copy.
 // It retains the previous installation and restores it if the final rename fails.
 func stageInstall(source, target string, validate func(string) error) (string, error) {
-	if err := validateOwned(target, source); err != nil {
+	return stageUpdateInstall(source, target, source, installFiles, validate, nil)
+}
+
+// owner remains the original installation source, even when a verified release
+// supplies the new files. Self-updates never rewrite the user's checkout.
+func stageUpdateInstall(source, target, owner string, files []string, validate func(string) error, beforeReplace func(string) error) (string, error) {
+	if err := validateOwned(target, owner); err != nil {
 		return "", err
 	}
-	for _, name := range installFiles {
+	for _, name := range files {
+		if !filepath.IsLocal(name) {
+			return "", fmt.Errorf("unsafe install path")
+		}
 		info, err := os.Lstat(filepath.Join(source, name))
 		if err != nil {
 			return "", err
@@ -112,8 +122,8 @@ func stageInstall(source, target string, validate func(string) error) (string, e
 		if !info.Mode().IsRegular() {
 			return "", fmt.Errorf("install source must be a regular file: %s", name)
 		}
-		if name == "yakker-controller" && info.Mode().Perm()&0111 == 0 {
-			return "", fmt.Errorf("yakker-controller is not executable; run make build first")
+		if (name == "yakker-controller" || name == "yakker") && info.Mode().Perm()&0111 == 0 {
+			return "", fmt.Errorf("%s is not executable; run make build first", name)
 		}
 	}
 	parent := filepath.Dir(target)
@@ -129,8 +139,8 @@ func stageInstall(source, target string, validate func(string) error) (string, e
 	if err = os.Mkdir(stage, 0755); err != nil {
 		return "", err
 	}
-	marker := installMarker{Source: source, Files: map[string]string{}}
-	for _, name := range installFiles {
+	marker := installMarker{Source: owner, Files: map[string]string{}}
+	for _, name := range files {
 		src := filepath.Join(source, name)
 		dst := filepath.Join(stage, name)
 		data, err := os.ReadFile(src)
@@ -164,7 +174,7 @@ func stageInstall(source, target string, validate func(string) error) (string, e
 		return "", err
 	}
 	// Recheck after staging so edits made during preparation are not overwritten.
-	if err = validateOwned(target, source); err != nil {
+	if err = validateOwned(target, owner); err != nil {
 		return "", err
 	}
 	backup := ""
@@ -174,11 +184,26 @@ func stageInstall(source, target string, validate func(string) error) (string, e
 			return "", err
 		}
 		backup = filepath.Join(backupRoot, filepath.Base(target)+"-"+time.Now().Format("20060102-150405.000000000"))
-		if err = os.Rename(target, backup); err != nil {
+		if beforeReplace != nil {
+			if err = beforeReplace(backup); err != nil {
+				return "", err
+			}
+		}
+		// Place the complete replacement beside the retained installation,
+		// then exchange directories atomically. Even a killed updater leaves
+		// a complete, launchable plugin at target and a recoverable backup.
+		if err = os.Rename(stage, backup); err != nil {
 			return "", err
 		}
+		if err = unix.Renameat2(unix.AT_FDCWD, target, unix.AT_FDCWD, backup, unix.RENAME_EXCHANGE); err != nil {
+			_ = os.Rename(backup, stage)
+			return "", fmt.Errorf("atomic plugin replacement failed: %w", err)
+		}
+		return backup, nil
 	} else if !os.IsNotExist(err) {
 		return "", err
+	} else if beforeReplace != nil {
+		return "", fmt.Errorf("the plugin was removed during update; installation left unchanged")
 	}
 	if err = os.Rename(stage, target); err != nil {
 		if backup != "" {

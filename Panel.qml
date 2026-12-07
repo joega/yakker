@@ -30,6 +30,7 @@ Ui.Panel {
   property bool confirmStationDelete: false
   property string editingStationId: ""
   readonly property var radio: Radio.RadioService
+  readonly property var updater: Radio.UpdateService
   property var scrollTarget: null
   property string sleepError: ""
   readonly property string uiFontFamily: "Adwaita Sans"
@@ -334,7 +335,12 @@ Ui.Panel {
     let order = [20,14,21,4]
     if (settingsOpen) {
       order = [30,31,32,33,4]
-      if (settingsTab === "listening") order = order.concat([40,41,42,43])
+      if (settingsTab === "listening") {
+        order = order.concat([40,41,42,43])
+        if (updatesCard.controls[0].enabled) order.push(44)
+        if (updatesCard.installControl.visible && updatesCard.installControl.enabled) order.push(45)
+        if (updatesCard.controls[2].enabled) order.push(46)
+      }
       if (captureIndicator.visible) order.push(58)
       if (dockBack.enabled) order.push(54)
       if (dockPlay.enabled) order.push(55)
@@ -371,7 +377,7 @@ Ui.Panel {
     const targets = [stationPicker, playButton, volumeSlider, muteButton, root.settingsOpen ? settingsCloseButton : settingsButton,
                      bufferPicker, stopButton, backButton, forwardButton, liveButton,
                      addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton]
-    ensureItemVisible(cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
+    ensureItemVisible(cursor >= 44 && cursor <= 46 ? updatesCard.controls[cursor - 44] : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
   }
   Connections {
     target: keyCatcher.Window.window
@@ -402,6 +408,11 @@ Ui.Panel {
     }
   }
   function activate() {
+    if (settingsOpen && settingsTab === "listening" && cursor >= 44 && cursor <= 46) {
+      const control = updatesCard.controls[cursor - 44]
+      if (control.visible && control.enabled) control.clicked()
+      return
+    }
     if (cursor === 0) stationPicker.toggle()
     else if (cursor === 1 && playButton.enabled) playButton.clicked()
     else if (cursor === 3) radio.toggleMute()
@@ -756,6 +767,17 @@ Ui.Panel {
                 Column {
                   width: parent.width
                   spacing: Style.space(8)
+                  Radio.UpdateCard {
+                    id: updatesCard
+                    width: parent.width
+                    radio: root.radio
+                    updater: root.updater
+                    ensureVisible: root.ensureItemVisible
+                    foreground: root.barForeground
+                    cursor: root.cursor
+                    virtualFocus: root.virtualFocus
+                  }
+                  Ui.PanelSeparator { width: parent.width }
                   SettingLabel { text: "Keyboard shortcuts" }
                   Grid {
                     id: shortcutGrid

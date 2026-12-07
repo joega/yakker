@@ -42,6 +42,7 @@ type Manager struct {
 	closeErr         error
 	jobs             map[string]*activeJob
 	lastNow          time.Time
+	updateUntil      time.Time
 	startCapture     func(context.Context, CaptureOptions) (captureJob, error)
 	freeBytes        func(string) (int64, error)
 	persist          func(string, diskState) error
@@ -181,6 +182,9 @@ func (m *Manager) commit(s diskState) error {
 	return nil
 }
 func (m *Manager) writable(revision int64) error {
+	if m.config.Now().Before(m.updateUntil) {
+		return errors.New("Yakker is restarting for an update; try again shortly")
+	}
 	if m.closed {
 		return errors.New("recording manager is closed")
 	}
@@ -552,6 +556,10 @@ func (m *Manager) usedLocked() int64 {
 }
 
 func (m *Manager) tickLocked() {
+	if m.config.Now().Before(m.updateUntil) {
+		m.lastNow = m.config.Now()
+		return
+	}
 	if m.closed || m.readOnly {
 		return
 	}

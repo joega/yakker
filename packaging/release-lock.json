@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "tag": "v1.8.1",
+  "sourceCommit": "39eb43551e7990d43c7ba1120a9bedd3715c9d22",
+  "archives": {
+    "amd64": {
+      "sha256": "d53f3b3c5831e68b7d488c00b5b70654cd2e961a52b7030e51ad91325c05d3bb",
+      "size": 7216074
+    },
+    "arm64": {
+      "sha256": "a44ecf6bedd511ad6226ed77158a2bf5dc5baf01c7968ad21e0d4554369ec7fa",
+      "size": 6807259
+    }
+  }
+}

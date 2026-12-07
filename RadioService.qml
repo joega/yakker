@@ -17,6 +17,9 @@ Item {
   property bool pendingPlay: false
   property int helperRestarts: 0
   property bool ready: false
+  property string controllerVersion: ""
+  property bool updateReady: false
+  property string updateError: ""
   property string playbackState: "stopped"
   property bool wanted: false
   property bool paused: false
@@ -347,6 +350,9 @@ Item {
       onRead: data => {
         try {
           const next = JSON.parse(data)
+          root.controllerVersion = String(next.version || "")
+          root.updateReady = next.updateReady === true
+          root.updateError = String(next.updateError || "")
           if (next.recordings && typeof next.recordings === "object") {
             root.recordings = next.recordings
             root.observeRecordings(next.recordings)
