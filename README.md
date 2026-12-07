@@ -62,8 +62,8 @@ upgrade details.
 ### Requirements
 
 - **Desktop widget:** Omarchy / Quattro with its native `qs.Ui` controls, plus mpv.
-  Tested with Omarchy 4.5.0, Quickshell 0.3.2, Qt 6.12, and mpv 0.41.
-- **Recording:** FFmpeg with `libopus`, and ffprobe.
+  Tested with Omarchy 4.6.0, Quickshell 0.3.2, Qt 6.12.1, and mpv 0.42.
+- **Recording:** FFmpeg with `libopus`, and ffprobe; tested with FFmpeg 9.1.
 - **Source builds:** Go 1.26+ and Make. Compiled downloads need neither.
 - **Terminal playback:** Linux, mpv, and working audio; Omarchy and Qt are optional.
 

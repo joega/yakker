@@ -208,7 +208,12 @@ Column {
     root.playbackShortcut(event.text)
     event.accepted = true
   }
-  function focusItem(item) { Qt.callLater(function() { if (!root.visible || !item.visible) return; item.forceActiveFocus(); root.ensureVisible(item) }) }
+  function focusItem(item) {
+    // Hidden editor fields can retain focus. Re-queueing that focus would
+    // steal it back from a control the user reaches before the next frame.
+    if (root.visible && item.visible && item.activeFocus) { root.ensureVisible(item); return }
+    Qt.callLater(function() { if (!root.visible || !item.visible) return; item.forceActiveFocus(); root.ensureVisible(item) })
+  }
   function beginEdit(s) {
     if (pending) return
     storageEditing = false; nowEditing = false; tab = "schedules"

@@ -992,8 +992,8 @@ ShellRoot {
           tryVerify(function() {
             const y = panel.testView.testSaveSchedule.mapToItem(panel, 0, 0).y
             const dockTop = panel.testDock.mapToItem(panel, 0, 0).y
-            return y >= 0 && y + panel.testView.testSaveSchedule.height <= dockTop
-          }, 2000, "Editor Save action was hidden behind the playback dock")
+            return panel.testView.testSaveSchedule.activeFocus && y >= 0 && y + panel.testView.testSaveSchedule.height <= dockTop
+          }, 2000, "Editor Save action lost focus or was hidden behind the playback dock")
           capture("schedule-editor-small")
           window.width = 420; window.height = 650
           panel.testView.goBack()
