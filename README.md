@@ -10,7 +10,7 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 - **Keep listening while browsing** Library, Schedules, or Settings; playback
   controls remain available and the bar shows playback and recording status.
 
-[Install](#install-locally) · [Listen](#listen) · [Recordings](#scheduled-recordings) · [Stations](#stations) · [Terminal player](#terminal-player) · [Troubleshooting](#troubleshooting)
+[Install](#install-locally) · [Updates](#app-updates) · [Listen](#listen) · [Recordings](#scheduled-recordings) · [Stations](#stations) · [Terminal player](#terminal-player) · [Troubleshooting](#troubleshooting)
 
 <table>
   <thead>
@@ -49,7 +49,15 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## What’s new in 1.8.1
+## What’s new in 1.9
+
+**Settings → Listening → App updates** adds daily checks and verified updates
+with a compact control row. Downloads start only when you choose **Update and
+restart**; active listening and recordings are protected, and failed startup
+restores the previous plugin. Install this release manually once to enable
+future in-app updates. See the [v1.9.0 release notes](docs/releases/1.9.0.md).
+
+### Also in 1.8.1
 
 Omarchy 4.6 compatibility checks uncovered a schedule-editor focus race. Save
 now keeps focus and stays visible above the playback controls after a resize.
@@ -79,8 +87,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.8.1-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.8.1-linux-amd64.tar.gz
+sha256sum -c yakker-1.9.0-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.9.0-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -143,8 +151,8 @@ an interrupted transaction. Locally edited or unmanaged plugin files are
 preserved and must be resolved before retrying. The source checkout or original
 extracted download stays unchanged; automatic updates affect the installed widget.
 
-This feature needs one manual installation of an updater-enabled release. Older
-releases, including 1.8.1, cannot acquire it automatically. A release published
+Version 1.9.0 needs one manual installation to enable future in-app updates.
+Older releases, including 1.8.1, cannot acquire it automatically. A release published
 before its repository pin is ready is not offered for installation. Existing
 recordings, schedules, custom stations, preferences and bar placement are kept.
 

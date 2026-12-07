@@ -5,10 +5,9 @@ It binds a tag and full source commit to the sizes and SHA-256 digests of both
 Linux binary archives. The GitHub latest-release API is informational; it never
 selects an unpinned download for installation.
 
-The initial pin describes published v1.8.1 for version notices. That release
-predates the updater and runtime inventory; a new updater-enabled release must
-be installed manually once. Future updates require the inventory and source
-metadata produced by the current release builder.
+Version 1.9.0 introduces the updater and runtime inventory. Users of 1.8.1 or
+earlier must install 1.9.0 manually once. Future updates require the inventory
+and source metadata produced by the current release builder.
 
 For each future stable release:
 
@@ -28,8 +27,11 @@ For each future stable release:
    source revisions, and clean-build metadata. It refuses a mismatched or dirty
    build. Verify GitHub's uploaded digests match those local archives.
 4. Replace `packaging/release-lock.json` with that generated file, review it,
-   commit it separately and push main. The updater waits during the interval
-   between release publication and this pin commit.
+   and commit it separately. A local pin commit may be prepared before publishing;
+   push it to main only after the release assets have been published and verified.
+   The release tag stays on the clean source commit used for the archives, before
+   the pin commit. The updater waits during the interval between release
+   publication and the pin becoming available on main.
 
 Do not build the archives again after generating their pin. A new archive
 requires a new verification and pin review. Preserve the old pin if publication
