@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "tag": "v1.8.1",
-  "sourceCommit": "39eb43551e7990d43c7ba1120a9bedd3715c9d22",
+  "tag": "v1.9.0",
+  "sourceCommit": "133211645a407b1cf8a1c11dc8b06d06445dc906",
   "archives": {
     "amd64": {
-      "sha256": "d53f3b3c5831e68b7d488c00b5b70654cd2e961a52b7030e51ad91325c05d3bb",
-      "size": 7216074
+      "sha256": "1307dffd076baf1d502aaebd7e4f8c24cef5d54b5aba1c289e480cf2b7b65753",
+      "size": 8603056
     },
     "arm64": {
-      "sha256": "a44ecf6bedd511ad6226ed77158a2bf5dc5baf01c7968ad21e0d4554369ec7fa",
-      "size": 6807259
+      "sha256": "bd74922036ea74258afb8b00f68daabf2827683035212039d4fe90c734626e73",
+      "size": 8066123
     }
   }
 }
