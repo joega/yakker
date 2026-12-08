@@ -1,0 +1,58 @@
+name: Native UI checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Keep in sync with tools/ci/native-runtime.json. Packages come from one
+    # frozen Arch snapshot, avoiding Qt/Quickshell ABI drift on rolling mirrors.
+    container:
+      image: archlinux@sha256:0324bd70c1c4b19f8fbaf4e3e288445ca85fda2b511567e8696e6c395e6c6917
+    steps:
+      - name: Install frozen native dependencies
+        shell: bash
+        run: |
+          printf 'Server = https://archive.archlinux.org/repos/2026/12/08/$repo/os/$arch\n' > /etc/pacman.d/mirrorlist
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syyu --noconfirm --needed git go make python mpv ffmpeg \
+            qt6-base=6.12.1-1 qt6-declarative=6.12.1-1 qt6-svg qt6-wayland \
+            cpptrace jemalloc mesa adwaita-fonts ttf-dejavu
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install checksum-pinned Omarchy Quickshell
+        run: python3 tools/ci/install-native-runtime.py
+      - name: Check out matching Omarchy native controls
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: omacom/omarchy
+          ref: 1b37ae97a9c2f52ed8ad156182f6b6505175d10e # v4.6.0
+          path: build/ci-omarchy
+          persist-credentials: false
+      - name: Run full and compact native suites as an unprivileged user
+        shell: bash
+        run: |
+          useradd --create-home yakker-ci
+          chown -R yakker-ci:yakker-ci "$GITHUB_WORKSPACE"
+          runuser -u yakker-ci -- env OMARCHY_PATH="$GITHUB_WORKSPACE/build/ci-omarchy" bash tools/ci/run-native.sh
+      - name: Retain native runtime, logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: native-ui-evidence
+          path: build/native-ui/
+          retention-days: 7
+          if-no-files-found: warn

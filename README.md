@@ -49,7 +49,15 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## What’s new in 1.9.4
+## What’s new in 1.10.0
+
+**Settings → Storage → Recording metadata** now offers automatic backups,
+private exports, and a restore preview. Restore keeps newer indexed recordings,
+preserves the current index, and pauses restored schedules for review. Native UI,
+recording recovery, and upgrade recovery now have broader automated coverage.
+See the [v1.10.0 release notes](docs/releases/1.10.0.md).
+
+### Also in 1.9.4
 
 Escape works from Library and Schedules header controls after returning from
 Settings, while preserving the saved view and scroll position. The isolated
@@ -119,8 +127,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.9.4-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.9.4-linux-amd64.tar.gz
+sha256sum -c yakker-1.10.0-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.10.0-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -223,6 +231,46 @@ same cleanup. This local check runs even with daily update checks disabled.
 Failed or unfinished updates do not trigger startup retention. These backups
 contain plugin code and assets, not audio or the recording index; recording
 storage is unaffected.
+
+### Recording metadata backups and restore
+
+**Settings → Storage → Recording metadata** protects schedules, library entries,
+storage settings and listening positions separately from plugin backups. Audio
+files are not included. Automatic snapshots run at startup and after schedule,
+settings or recording lifecycle changes. During other metadata writes, snapshots
+are spaced at least 30 minutes apart. **Back up now** saves the current index;
+**Export…** creates a private, checksummed JSON file at a new filename. Exports
+contain local paths and station stream URLs, so keep them private.
+
+Choose **Restore…** to preview a saved snapshot or import a Yakker metadata
+export. Stop listening and finish recordings first, including pending recording
+recovery. The preview shows schedule and library counts, available/missing audio,
+and newer library entries that will be kept. **Confirm restore** preserves the
+original index before replacement. It never moves, deletes or recreates audio.
+Restored schedules remain **paused for review**, and old capture retries are
+cleared so restoring a backup cannot silently record a show again. Review each
+schedule's next capture before enabling it. Known recent capture occurrences
+are retained, including those newer than the backup, to avoid repeating a
+completed capture when schedules are re-enabled.
+
+Recovery controls remain available when the index is corrupt. If the current
+index is readable, newer indexed recordings are kept. A corrupt index cannot
+identify newer audio absent from the backup: those files stay on disk, but are
+not automatically discovered or added to Library. A stale preview, changed audio
+availability or metadata changes require another preview before confirmation.
+
+Snapshots live in `$XDG_DATA_HOME/yakker/metadata-backups`, normally
+`~/.local/share/yakker/metadata-backups`. Retention keeps eight verified snapshots
+and three preserved pre-restore/format-change originals; changed or unrecognized
+files are preserved. The current snapshot is protected even if the clock moves
+backward. Files use private permissions and strict size/schema checks. An
+original larger than 16 MiB or one that cannot be preserved safely requires
+manual repair before restore. There is no recording-index schema change in this
+feature; future format changes through the persistence layer preserve the old
+bytes before replacement. Existing manually copied version-1 `recordings.json`
+files can also be imported after strict validation; their preview identifies
+them as older indexes without a backup checksum. Unsupported versions are
+refused without changing the current index.
 
 ## Listen
 
@@ -467,6 +515,12 @@ mpv integration. For deeper work, see the
 [scheduled capture audit](https://github.com/joega/yakker/blob/main/tools/scheduled-recordings-audit.md),
 [recovery audit](https://github.com/joega/yakker/blob/main/tools/recording-recovery-audit.md),
 and [native UI / screenshot guide](docs/screenshots.md).
+
+CI also runs the full and compact native UI suites plus corrupt-index recovery
+on a pinned Omarchy 4.6.0 / Qt 6.12.1 / Quickshell runtime, with isolated HOME/XDG,
+local audio and silent playback. Recording-recovery acceptance uses isolated
+controllers and local streams. Logs, screenshots and reports are retained for
+failed runs. See [the native CI guide](tools/native-ui-ci.md).
 
 ## Privacy and licensing
 

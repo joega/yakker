@@ -117,6 +117,27 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 		return err
 	}
 	switch action {
+	case "metadataBackup":
+		return r.recorder.MetadataBackup()
+	case "metadataExport", "metadataPreview", "metadataRestore":
+		if (action == "metadataPreview" || action == "metadataRestore") && r.state.Wanted {
+			return errors.New("Stop listening before restoring recording metadata.")
+		}
+		var path, id, token string
+		for key, destination := range map[string]*string{"path": &path, "backupId": &id, "token": &token} {
+			if _, present := data[key]; present {
+				if err := decodeRecordingField(data, key, destination); err != nil {
+					return err
+				}
+			}
+		}
+		if action == "metadataExport" {
+			return r.recorder.MetadataExport(path)
+		}
+		if action == "metadataPreview" {
+			return r.recorder.MetadataPreview(path, id)
+		}
+		return r.recorder.MetadataRestore(token)
 	case "startRecording":
 		var stationID string
 		var minutes int

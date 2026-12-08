@@ -518,7 +518,7 @@ func (r *controller) command(raw []byte) (bool, error) {
 		}
 	case "previewSchedule":
 		r.previewScheduleCommand(data)
-	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording":
+	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording", "metadataBackup", "metadataExport", "metadataPreview", "metadataRestore":
 		r.recordingCommand(action, data)
 	case "playRecording":
 		return false, r.playRecordingCommand(data)

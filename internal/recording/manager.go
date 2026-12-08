@@ -29,23 +29,28 @@ type activeJob struct {
 }
 
 type Manager struct {
-	mu               sync.Mutex
-	config           Config
-	state            diskState
-	path             string
-	readOnly, closed bool
-	err              string
-	dependencyError  string
-	updates          chan struct{}
-	stop, done       chan struct{}
-	closeOnce        sync.Once
-	closeErr         error
-	jobs             map[string]*activeJob
-	lastNow          time.Time
-	updateUntil      time.Time
-	startCapture     func(context.Context, CaptureOptions) (captureJob, error)
-	freeBytes        func(string) (int64, error)
-	persist          func(string, diskState) error
+	mu                     sync.Mutex
+	config                 Config
+	state                  diskState
+	path                   string
+	readOnly, closed       bool
+	err                    string
+	dependencyError        string
+	updates                chan struct{}
+	stop, done             chan struct{}
+	closeOnce              sync.Once
+	closeErr               error
+	jobs                   map[string]*activeJob
+	lastNow                time.Time
+	updateUntil            time.Time
+	startCapture           func(context.Context, CaptureOptions) (captureJob, error)
+	freeBytes              func(string) (int64, error)
+	persist                func(string, diskState) error
+	metadata               MetadataStatus
+	lastMetadataBackup     time.Time
+	restorePlan            *metadataRestorePlan
+	newestMetadataSnapshot string
+	newestMetadataOriginal string
 }
 
 func Open(config Config) (*Manager, error) {
@@ -110,7 +115,12 @@ func Open(config Config) (*Manager, error) {
 			m.err = indexError(err)
 		}
 	}
+	m.metadata = MetadataStatus{Backups: []MetadataBackup{}, Keep: metadataKeep}
+	if err := m.refreshMetadataLocked(); err != nil {
+		m.metadata.Error = err.Error()
+	}
 	if !m.readOnly {
+		m.automaticMetadataLocked(true)
 		m.recoverLocked()
 	}
 	m.dependencyError = checkDependencies(config)
@@ -176,7 +186,18 @@ func (m *Manager) commit(s diskState) error {
 	if err := m.persist(m.path, s); err != nil {
 		return m.persistenceFailed(s, err)
 	}
+	forceBackup := s.Settings != m.state.Settings || !bytes.Equal(mustMetadataJSON(s.Schedules), mustMetadataJSON(m.state.Schedules)) || len(s.Recordings) != len(m.state.Recordings)
+	if !forceBackup {
+		for i := range s.Recordings {
+			if s.Recordings[i].Status != m.state.Recordings[i].Status {
+				forceBackup = true
+				break
+			}
+		}
+	}
 	m.state = s
+	m.restorePlan, m.metadata.Preview = nil, nil
+	m.automaticMetadataLocked(forceBackup)
 	m.err = ""
 	m.notify()
 	return nil
@@ -201,6 +222,13 @@ func (m *Manager) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := Snapshot{Revision: m.state.Revision, Settings: m.state.Settings, Schedules: []Schedule{}, Recordings: []Recording{}, Available: !m.readOnly && !m.closed && m.dependencyError == "", Error: m.err, ActiveCount: len(m.jobs), LocalTimezone: machineTimezone()}
+	s.Metadata = m.metadata
+	s.Metadata.Writable = !m.readOnly && !m.closed
+	s.Metadata.Backups = append([]MetadataBackup{}, m.metadata.Backups...)
+	if m.metadata.Preview != nil {
+		preview := *m.metadata.Preview
+		s.Metadata.Preview = &preview
+	}
 	if s.Error == "" {
 		s.Error = m.dependencyError
 	}

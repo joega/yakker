@@ -46,6 +46,17 @@ source commit before running; the test never fetches history itself.
   for changes, along with controller readiness, version, volume and mute state.
   Saved schedules and recording history are nonempty; scheduler cursor/revision
   bookkeeping may advance normally across restart, while user metadata must match.
+- Kill real legacy workers during an incomplete HTTPS archive download and
+  during staged-plugin validation. The original runtime and replacement journal
+  must remain untouched; a subsequent actual update must complete and retain the
+  newest two backups. Abruptly abandoned temporary staging is not deleted by this
+  test's production worker; the isolated fixture is removed during test cleanup.
+- Refuse a second worker while the first is downloading, then require the first
+  worker to complete normally after the local server resumes.
+- Seed the valid prepared-journal state before replacement and run the current
+  compiled recovery helper against the legacy installation. It must recover
+  without replacing the original runtime or pruning backups. An independently
+  seeded malformed journal must be rejected and preserved byte-for-byte.
 
 ## Isolation and limits
 

@@ -224,7 +224,7 @@ func TestUpgradeAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := map[string]any{"legacySourceCommit": acceptanceLegacyCommit, "legacySnapshotCommit": legacySnapshot, "currentSnapshotCommit": currentSnapshot, "to": version, "fixturesOnly": true, "cases": map[string]any{}}
-	for _, scenario := range []string{"upgrade", "failed-startup-rollback", "interrupted-worker-recovery"} {
+	for _, scenario := range []string{"upgrade", "failed-startup-rollback", "interrupted-worker-recovery", "interrupted-download-retry", "interrupted-staging-retry", "duplicate-worker-retry", "prepared-journal-recovery", "malformed-journal-recovery"} {
 		t.Run(scenario, func(t *testing.T) {
 			result := acceptanceScenario(t, ctx, filepath.Join(legacyBundle, "yakker"), currentArchives, pin, pinRaw, scenario)
 			report["cases"].(map[string]any)[scenario] = result
@@ -320,7 +320,14 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 		}
 		routes[updateRepository+"/releases/download/"+pin.Tag+"/"+name] = raw
 	}
-	proxy, ca := acceptanceHTTPS(t, root, routes)
+	var downloadGate, stageGate *acceptanceGate
+	if scenario == "interrupted-download-retry" || scenario == "duplicate-worker-retry" {
+		downloadGate = newAcceptanceGate(t)
+	}
+	if scenario == "interrupted-staging-retry" {
+		stageGate = newAcceptanceGate(t)
+	}
+	proxy, ca := acceptanceHTTPS(t, root, routes, downloadGate)
 	log, err := os.Create(filepath.Join(root, "processes.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -328,7 +335,8 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	t.Cleanup(func() { _ = log.Close() })
 	childCtx, cancel := context.WithCancel(ctx)
 	desktop := &acceptanceDesktop{
-		ctx: childCtx, target: target, root: home, version: strings.TrimPrefix(pin.Tag, "v"), logs: log,
+		stageGate: stageGate,
+		ctx:       childCtx, target: target, root: home, version: strings.TrimPrefix(pin.Tag, "v"), logs: log,
 		failNew: scenario == "failed-startup-rollback", interruptNew: scenario == "interrupted-worker-recovery",
 		startupDone: make(chan BackupSummary, 1), firstStartup: make(chan BackupSummary, 1),
 		swapReached: make(chan struct{}), resumeRestart: make(chan struct{}), restartEnded: make(chan struct{}),
@@ -376,7 +384,15 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	var raw []byte
 	var applyErr error
 	var interruption map[string]any
-	if scenario == "interrupted-worker-recovery" {
+	if strings.HasSuffix(scenario, "-journal-recovery") {
+		return acceptanceJournalRecovery(t, childCtx, desktop, state, archives, pin, markerRaw, preserved, originalIndex, index, backups, owner, scenario)
+	} else if strings.HasSuffix(scenario, "-retry") {
+		gate := downloadGate
+		if gate == nil {
+			gate = stageGate
+		}
+		raw, applyErr, interruption = acceptancePausedWorker(t, childCtx, desktop, state, gate, markerRaw, scenario)
+	} else if scenario == "interrupted-worker-recovery" {
 		raw, applyErr, interruption = acceptanceInterruptedWorker(t, childCtx, desktop, state, pin)
 	} else {
 		raw, applyErr = acceptanceCommand(childCtx, home, desktop.env, filepath.Join(target, "yakker"), "update", "--apply")
@@ -389,7 +405,8 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	for key, value := range interruption {
 		result[key] = value
 	}
-	if scenario == "upgrade" {
+	successfulUpgrade := scenario == "upgrade" || strings.HasSuffix(scenario, "-retry")
+	if successfulUpgrade {
 		if applyErr != nil || status.State != "updated" || tx.Phase != "complete" {
 			t.Fatalf("legacy apply failed: %v %s; status=%+v transaction=%+v", applyErr, raw, status, tx)
 		}
@@ -430,7 +447,7 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 		names = append(names, entry.Name())
 	}
 	sort.Strings(names)
-	if scenario == "upgrade" {
+	if successfulUpgrade {
 		if len(names) != 2 || names[0] != "io.github.joega.yakker-20200101-000002.000000000" || names[1] != filepath.Base(tx.Backup) {
 			t.Fatal("retention did not keep exactly the newest two", names)
 		}
@@ -459,7 +476,7 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	final := desktop.controller.snapshot()
 	desktop.mu.Unlock()
 	wantVersion := desktop.version
-	if scenario != "upgrade" {
+	if !successfulUpgrade {
 		wantVersion = "1.9.0"
 	}
 	if final["version"] != wantVersion || final["ready"] != true || final["wanted"] != false || final["volume"] != float64(42) || final["muted"] != true {

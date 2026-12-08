@@ -1,0 +1,11 @@
+{
+  "archSnapshot": "2026/12/08",
+  "image": "archlinux@sha256:0324bd70c1c4b19f8fbaf4e3e288445ca85fda2b511567e8696e6c395e6c6917",
+  "omarchyCommit": "1b37ae97a9c2f52ed8ad156182f6b6505175d10e",
+  "omarchyVersion": "4.6.0",
+  "qtBase": "6.12.1-1",
+  "qtDeclarative": "6.12.1-1",
+  "quickshellVersion": "0.3.2.r7.g2b4501a-15",
+  "quickshellUrl": "https://pkgs.omarchy.org/stable/x86_64/quickshell-0.3.2.r7.g2b4501a-15-x86_64.pkg.tar.zst",
+  "quickshellSha256": "4230a700b2cf968a62f3082443b8164d2c23bde8827644740a1016e54dc2f844"
+}

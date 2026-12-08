@@ -163,7 +163,7 @@ class Scenario:
         wrapper.chmod(0o700)
         runtime = runtime/name
         runtime.mkdir(mode=0o700)
-        self.env = dict(os.environ, XDG_RUNTIME_DIR=str(runtime), XDG_DATA_HOME=str(self.root/"data"),
+        self.env = dict(os.environ, HOME=str(self.root/"home"), XDG_CACHE_HOME=str(self.root/"cache"), XDG_STATE_HOME=str(self.root/"state"), XDG_RUNTIME_DIR=str(runtime), XDG_DATA_HOME=str(self.root/"data"),
                         XDG_CONFIG_HOME=str(self.root/"config"), PATH=str(self.root/"bin")+os.pathsep+os.environ["PATH"])
         self.generation, self.controller = 0, None
         self.result = {"case":name,"events":[],"failures":[]}

@@ -12,3 +12,4 @@ FocusTextField 1.0 FocusTextField.qml
 FocusDropdown 1.0 FocusDropdown.qml
 FocusSlider 1.0 FocusSlider.qml
 BackupCard 1.0 BackupCard.qml
+MetadataCard 1.0 MetadataCard.qml

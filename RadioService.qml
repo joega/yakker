@@ -230,6 +230,9 @@ Item {
     pendingVolume = Math.max(0, Math.min(100, Math.round(value)))
     volumeFlush.restart()
   }
+  function metadataCommand(action, values) {
+    return send(Object.assign({action:action,revision:Number(recordings.revision)||0},values||{}))
+  }
   function commitVolume(value) {
     volumeFlush.stop()
     pendingVolume = -1

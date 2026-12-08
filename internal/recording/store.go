@@ -135,22 +135,21 @@ func validateState(s diskState) error {
 }
 
 func loadState(path string) (diskState, error) {
-	f, err := os.Open(path)
+	b, err := readMetadataFile(path, maxIndexBytes)
 	if err != nil {
 		return diskState{}, err
 	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxIndexBytes+1))
-	if err != nil {
-		return diskState{}, err
-	}
+	return decodeState(b)
+}
+
+func decodeState(b []byte) (diskState, error) {
 	if len(b) > maxIndexBytes {
 		return diskState{}, errors.New("recording index exceeds 8 MiB")
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	var s diskState
-	if err = d.Decode(&s); err != nil {
+	if err := d.Decode(&s); err != nil {
 		return s, errors.New("recording index contains invalid JSON")
 	}
 	var extra any
@@ -167,6 +166,9 @@ func persistState(path string, s diskState) error {
 	}
 	if len(b) > maxIndexBytes {
 		return errIndexFull
+	}
+	if err = preserveMetadataVersion(path, s.Version); err != nil {
+		return err
 	}
 	f, err := os.CreateTemp(filepath.Dir(path), ".recordings-*.tmp")
 	if err != nil {

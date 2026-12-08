@@ -68,6 +68,7 @@ ShellRoot {
         panel.showPlayer()
         view.editing = false; view.nowEditing = false; view.storageEditing = false
         view.localError = ""; view.confirmation = ""; view.expandedRecordings = ({})
+        view.testMetadata.expanded = false
         view.clearLibraryFilters()
         radio.station = radio.stations[index % radio.stations.length]; radio.stationId = radio.station.id
         radio.playbackKind = "live"; radio.wanted = true; radio.playbackState = "playing"; radio.paused = false
@@ -101,6 +102,11 @@ ShellRoot {
             ["record-now",function() { panel.recordNow() }],
             ["listening",function() { panel.openSettings() }],
             ["storage",function() { panel.openSettingsStorage();view.testFolder.text+="/Draft" }],
+            ["metadata-restore",function() {
+              radio.wanted=false;radio.playbackState="stopped"
+              radio.recordings=Object.assign({},radio.recordings,{metadata:{writable:false,backups:[],keep:8,error:"",message:"",preview:{token:"fixture",schedules:3,recordings:7,availableAudio:5,unavailableAudio:2,retainedNewer:1,legacyIndex:true,recoveringCorruptIndex:true}}})
+              panel.openSettingsStorage();view.testMetadata.expanded=true
+            }],
             ["alerts",function() { panel.openSettings();panel.selectSettingsTab("alerts") }],
             ["custom-stations",function() { panel.openSettings();panel.selectSettingsTab("stations") }],
             ["station-editor",function() { panel.openSettings();panel.selectSettingsTab("stations");panel.openStationEditor({id:"custom",name:"Community Radio",streamUrl:"https://radio.example/stream",city:"Boston",country:"US",website:"https://radio.example"});panel.confirmStationDelete=true }],

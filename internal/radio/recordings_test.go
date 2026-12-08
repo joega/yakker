@@ -49,6 +49,44 @@ func TestUpdateHoldPublishesWhenIdleScheduleEntersGuardWindow(t *testing.T) {
 	}
 }
 
+func TestMetadataProtocolRequiresIdleForPreviewAndConfirmation(t *testing.T) {
+	base := tempDir(t)
+	cfg := &recording.Config{DataDir: filepath.Join(base, "data"), DefaultFolder: filepath.Join(base, "media"), PollInterval: time.Hour}
+	h := newHarness(t, Config{RecordingConfig: cfg}, false)
+	state := h.barrier()
+	export := filepath.Join(base, "export.json")
+	serial := h.send("metadataExport", "revision", state.Recordings.Revision, "path", export)
+	state = h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
+	if !state.RecordingMutationOK {
+		t.Fatal(state.RecordingError)
+	}
+	h.play()
+	serial = h.send("metadataPreview", "revision", state.Recordings.Revision, "path", export)
+	state = h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
+	if state.RecordingMutationOK || !strings.Contains(state.RecordingError, "Stop listening") {
+		t.Fatal("playing preview accepted", state.RecordingError)
+	}
+	h.stop()
+	serial = h.send("metadataPreview", "revision", state.Recordings.Revision, "path", export)
+	state = h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
+	if !state.RecordingMutationOK || state.Recordings.Metadata.Preview == nil {
+		t.Fatal(state.RecordingError)
+	}
+	token := state.Recordings.Metadata.Preview.Token
+	h.play()
+	serial = h.send("metadataRestore", "revision", state.Recordings.Revision, "token", token)
+	state = h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
+	if state.RecordingMutationOK || !strings.Contains(state.RecordingError, "Stop listening") {
+		t.Fatal("playing confirmation accepted", state.RecordingError)
+	}
+	h.stop()
+	serial = h.send("metadataRestore", "revision", state.Recordings.Revision, "token", token)
+	state = h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
+	if !state.RecordingMutationOK || state.Recordings.Metadata.Preview != nil || state.Wanted {
+		t.Fatal("idle restore failed", state.RecordingError)
+	}
+}
+
 func TestRecordingProtocolPersistsWithoutAutoplayAndRejectsStaleEdits(t *testing.T) {
 	base := tempDir(t)
 	cfg := &recording.Config{DataDir: filepath.Join(base, "data"), DefaultFolder: filepath.Join(base, "music"), PollInterval: time.Hour}

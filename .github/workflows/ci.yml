@@ -48,7 +48,22 @@ jobs:
           ./yakker tui --help
       - name: Legacy upgrade and rollback acceptance
         if: matrix.go == '1.27.x'
+        env:
+          YAKKER_UPGRADE_ACCEPTANCE_REPORT: build/upgrade-acceptance-ci/report.json
         run: make acceptance
+      - name: Recording recovery acceptance with isolated data
+        if: matrix.go == '1.27.x'
+        run: python3 -u tools/test-recording-recovery.py --output build/recording-recovery-ci
+      - name: Retain recording recovery evidence
+        if: always() && matrix.go == '1.27.x'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: recovery-acceptance-evidence
+          path: |
+            build/recording-recovery-ci/
+            build/upgrade-acceptance-ci/
+          retention-days: 7
+          if-no-files-found: warn
       - name: Build release archives for Linux
         if: matrix.go == '1.27.x'
         run: |

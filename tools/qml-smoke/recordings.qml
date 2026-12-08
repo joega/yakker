@@ -223,6 +223,49 @@ ShellRoot {
           panel.showPlayer();panel.open()
         }
       }
+      function checkMetadataBackups() {
+        console.log("QA: recording metadata backup, export, preview and restore")
+        try {
+          panel.openSettingsStorage();wait(80)
+          const card=panel.testView.testMetadata
+          card.testBackup.forceActiveFocus();keyClick(Qt.Key_Return)
+          tryVerify(function() { return !card.busy },5000)
+          compare(card.error,"")
+          verify(card.metadata.backups.length>0)
+          const file="__METADATA_EXPORT_URL__"
+          card.exportFile(file)
+          tryVerify(function() { return !card.busy },5000)
+          compare(card.error,"")
+          verify(card.metadata.message.indexOf("Metadata exported")===0)
+          card.importFile(file)
+          tryVerify(function() { return !card.busy && card.preview!==null },5000)
+          compare(card.error,"")
+          compare(card.preview.recordings,1)
+          compare(card.preview.availableAudio,1)
+          compare(card.preview.unavailableAudio,0)
+          // A status refresh creates new JSON objects for the same preview.
+          // It must not keep forcing the scroll back to Confirm restore.
+          const savedEnsure=card.ensureVisible
+          let scrollRequests=0
+          card.ensureVisible=function(item) { scrollRequests++ }
+          const savedSnapshot=panel.radio.recordings
+          panel.radio.recordings=Object.assign({},savedSnapshot,{metadata:Object.assign({},savedSnapshot.metadata,{preview:Object.assign({},card.preview)})})
+          wait(60)
+          compare(scrollRequests,0,"Unchanged restore preview requested another scroll")
+          card.ensureVisible=savedEnsure
+          const wanted=panel.radio.wanted
+          panel.radio.wanted=true;verify(!card.testRestore.enabled)
+          panel.radio.wanted=wanted;verify(card.testRestore.enabled)
+          capture("metadata-restore-preview")
+          card.testRestore.forceActiveFocus();keyClick(Qt.Key_Return)
+          tryVerify(function() { return !card.busy && !card.preview },5000)
+          compare(card.error,"")
+          compare(panel.radio.recordings.recordings.length,1)
+          verify(card.metadata.message.indexOf("Metadata restored")===0)
+          capture("metadata-backups")
+          card.expanded=false
+        } finally { panel.showPlayer() }
+      }
       function checkBackupStorage() {
         console.log("QA: backup storage and confirmed cleanup")
         const card=panel.testView.testBackups
@@ -816,6 +859,7 @@ ShellRoot {
           tryVerify(function() { return panel.radio.ready && panel.radio.recordings.available && panel.radio.stations.length > 0 }, 5000)
           wait(300)
           checkStartupBackupCleanup()
+          checkMetadataBackups()
           compare(panel.testView.dateText(new Date(2026, 10, 20, 14, 30).toISOString()), "Fri Nov 20 2026 02:30PM")
           compare(panel.testView.dateText("2026-11-20T14:30:00+09:00", true), "Fri Nov 20 2026 02:30PM")
           compare(panel.testView.dateText("2026-11-20T00:05:00+14:00", true), "Fri Nov 20 2026 12:05AM")

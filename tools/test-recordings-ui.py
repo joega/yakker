@@ -7,6 +7,7 @@ Run on a host that permits local Unix sockets. Output screenshots go to --output
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,7 +23,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("/tmp/yakker-recordings-ui-qa"))
     parser.add_argument("--compact", action="store_true", help="Audit all views with native popup padding, narrow widths, and short heights")
+    parser.add_argument("--metadata-recovery", action="store_true", help="Exercise native restore controls with a corrupt isolated recording index")
     args = parser.parse_args()
+    if args.compact and args.metadata_recovery:
+        parser.error("Choose one native suite per run")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     shell = Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")) / "shell"
@@ -35,7 +39,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="yakker-recordings-ui-") as tmp:
         base = Path(tmp)
         plugin, imports, runtime, data, config, media, bin_dir, cache = [base / n for n in ("plugin", "imports", "runtime", "data", "config", "media", "bin", "cache")]
-        for p in (plugin, imports, runtime, data, config, media, bin_dir, cache):
+        home = base / "home"
+        for p in (plugin, imports, runtime, data, config, media, bin_dir, cache, home):
             p.mkdir()
         runtime.chmod(0o700)
         qs = imports / "qs"
@@ -52,7 +57,7 @@ def main():
             shutil.copy2(SMOKE / "KeyboardPanel.qml", qs / "Ui/KeyboardPanel.qml")
         for name in ("Commons", "services"):
             (qs / name).symlink_to(shell / name, target_is_directory=True)
-        for name in ("BackupCard.qml", "UpdateCard.qml", "UpdateService.qml", "manifest.json", "BarWidget.qml", "Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "qmldir"):
+        for name in ("MetadataCard.qml", "BackupCard.qml", "UpdateCard.qml", "UpdateService.qml", "manifest.json", "BarWidget.qml", "Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "qmldir"):
             shutil.copy2(ROOT / name, plugin / name)
         (plugin / "assets").symlink_to(ROOT / "assets", target_is_directory=True)
         bar_widget = plugin / "BarWidget.qml"
@@ -149,6 +154,7 @@ def main():
   property alias testStartPadding: startPadding
   property alias testEndPadding: endPadding
   property alias testBackups: backupSettings
+  property alias testMetadata: metadataSettings
   property alias testStorageContent: storageSettings
   property alias testAlertsContent: notificationSettings
   property alias testRecordingAlerts: recordingAlertsToggle
@@ -188,14 +194,23 @@ def main():
         card.write_text(card.read_text().replace('  property string title: ""', '  property alias testDiagnostics: diagnostics\n  property string title: ""', 1))
         service = plugin / "RadioService.qml"
         service.write_text(service.read_text().replace('  property int clients: 0', '  property alias testHelper: helper\n  property int clients: 0', 1))
+        metadata = plugin / "MetadataCard.qml"
+        metadata.write_text(metadata.read_text().replace('  required property var radio', '''  property alias testBackup: backupButton
+  property alias testExport: exportButton
+  property alias testExpand: expandButton
+  property alias testRestore: restoreButton
+  property alias testHistory: history
+  required property var radio''', 1).replace('    Repeater {', '    Repeater {\n      id: history', 1).replace('        required property var modelData', '        property alias testPreview: previewButton\n        required property var modelData', 1).replace('          text: "Preview backup"', '          id: previewButton\n          text: "Preview backup"', 1))
         stations = json.loads((ROOT / "stations.json").read_text())
         # Returning live can only connect to this deliberately unused loopback address.
         for station in stations:
             station["streamUrl"] = "http://127.0.0.1:1/fixture"
         (plugin / "stations.json").write_text(json.dumps(stations))
         env = os.environ.copy()
-        env.pop("QT_QPA_PLATFORMTHEME", None)
-        env.update(XDG_RUNTIME_DIR=str(runtime), XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(config), XDG_STATE_HOME=str(base / "state"),
+        env.setdefault("GOMODCACHE", subprocess.check_output(["go", "env", "GOMODCACHE"], text=True).strip())
+        for key in ("QT_QPA_PLATFORMTHEME", "DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE"):
+            env.pop(key, None)
+        env.update(HOME=str(home), XDG_CACHE_HOME=str(cache), XDG_RUNTIME_DIR=str(runtime), XDG_DATA_HOME=str(data), XDG_CONFIG_HOME=str(config), XDG_STATE_HOME=str(base / "state"),
                    QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QML_XHR_ALLOW_FILE_READ="1",
                    QML_IMPORT_PATH=str(imports), GOCACHE=env.get("GOCACHE", str(cache)), CGO_ENABLED="0",
                    PATH=str(bin_dir) + os.pathsep + env["PATH"], YAKKER_NOTIFICATION_LOG=str(base / "notifications.log"))
@@ -212,16 +227,34 @@ def main():
         state = {"version": 1, "revision": 1, "settings": {"folder": str(media), "storageCapBytes": 5368709120, "freeSpaceReserveBytes": 1073741824, "concurrency": 3}, "schedules": [], "recordings": [recording], "seen": {}, "ruleFrom": {}, "cursor": now}
         (data / "yakker").mkdir()
         (data / "yakker/recordings.json").write_text(json.dumps(state))
+        if args.metadata_recovery:
+            index = json.dumps(state, separators=(",", ":"))
+            envelope = json.dumps({"schemaVersion":1,"createdAt":now,"reason":"Fixture backup","sha256":hashlib.sha256(index.encode()).hexdigest(),"index":state}, separators=(",", ":")).encode()
+            backups = data / "yakker/metadata-backups"
+            backups.mkdir(mode=0o700)
+            snapshot = backups / ("snapshot-" + hashlib.sha256(envelope).hexdigest() + ".json")
+            snapshot.write_bytes(envelope)
+            snapshot.chmod(0o600)
+            (data / "yakker/recordings.json").write_text("{damaged fixture index\n")
         # JSON string escaping is also correct for a QML string literal.
-        qml = (SMOKE / ("compact.qml" if args.compact else "recordings.qml")).read_text().replace('"__OUTPUT__/"', json.dumps(str(output) + "/"))
+        qml = (SMOKE / ("metadata-recovery.qml" if args.metadata_recovery else "compact.qml" if args.compact else "recordings.qml")).read_text().replace('"__OUTPUT__/"', json.dumps(str(output) + "/"))
+        qml = qml.replace('"__METADATA_EXPORT_URL__"', json.dumps((base / "metadata-export.json").as_uri()))
         (base / "shell.qml").write_text(qml)
-        run = subprocess.run(["quickshell", "-p", str(base / "shell.qml")], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120 if args.compact else 60)
+        try:
+            run = subprocess.run(["quickshell", "-p", str(base / "shell.qml")], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120 if args.compact else 90)
+        except subprocess.TimeoutExpired as exc:
+            log = exc.stdout or ""
+            if isinstance(log, bytes): log = log.decode(errors="replace")
+            (output / "ui.log").write_text(log)
+            print(log)
+            raise SystemExit("Native UI suite timed out; see " + str(output / "ui.log")) from exc
+        (output / "ui.log").write_text(run.stdout)
         print(run.stdout)
-        marker = "YAKKER_COMPACT_VIEWS" if args.compact else "YAKKER_FULL_RECORDINGS_REAL_CONTROLLER"
+        marker = "YAKKER_METADATA_RECOVERY" if args.metadata_recovery else "YAKKER_COMPACT_VIEWS" if args.compact else "YAKKER_FULL_RECORDINGS_REAL_CONTROLLER"
         if run.returncode or marker + "_PASS" not in run.stdout or marker + "_FAIL" in run.stdout:
             raise SystemExit("Native recordings UI smoke test failed")
-        if args.compact:
-            print("Compact audit screenshots:", output)
+        if args.compact or args.metadata_recovery:
+            print("Native audit screenshots:", output)
             return
         notices = [json.loads(line) for line in (base / "notifications.log").read_text().splitlines()]
         assert sum(args[-2] == "Recordings need attention" for args in notices) == 1, notices

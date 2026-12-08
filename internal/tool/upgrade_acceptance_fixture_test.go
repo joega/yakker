@@ -37,7 +37,7 @@ func TestMain(m *testing.M) {
 		request, err := http.NewRequest(http.MethodPost, os.Getenv("YAKKER_ACCEPTANCE_RPC"), strings.NewReader(string(mustJSON(acceptanceCall{name, os.Args[1:]}))))
 		if err == nil {
 			request.Header.Set("X-Yakker-Acceptance", os.Getenv("YAKKER_ACCEPTANCE_TOKEN"))
-			client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil}}
+			client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{Proxy: nil}}
 			var response *http.Response
 			response, err = client.Do(request)
 			if err == nil {
@@ -67,7 +67,7 @@ func mustJSON(value any) []byte {
 
 // Trust is confined to child processes. The proxy tunnels only to this local
 // TLS server, preserving the updater's fixed HTTPS URLs and certificate checks.
-func acceptanceHTTPS(t *testing.T, root string, routes map[string][]byte) (string, string) {
+func acceptanceHTTPS(t *testing.T, root string, routes map[string][]byte, gates ...*acceptanceGate) (string, string) {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -92,6 +92,16 @@ func acceptanceHTTPS(t *testing.T, root string, routes map[string][]byte) (strin
 			return
 		}
 		w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+		for _, gate := range gates {
+			if gate != nil && strings.HasSuffix(r.URL.Path, ".tar.gz") {
+				gate.once.Do(func() {
+					_, _ = w.Write(data[:1024])
+					w.(http.Flusher).Flush()
+					gate.pause(r.Context())
+					data = data[1024:]
+				})
+			}
+		}
 		_, _ = w.Write(data)
 	}))
 	origin.TLS = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: private}}}
@@ -124,6 +134,27 @@ func acceptanceHTTPS(t *testing.T, root string, routes map[string][]byte) (strin
 	}))
 	t.Cleanup(proxy.Close)
 	return proxy.URL, ca
+}
+
+type acceptanceGate struct {
+	once        sync.Once
+	releaseOnce sync.Once
+	reached     chan struct{}
+	release     chan struct{}
+}
+
+func newAcceptanceGate(t *testing.T) *acceptanceGate {
+	g := &acceptanceGate{reached: make(chan struct{}), release: make(chan struct{})}
+	t.Cleanup(g.resume)
+	return g
+}
+func (g *acceptanceGate) resume() { g.releaseOnce.Do(func() { close(g.release) }) }
+func (g *acceptanceGate) pause(ctx context.Context) {
+	close(g.reached)
+	select {
+	case <-g.release:
+	case <-ctx.Done():
+	}
 }
 
 type acceptanceCall struct {
@@ -242,6 +273,7 @@ func (c *acceptanceController) stop() {
 }
 
 type acceptanceDesktop struct {
+	stageGate      *acceptanceGate
 	mu             sync.Mutex
 	restartMu      sync.Mutex
 	controller     *acceptanceController
@@ -332,6 +364,9 @@ func (d *acceptanceDesktop) bridge(w http.ResponseWriter, r *http.Request) {
 			var manifest struct{ ID string }
 			if err == nil && (json.Unmarshal(raw, &manifest) != nil || manifest.ID != "io.github.joega.yakker") {
 				err = errors.New("invalid fixture manifest")
+			}
+			if err == nil && d.stageGate != nil {
+				d.stageGate.once.Do(func() { d.stageGate.pause(d.ctx) })
 			}
 		}
 	} else if call.Program == "omarchy" && strings.Join(call.Args, " ") == "restart shell" {

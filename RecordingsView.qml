@@ -73,7 +73,7 @@ Column {
   readonly property int pageSize: 20
   readonly property int libraryPages: Math.max(1, Math.ceil(filteredRecordings.length / pageSize))
   readonly property string formKey: JSON.stringify(scheduleForm())
-  readonly property bool pending: pendingSerial !== 0
+  readonly property bool pending: pendingSerial !== 0 || metadataSettings.busy
   readonly property var sortedSchedules: (snapshot.schedules || []).slice().sort(function(a, b) {
     const rank = function(s) { return s.enabled && s.nextStart ? 0 : s.enabled ? 1 : 2 }
     const order = rank(a) - rank(b)
@@ -1286,6 +1286,14 @@ Column {
         onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
         onClicked: root.settingsTabbed ? root.beginStorage() : root.goBack()
       }
+    }
+    Radio.MetadataCard {
+      id: metadataSettings
+      width: parent.width
+      radio: root.radio
+      foreground: root.foreground
+      ensureVisible: root.ensureVisible
+      pathFromUrl: root.pathFromFolderUrl
     }
     Radio.BackupCard {
       id: backupSettings
