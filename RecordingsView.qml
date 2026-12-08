@@ -1287,6 +1287,14 @@ Column {
         onClicked: root.settingsTabbed ? root.beginStorage() : root.goBack()
       }
     }
+    Radio.DiagnosticsCard {
+      id: diagnosticsSettings
+      width: parent.width
+      radio: root.radio
+      foreground: root.foreground
+      ensureVisible: root.ensureVisible
+      pathFromUrl: root.pathFromFolderUrl
+    }
     Radio.MetadataCard {
       id: metadataSettings
       width: parent.width

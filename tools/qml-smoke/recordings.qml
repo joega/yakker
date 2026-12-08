@@ -223,6 +223,39 @@ ShellRoot {
           panel.showPlayer();panel.open()
         }
       }
+      function checkSupportExport() {
+        console.log("QA: app health and redacted support export")
+        panel.openSettingsStorage(); wait(100)
+        const card = panel.testView.testDiagnostics
+        try {
+          card.testToggle.forceActiveFocus(); keyClick(Qt.Key_Return)
+          tryVerify(function() { return card.result !== null }, 10000)
+          verify(card.result.report.indexOf("Controller: Ready") >= 0)
+          verify(card.result.report.indexOf("FFmpeg with libopus and FFprobe found") >= 0)
+          verify(card.result.report.indexOf(panel.radio.recordings.settings.folder) < 0)
+          verify(!card.testSave.visible, "Save must follow the report preview")
+
+          card.testPreview.forceActiveFocus(); keyClick(Qt.Key_Return); wait(80)
+          verify(card.testSave.visible && card.testSave.enabled)
+          const start = card.testPreviewStart
+          const y = start.mapToItem(panel.testScroller, 0, 0).y
+          verify(y >= 0 && y + start.height <= panel.testScroller.height + 1, "Report opened below the viewport")
+          const expected = card.result.report
+          capture("support-report-preview")
+          const file = "__SUPPORT_EXPORT_URL__"
+          card.chosenSnapshot = card.result.snapshot
+          const oldState = panel.radio.playbackState
+          panel.radio.playbackState = "error"
+          try { card.saveFile(file) }
+          finally { panel.radio.playbackState = oldState }
+          tryCompare(card, "feedback", "Support report saved.", 5000)
+          const request = new XMLHttpRequest()
+          request.open("GET", file, false); request.send()
+          compare(request.responseText, expected)
+        } finally {
+          panel.showPlayer()
+        }
+      }
       function checkMetadataBackups() {
         console.log("QA: recording metadata backup, export, preview and restore")
         try {
@@ -860,6 +893,7 @@ ShellRoot {
           wait(300)
           checkStartupBackupCleanup()
           checkMetadataBackups()
+          checkSupportExport()
           compare(panel.testView.dateText(new Date(2026, 10, 20, 14, 30).toISOString()), "Fri Nov 20 2026 02:30PM")
           compare(panel.testView.dateText("2026-11-20T14:30:00+09:00", true), "Fri Nov 20 2026 02:30PM")
           compare(panel.testView.dateText("2026-11-20T00:05:00+14:00", true), "Fri Nov 20 2026 12:05AM")

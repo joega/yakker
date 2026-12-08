@@ -5,12 +5,15 @@
 function update(previous, snapshot, enabled, includeStarts) {
   const old = previous || {initialized: false, rows: {}, error: ""}
   const rows = Object.create(null), notices = []
+  let failed = false
   const items = Array.isArray(snapshot.recordings) ? snapshot.recordings.slice(0, 4096) : []
   for (const item of items) {
     const id = String(item.id || "")
     if (!id) continue
     const status = String(item.status || "")
     rows[id] = status
+    if (old.initialized && old.rows[id] !== status && (status === "error" || status === "missed" || status === "partial" && old.rows[id] === "recording") && item.reason !== "stopped by user")
+      failed = true
     if (!enabled || !old.initialized || old.rows[id] === status) continue
     const label = String(item.label || item.stationName || "Recording").slice(0, 200)
     const reason = item.reason ? "\n" + String(item.reason).slice(0, 240) : ""
@@ -24,6 +27,7 @@ function update(previous, snapshot, enabled, includeStarts) {
       notices.push({title: status === "missed" ? "Recording missed" : "Recording failed", body: label + reason})
   }
   const error = String(snapshot.error || "").slice(0, 240)
+  if (error && error !== old.error) failed = true
   if (enabled && error && error !== old.error)
     notices.push({title: "Recordings need attention", body: error})
   // A resume can add many missed rows at once. Summarize instead of flooding
@@ -31,7 +35,7 @@ function update(previous, snapshot, enabled, includeStarts) {
   const bounded = notices.length > 5 ? notices.slice(0, 4).concat([
     {title: "More recording updates", body: String(notices.length - 4) + " additional updates. Open Recordings for details."}
   ]) : notices
-  return {state: {initialized: true, rows: rows, error: error}, notices: bounded}
+  return {state: {initialized: true, rows: rows, error: error}, notices: bounded, failed: failed}
 }
 
 function escapeMarkup(value) {

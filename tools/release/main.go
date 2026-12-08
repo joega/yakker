@@ -26,6 +26,7 @@ import (
 )
 
 var bundleFiles = []string{
+	"DiagnosticsCard.qml",
 	"MetadataCard.qml",
 	"tools/native-ui-ci.md",
 	"docs/yakker-bar-states.png", "docs/yakker-bar-tooltips.png",

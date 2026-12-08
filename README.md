@@ -473,6 +473,13 @@ catalogue. See `./yakker tui --help` or `./yakker listen --help` for all options
 
 ## Troubleshooting
 
+Open **Settings → Storage → Diagnostics** and choose **Check app health** for
+controller, playback, recording tools, storage, and update recovery checks.
+Each problem includes a suggested next step. **Refresh** takes a new snapshot.
+**Preview report** shows the text you can save with **Save report…**. The report
+uses fixed status descriptions and leaves out private paths, station names,
+stream URLs and raw logs. The latest issue reflects the current Yakker session.
+
 - **No sound:** check Yakker's volume/mute and your system output. Playback status
   does not guarantee sound is reaching the speakers.
 - **Cannot connect:** check network access or try another station. Automatic

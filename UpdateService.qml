@@ -52,6 +52,14 @@ Item {
     }
   }
   property var status: ({state:"idle",installed:"",available:"",message:"Check for a newer Yakker release.",automatic:true})
+  property double latestIssueAt: 0
+  property string lastIssueKey: ""
+  onStatusChanged: {
+    const failure = status.state === "failed" || status.state === "rolled_back"
+    const key = failure ? status.state + ":" + Number(status.checkedAt || 0) : ""
+    if (key && lastIssueKey !== key) latestIssueAt = Date.now()
+    lastIssueKey = key
+  }
   property bool checking: false
   property bool starting: false
   property bool recoveryAttempted: false

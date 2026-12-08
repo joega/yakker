@@ -123,7 +123,7 @@ func Open(config Config) (*Manager, error) {
 		m.automaticMetadataLocked(true)
 		m.recoverLocked()
 	}
-	m.dependencyError = checkDependencies(config)
+	m.dependencyError = checkDependencies(context.Background(), config.FFmpeg, config.FFprobe)
 	go m.run()
 	return m, nil
 }
@@ -1120,16 +1120,22 @@ func (m *Manager) boundCatchupLocked(now time.Time) error {
 	return m.checkpointLocked(s)
 }
 
-func checkDependencies(config Config) string {
-	if _, err := exec.LookPath(config.FFmpeg); err != nil {
+// DependencyIssue checks the same default encoder and probe used by the recorder.
+func DependencyIssue(ctx context.Context) string {
+	return checkDependencies(ctx, "ffmpeg", "ffprobe")
+}
+
+func checkDependencies(ctx context.Context, ffmpeg, ffprobe string) string {
+	if _, err := exec.LookPath(ffmpeg); err != nil {
 		return "recording encoder unavailable: install FFmpeg with libopus"
 	}
-	if _, err := exec.LookPath(config.FFprobe); err != nil {
+	if _, err := exec.LookPath(ffprobe); err != nil {
 		return "recording probe unavailable: install FFprobe"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, config.FFmpeg, "-hide_banner", "-encoders")
+	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-encoders")
+	cmd.WaitDelay = time.Second
 	var output limitedBuffer
 	cmd.Stdout = &output
 	if err := cmd.Run(); err != nil || output.overflow || !bytes.Contains(output.Bytes(), []byte("libopus")) {

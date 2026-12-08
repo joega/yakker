@@ -57,7 +57,7 @@ def main():
             shutil.copy2(SMOKE / "KeyboardPanel.qml", qs / "Ui/KeyboardPanel.qml")
         for name in ("Commons", "services"):
             (qs / name).symlink_to(shell / name, target_is_directory=True)
-        for name in ("MetadataCard.qml", "BackupCard.qml", "UpdateCard.qml", "UpdateService.qml", "manifest.json", "BarWidget.qml", "Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "qmldir"):
+        for name in ("DiagnosticsCard.qml", "MetadataCard.qml", "BackupCard.qml", "UpdateCard.qml", "UpdateService.qml", "manifest.json", "BarWidget.qml", "Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "qmldir"):
             shutil.copy2(ROOT / name, plugin / name)
         (plugin / "assets").symlink_to(ROOT / "assets", target_is_directory=True)
         bar_widget = plugin / "BarWidget.qml"
@@ -155,6 +155,7 @@ def main():
   property alias testEndPadding: endPadding
   property alias testBackups: backupSettings
   property alias testMetadata: metadataSettings
+  property alias testDiagnostics: diagnosticsSettings
   property alias testStorageContent: storageSettings
   property alias testAlertsContent: notificationSettings
   property alias testRecordingAlerts: recordingAlertsToggle
@@ -201,6 +202,12 @@ def main():
   property alias testRestore: restoreButton
   property alias testHistory: history
   required property var radio''', 1).replace('    Repeater {', '    Repeater {\n      id: history', 1).replace('        required property var modelData', '        property alias testPreview: previewButton\n        required property var modelData', 1).replace('          text: "Preview backup"', '          id: previewButton\n          text: "Preview backup"', 1))
+        diagnostics = plugin / "DiagnosticsCard.qml"
+        diagnostics.write_text(diagnostics.read_text().replace('  required property var radio', '''  property alias testToggle: toggle
+  property alias testPreview: previewButton
+  property alias testPreviewStart: previewStart
+  property alias testSave: saveButton
+  required property var radio''', 1))
         stations = json.loads((ROOT / "stations.json").read_text())
         # Returning live can only connect to this deliberately unused loopback address.
         for station in stations:
@@ -239,6 +246,7 @@ def main():
         # JSON string escaping is also correct for a QML string literal.
         qml = (SMOKE / ("metadata-recovery.qml" if args.metadata_recovery else "compact.qml" if args.compact else "recordings.qml")).read_text().replace('"__OUTPUT__/"', json.dumps(str(output) + "/"))
         qml = qml.replace('"__METADATA_EXPORT_URL__"', json.dumps((base / "metadata-export.json").as_uri()))
+        qml = qml.replace('"__SUPPORT_EXPORT_URL__"', json.dumps((base / "support.txt").as_uri()))
         (base / "shell.qml").write_text(qml)
         try:
             run = subprocess.run(["quickshell", "-p", str(base / "shell.qml")], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120 if args.compact else 90)

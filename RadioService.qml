@@ -43,6 +43,8 @@ Item {
   property int recordingMutationSerial: 0
   property bool recordingMutationOK: false
   property string recordingError: ""
+  property string latestIssue: "none"
+  property double latestIssueAt: 0
   property var schedulePreview: ({})
   property int schedulePreviewSerial: 0
   property string schedulePreviewError: ""
@@ -110,6 +112,11 @@ Item {
   signal preferencesChanged(int volume, bool muted, string stationId, int bufferMinutes)
   signal favoritesUpdated()
   signal statusReceived(int serial)
+
+  function noteIssue(category) {
+    latestIssue = category
+    latestIssueAt = Date.now()
+  }
 
   function normalizeFavorites(value) {
     if (!Array.isArray(value)) return []
@@ -268,6 +275,7 @@ Item {
   }
   function observeRecordings(snapshot) {
     const result = RecordingNotices.update(noticeState, snapshot, recordingNotifications, recordingStartNotifications)
+    if (result.failed) noteIssue("recording")
     noticeState = result.state
     noticeQueue = noticeQueue.concat(result.notices).slice(-20)
     pumpNotice()
@@ -372,6 +380,7 @@ Item {
           if (typeof next.recordingMutationSerial === "number" && next.recordingMutationSerial > root.recordingMutationSerial) {
             root.recordingMutationOK = next.recordingMutationOK === true
             root.recordingError = next.recordingError || ""
+            if (!root.recordingMutationOK) root.noteIssue("recording")
             root.recordingMutationSerial = next.recordingMutationSerial
           }
           if (Array.isArray(next.stations)) root.stations = next.stations
@@ -382,6 +391,7 @@ Item {
             root.customMutationSerial = next.customMutationSerial
           }
           if ((next.serial || 0) >= Math.max(root.latestIntent, root.latestStationIntent)) {
+            if (next.error && (root.error !== next.error || root.playbackState !== next.state)) root.noteIssue("playback")
             root.playbackState = next.state || "error"
             root.wanted = next.wanted === true
             root.paused = next.paused === true
@@ -431,6 +441,7 @@ Item {
       root.playbackSpeed = 1
       root.playbackState = root.clients ? "error" : "stopped"
       if (root.clients && !root.error) root.error = "Yakker controller exited (" + exitCode + "). Press Retry."
+      if (!root.retiring && root.clients > 0) root.noteIssue("controller")
       shutdownGuard.stop()
       if (root.retiring && root.clients) Qt.callLater(function() { helper.running = true })
       else if (root.clients > 0 && root.helperRestarts < 5) { root.helperRestarts++; helperRetry.restart() }
