@@ -35,6 +35,7 @@ var installFiles = []string{
 	"assets/off-the-ball.png", "assets/README.md", "yakker-controller", "yakker", "UpdateService.qml", "UpdateCard.qml", "BackupCard.qml",
 	"stations.json", "README.md", "LICENSE", "docs/releases/1.6.0.md", "docs/releases/1.7.0.md", "docs/releases/1.8.0.md", "docs/releases/1.8.1.md", "docs/releases/1.9.0.md", "docs/releases/1.9.1.md", "docs/releases/1.9.2.md", "docs/releases/1.9.3.md",
 	"tools/upgrade-acceptance.md",
+	"docs/releases/1.9.4.md",
 	"docs/yakker-popup.png", "docs/yakker-stations.png", "docs/yakker-dvr.png",
 	"docs/yakker-recordings.png", "docs/yakker-schedule.png", "docs/yakker-settings.png",
 	"docs/yakker-recording-player.png", "docs/yakker-storage.png", "docs/screenshots.md",

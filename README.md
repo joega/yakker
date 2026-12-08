@@ -49,7 +49,15 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## What’s new in 1.9.3
+## What’s new in 1.9.4
+
+Escape works from Library and Schedules header controls after returning from
+Settings, while preserving the saved view and scroll position. The isolated
+acceptance suite now kills a real updater after file replacement and verifies
+recovery on relaunch, backup preservation and retained user data. See the
+[v1.9.4 release notes](docs/releases/1.9.4.md).
+
+### Also in 1.9.3
 
 Repeated requests to show app updates now keep Settings open, select Listening,
 and focus the update controls. `make acceptance` exercises a real older updater
@@ -111,8 +119,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.9.3-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.9.3-linux-amd64.tar.gz
+sha256sum -c yakker-1.9.4-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.9.4-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```

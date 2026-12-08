@@ -557,6 +557,7 @@ Ui.Panel {
       }
       Keys.onEscapePressed: event => {
         if (root.settingsOpen) { root.backFromSettings(); event.accepted = true }
+        else if (root.recordingsOpen) { recordingsView.goBack(); event.accepted = true }
         else event.accepted = false
       }
       onCloseRequested: root.settingsOpen ? root.backFromSettings() : root.close()

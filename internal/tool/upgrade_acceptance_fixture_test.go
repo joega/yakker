@@ -252,12 +252,21 @@ type acceptanceDesktop struct {
 	env            []string
 	logs           io.Writer
 	failNew        bool
+	interruptNew   bool
+	swapReached    chan struct{}
+	resumeRestart  chan struct{}
+	restartEnded   chan struct{}
+	resumeOnce     sync.Once
 	startupDone    chan BackupSummary
 	firstStartup   chan BackupSummary
 	startupRetries atomic.Int32
 	startupOnce    sync.Once
 	readyAt        time.Time
 	workers        sync.WaitGroup
+}
+
+func (d *acceptanceDesktop) releaseInterruptedRestart() {
+	d.resumeOnce.Do(func() { close(d.resumeRestart) })
 }
 
 func (d *acceptanceDesktop) start() error {
@@ -338,6 +347,18 @@ func (d *acceptanceDesktop) bridge(w http.ResponseWriter, r *http.Request) {
 			err = errors.New("missing installed manifest")
 		} else if d.failNew && manifest.Version == d.version {
 			err = errors.New("simulated new controller startup failure")
+		} else if d.interruptNew && manifest.Version == d.version {
+			// The real updater has exchanged directories and persisted its
+			// activated journal. Pause here so the test can kill that process
+			// without giving it a chance to run rollback or deferred cleanup.
+			close(d.swapReached)
+			select {
+			case <-d.resumeRestart:
+				err = errors.New("isolated worker interrupted during restart")
+			case <-d.ctx.Done():
+				err = d.ctx.Err()
+			}
+			close(d.restartEnded)
 		} else {
 			err = d.start()
 			if err == nil && manifest.Version == d.version {

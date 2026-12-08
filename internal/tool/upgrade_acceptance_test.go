@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -223,7 +224,7 @@ func TestUpgradeAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := map[string]any{"legacySourceCommit": acceptanceLegacyCommit, "legacySnapshotCommit": legacySnapshot, "currentSnapshotCommit": currentSnapshot, "to": version, "fixturesOnly": true, "cases": map[string]any{}}
-	for _, scenario := range []string{"upgrade", "failed-startup-rollback"} {
+	for _, scenario := range []string{"upgrade", "failed-startup-rollback", "interrupted-worker-recovery"} {
 		t.Run(scenario, func(t *testing.T) {
 			result := acceptanceScenario(t, ctx, filepath.Join(legacyBundle, "yakker"), currentArchives, pin, pinRaw, scenario)
 			report["cases"].(map[string]any)[scenario] = result
@@ -326,7 +327,12 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	}
 	t.Cleanup(func() { _ = log.Close() })
 	childCtx, cancel := context.WithCancel(ctx)
-	desktop := &acceptanceDesktop{ctx: childCtx, target: target, root: home, version: strings.TrimPrefix(pin.Tag, "v"), logs: log, failNew: scenario != "upgrade", startupDone: make(chan BackupSummary, 1), firstStartup: make(chan BackupSummary, 1)}
+	desktop := &acceptanceDesktop{
+		ctx: childCtx, target: target, root: home, version: strings.TrimPrefix(pin.Tag, "v"), logs: log,
+		failNew: scenario == "failed-startup-rollback", interruptNew: scenario == "interrupted-worker-recovery",
+		startupDone: make(chan BackupSummary, 1), firstStartup: make(chan BackupSummary, 1),
+		swapReached: make(chan struct{}), resumeRestart: make(chan struct{}), restartEnded: make(chan struct{}),
+	}
 	rpc, token := acceptanceDesktopServer(t, desktop, bin)
 	desktop.env = acceptanceEnv(map[string]string{"HOME": home, "XDG_CONFIG_HOME": config, "XDG_DATA_HOME": data, "XDG_STATE_HOME": state,
 		"XDG_CACHE_HOME": filepath.Join(home, "cache"), "XDG_RUNTIME_DIR": runtimeDir, "PATH": bin + ":/usr/bin:/bin", "LANG": "C.UTF-8",
@@ -334,6 +340,7 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 		"YAKKER_ACCEPTANCE_RPC": rpc, "YAKKER_ACCEPTANCE_TOKEN": token, "GORACE": "atexit_sleep_ms=0"}, false)
 	t.Cleanup(func() {
 		cancel()
+		desktop.releaseInterruptedRestart()
 		desktop.mu.Lock()
 		controller := desktop.controller
 		desktop.mu.Unlock()
@@ -366,12 +373,22 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 			t.Fatal(err)
 		}
 	}
-	raw, applyErr := acceptanceCommand(childCtx, home, desktop.env, filepath.Join(target, "yakker"), "update", "--apply")
+	var raw []byte
+	var applyErr error
+	var interruption map[string]any
+	if scenario == "interrupted-worker-recovery" {
+		raw, applyErr, interruption = acceptanceInterruptedWorker(t, childCtx, desktop, state, pin)
+	} else {
+		raw, applyErr = acceptanceCommand(childCtx, home, desktop.env, filepath.Join(target, "yakker"), "update", "--apply")
+	}
 	var status UpdateStatus
 	acceptanceReadJSON(t, filepath.Join(state, "yakker/updates/status.json"), &status)
 	var tx updateTransaction
 	acceptanceReadJSON(t, filepath.Join(state, "yakker/updates/transaction.json"), &tx)
 	result := map[string]any{"from": "1.9.0", "to": desktop.version, "transaction": tx.Phase, "automaticChecksDisabled": true}
+	for key, value := range interruption {
+		result[key] = value
+	}
 	if scenario == "upgrade" {
 		if applyErr != nil || status.State != "updated" || tx.Phase != "complete" {
 			t.Fatalf("legacy apply failed: %v %s; status=%+v transaction=%+v", applyErr, raw, status, tx)
@@ -397,7 +414,7 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 		}
 	} else {
 		if applyErr == nil || status.State != "rolled_back" || tx.Phase != "rolled_back" {
-			t.Fatalf("failed startup did not roll back: %v %s %+v %+v", applyErr, raw, status, tx)
+			t.Fatalf("failed or interrupted update did not roll back: %v %s %+v %+v", applyErr, raw, status, tx)
 		}
 		current, err := os.ReadFile(filepath.Join(target, ".local-source.json"))
 		if err != nil || !bytes.Equal(current, markerRaw) {
@@ -450,4 +467,108 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	}
 	result["passed"], result["backups"], result["preferencesAndRecordingsPreserved"] = true, len(names), true
 	return result
+}
+
+func acceptanceInterruptedWorker(t *testing.T, ctx context.Context, desktop *acceptanceDesktop, state string, pin ReleasePin) ([]byte, error, map[string]any) {
+	t.Helper()
+	cmd := exec.CommandContext(ctx, filepath.Join(desktop.target, "yakker"), "update", "--apply")
+	cmd.Dir, cmd.Env = desktop.root, desktop.env
+	cmd.WaitDelay = time.Second
+	var output bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &output, &output
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	var waitErr error
+	go func() { waitErr = cmd.Wait(); close(done) }()
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		desktop.releaseInterruptedRestart()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("interrupted updater did not exit")
+		}
+	})
+	select {
+	case <-desktop.swapReached:
+	case <-done:
+		t.Fatalf("updater exited before interruption point: %v %s", waitErr, output.Bytes())
+	case <-time.After(20 * time.Second):
+		t.Fatal("updater never reached the post-exchange restart boundary")
+	}
+	journal := filepath.Join(state, "yakker/updates/transaction.json")
+	var activated updateTransaction
+	acceptanceReadJSON(t, journal, &activated)
+	if activated.Phase != "activated" || activated.OldVersion != "1.9.0" || activated.NewVersion != desktop.version {
+		t.Fatal("interruption point is not an activated upgrade", activated)
+	}
+	if err := verifyUpdateBundle(desktop.target, pin, runtime.GOARCH); err != nil {
+		t.Fatal("new files were not installed before the kill", err)
+	}
+	if err := cmd.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("SIGKILL did not terminate the updater")
+	}
+	exit, ok := waitErr.(*exec.ExitError)
+	if !ok {
+		t.Fatal("expected a signalled process exit", waitErr)
+	}
+	signal, ok := exit.Sys().(syscall.WaitStatus)
+	if !ok || !signal.Signaled() || signal.Signal() != syscall.SIGKILL {
+		t.Fatal("updater was not killed with SIGKILL", waitErr)
+	}
+	desktop.releaseInterruptedRestart()
+	select {
+	case <-desktop.restartEnded:
+	case <-time.After(5 * time.Second):
+		t.Fatal("isolated restart adapter did not finish after the kill")
+	}
+	var afterKill updateTransaction
+	acceptanceReadJSON(t, journal, &afterKill)
+	if !bytes.Equal(mustJSON(activated), mustJSON(afterKill)) {
+		t.Fatal("killed updater completed or rolled back its journal")
+	}
+	// Relaunch the installed new controller. Its startup maintenance must leave
+	// the unfinished transaction untouched before recovery takes over.
+	if err := desktop.start(); err != nil {
+		t.Fatal("relaunch installed controller", err)
+	}
+	select {
+	case cleanup := <-desktop.startupDone:
+		if cleanup.Removed != 0 || cleanup.Retry || cleanup.Available || cleanup.Keep != retainedBackups || cleanup.Message != "Startup backup cleanup postponed until update recovery is resolved." {
+			t.Fatal("startup cleanup ran on an unfinished update", cleanup)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("relaunch did not check startup cleanup safety")
+	}
+	entries, err := os.ReadDir(filepath.Join(desktop.root, ".config/omarchy/plugin-backups"))
+	if err != nil || len(entries) != 4 {
+		t.Fatal("unfinished update lost a backup", len(entries), err)
+	}
+	// These are the same real CLI actions used by UpdateService on startup:
+	// discover RecoveryNeeded even with daily checks off, then request recovery.
+	raw := acceptanceMustRun(t, ctx, desktop.root, desktop.env, filepath.Join(desktop.target, "yakker"), "update", "--automatic")
+	var notice UpdateStatus
+	if json.Unmarshal(raw, &notice) != nil || !notice.RecoveryNeeded || notice.Automatic {
+		t.Fatal("relaunch did not request recovery with daily checks disabled", string(raw))
+	}
+	var beforeRecovery updateTransaction
+	acceptanceReadJSON(t, journal, &beforeRecovery)
+	if !bytes.Equal(mustJSON(activated), mustJSON(beforeRecovery)) {
+		t.Fatal("relaunch changed the unfinished journal before recovery")
+	}
+	_, _ = acceptanceCommand(ctx, desktop.root, desktop.env, filepath.Join(desktop.target, "yakker"), "update", "--recover")
+	// The caller checks the persisted rollback, exact original runtime,
+	// controller readiness, all backups and populated user data after recovery.
+	return output.Bytes(), waitErr, map[string]any{
+		"workerKilledWithSIGKILL": true, "interruptedAfterAtomicExchange": true,
+		"unfinishedJournalPreserved": true, "startupCleanupSkippedWhileUnfinished": true,
+		"recoveryRequestedOnRelaunch": true,
+	}
 }

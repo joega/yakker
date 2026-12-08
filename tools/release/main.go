@@ -32,6 +32,7 @@ var bundleFiles = []string{
 	"Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml",
 	"stations.json", "README.md", "LICENSE", "docs/releases/1.6.0.md", "docs/releases/1.7.0.md", "docs/releases/1.8.0.md", "docs/releases/1.8.1.md", "docs/releases/1.9.0.md", "docs/releases/1.9.1.md", "docs/releases/1.9.2.md", "docs/releases/1.9.3.md",
 	"tools/upgrade-acceptance.md",
+	"docs/releases/1.9.4.md",
 	"assets/wbns-fm.png", "assets/wkrk-fm.webp", "assets/kwfn-fm.webp",
 	"assets/wzgc-fm.webp", "assets/kkfn-fm.webp", "assets/klac.png",
 	"assets/krld-fm.webp", "assets/kfan.png", "assets/kiro-am.webp",

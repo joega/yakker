@@ -37,6 +37,11 @@ source commit before running; the test never fetches history itself.
   newest two of four backups, even with daily checks disabled.
 - Simulate failed startup, require rollback to the exact original managed
   runtime, and verify that all four backups remain.
+- Pause the real updater after atomic exchange and its activated journal, send
+  SIGKILL to that fixture process, and relaunch the installed controller. Startup
+  cleanup must leave the unfinished journal and all backups intact. The real
+  `--automatic` startup check must request recovery with daily checks disabled;
+  `--recover` must restore the exact original runtime and ready controller.
 - Check preferences, recording metadata, custom stations and recording storage
   for changes, along with controller readiness, version, volume and mute state.
   Saved schedules and recording history are nonempty; scheduler cursor/revision
@@ -58,5 +63,6 @@ or decode audio. Those checks remain in the real-player and native UI suites.
 The adapter supplies desktop restart/IPC and manifest validation; it does not
 validate QML rendering or the compositor. Run
 `python3 tools/test-recordings-ui.py --output /tmp/yakker-native-qa` on an Omarchy
-host for native controls and repeated update-navigation coverage. Physical
+host for native controls, repeated update navigation and Escape handling after
+Settings returns to Library or Schedules. Physical
 suspend, power loss and physical ARM64 playback remain separate acceptance work.

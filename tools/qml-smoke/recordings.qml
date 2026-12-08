@@ -193,6 +193,36 @@ ShellRoot {
         compare(Plugin.UpdateService.backups.message,"Startup backup cleanup is available from the installed widget.")
         verify(!Plugin.UpdateService.backupBusy)
       }
+      function checkEscapeAfterSettingsReturn() {
+        console.log("QA: Escape after Settings returns to Library or Schedules")
+        try {
+          for (const section of ["library","schedules"]) {
+            for (const focus of ["settings-header","section-header","body"]) {
+              panel.open()
+              if (section === "library") panel.openRecordings(false)
+              else panel.openSchedules()
+              wait(40)
+              const scroll=panel.testScroller.contentY
+              panel.openSettings();wait(40)
+              panel.testSettingsClose.forceActiveFocus()
+              keyClick(Qt.Key_Escape);wait(80)
+              verify(!panel.settingsOpen && panel.recordingsOpen)
+              compare(panel.testView.tab,section)
+              compare(panel.testScroller.contentY,scroll,"Settings return changed the saved scroll")
+              verify(panel.testSettingsButton.activeFocus,"Settings return lost its header focus")
+              if (focus === "section-header") (section === "library" ? panel.testRecordingsButton : panel.testSchedulesButton).forceActiveFocus()
+              else if (focus === "body") panel.testView.activate()
+              keyClick(Qt.Key_Escape);wait(40)
+              verify(!panel.recordingsOpen && !panel.settingsOpen,"Escape was ignored from " + section + "/" + focus)
+              verify(panel.opened,"One Escape closed both the view and popup")
+              keyClick(Qt.Key_Escape);wait(40)
+              verify(!panel.opened,"Second Escape did not close the player popup")
+            }
+          }
+        } finally {
+          panel.showPlayer();panel.open()
+        }
+      }
       function checkBackupStorage() {
         console.log("QA: backup storage and confirmed cleanup")
         const card=panel.testView.testBackups
@@ -810,6 +840,7 @@ ShellRoot {
           checkBarStates()
           checkUpdates()
           checkRepeatedUpdateNavigation()
+          checkEscapeAfterSettingsReturn()
           checkBackupStorage()
           panel.radio.play(); verify(!panel.radio.wanted, "Play started without a station choice")
           panel.radio.configureSettings({stationId: "tsn-690"})
