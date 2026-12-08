@@ -201,6 +201,19 @@ Ui.Panel {
     keyboardNavigation = true
     keyCatcher.forceActiveFocus()
   }
+  function showUpdates() {
+    open()
+    if (stationMutationPending || recordingsView.pending) return
+    if (!settingsOpen) openSettings()
+    selectSettingsTab("listening")
+    Qt.callLater(function() {
+      if (!root.settingsOpen || root.settingsTab !== "listening") return
+      root.keyboardNavigation = true
+      root.cursor = 44
+      keyCatcher.forceActiveFocus()
+      root.ensureCursorVisible()
+    })
+  }
   function closeSettings() {
     if (stationMutationPending || recordingsView.pending) return
     scrollTarget = null

@@ -146,6 +146,42 @@ ShellRoot {
           panel.showPlayer()
         }
       }
+      function checkRepeatedUpdateNavigation() {
+        console.log("QA: repeated show updates navigation")
+        const saved = panel.testUpdates.updater
+        try {
+          panel.testUpdates.updater = updateFixture
+          panel.showPlayer()
+          for (const section of ["player","listening","storage","alerts","stations"]) {
+            if (section !== "player") {
+              if (!panel.settingsOpen) panel.openSettings()
+              panel.selectSettingsTab(section)
+            }
+            for (let call=0;call<3;call++) {
+              panel.showUpdates()
+              wait(40)
+              verify(panel.settingsOpen,"showUpdates closed Settings from " + section)
+              compare(panel.settingsTab,"listening")
+              compare(panel.cursor,44)
+              verify(panel.testCatcher.activeFocus)
+              const control=panel.testUpdates.controls[0]
+              const y=control.mapToItem(panel.testScroller,0,0).y
+              verify(y>=0&&y+control.height<=panel.testScroller.height,"Update controls hidden behind playback dock")
+            }
+          }
+          panel.closeSettings();panel.openRecordings(false)
+          compare(panel.testView.tab,"library")
+          panel.showUpdates();wait(40)
+          panel.showUpdates();wait(40)
+          compare(panel.settingsReturnView,"library")
+          panel.closeSettings();wait(40)
+          verify(panel.recordingsOpen)
+          compare(panel.testView.tab,"library")
+        } finally {
+          panel.testUpdates.updater=saved
+          panel.showPlayer()
+        }
+      }
       function checkStartupBackupCleanup() {
         console.log("QA: startup backup cleanup after controller readiness")
         tryVerify(function() { return panel.radio.ready }, 5000)
@@ -773,6 +809,7 @@ ShellRoot {
           checkPlaybackStates()
           checkBarStates()
           checkUpdates()
+          checkRepeatedUpdateNavigation()
           checkBackupStorage()
           panel.radio.play(); verify(!panel.radio.wanted, "Play started without a station choice")
           panel.radio.configureSettings({stationId: "tsn-690"})

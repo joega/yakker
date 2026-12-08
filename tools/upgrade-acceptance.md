@@ -1,0 +1,62 @@
+# Isolated upgrade acceptance
+
+Run from a Git checkout with Go 1.26+ and the v1.9.0 history available:
+
+```sh
+make acceptance
+```
+
+The opt-in test is also available directly, with a new report path:
+
+```sh
+YAKKER_TEST_UPGRADE_ACCEPTANCE=1 \
+YAKKER_UPGRADE_ACCEPTANCE_REPORT="$PWD/build/upgrade-acceptance.json" \
+go test -race ./internal/tool -run '^TestUpgradeAcceptance$' -count=1 -v
+```
+
+Report files are created exclusively, so choose a new path for each run. Ordinary
+`make check` compiles the harness but skips this slower acceptance test. CI uses
+`fetch-depth: 0` and runs it on Go 1.27. Shallow local checkouts need the v1.9.0
+source commit before running; the test never fetches history itself.
+
+## What runs
+
+- Build the real legacy helper and controller from pinned v1.9.0 source commit
+  `133211645a407b1cf8a1c11dc8b06d06445dc906`.
+- Snapshot the current working tree, including uncommitted files, into a clean
+  temporary Git repository. Build both Linux archives and verify their pin and
+  complete runtime inventories. These are synthetic fixture builds, not release
+  artifacts to publish.
+- Run the legacy updater against local HTTPS latest-release, pin, checksum and
+  archive fixtures. Certificate verification stays enabled; a temporary test CA
+  and loopback-only proxy are passed to child processes only. No production
+  endpoint override or TLS bypass is added to Yakker.
+- Restart actual old/new recording controllers through a private desktop adapter.
+  Its new-version startup launches the real startup-maintenance command and
+  retries while the old worker holds its lock. Retention must keep exactly the
+  newest two of four backups, even with daily checks disabled.
+- Simulate failed startup, require rollback to the exact original managed
+  runtime, and verify that all four backups remain.
+- Check preferences, recording metadata, custom stations and recording storage
+  for changes, along with controller readiness, version, volume and mute state.
+  Saved schedules and recording history are nonempty; scheduler cursor/revision
+  bookkeeping may advance normally across restart, while user metadata must match.
+
+## Isolation and limits
+
+Every runtime, install, backup, original-source marker, HOME and XDG directory is
+inside a private temporary fixture. Desktop command names resolve to the test
+executable's adapter, which rejects commands outside that fixture. No live
+Omarchy IPC, shell restart, user configuration or audible playback is used.
+Release traffic stays on loopback; normal Go dependency downloads may occur
+during the build if modules are not cached. Fixtures and processes are cleaned
+up after each run, including failure.
+
+Recording storage is checked with a sentinel file; this test does not capture
+or decode audio. Those checks remain in the real-player and native UI suites.
+
+The adapter supplies desktop restart/IPC and manifest validation; it does not
+validate QML rendering or the compositor. Run
+`python3 tools/test-recordings-ui.py --output /tmp/yakker-native-qa` on an Omarchy
+host for native controls and repeated update-navigation coverage. Physical
+suspend, power loss and physical ARM64 playback remain separate acceptance work.

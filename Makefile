@@ -2,7 +2,7 @@ GO ?= go
 LDFLAGS ?= -s -w
 TARGET_ARCH ?= $(shell $(GO) env GOARCH)
 
-.PHONY: build test check release install clean
+.PHONY: build test check acceptance release install clean
 
 # Static Linux binaries without local source paths or Git metadata.
 build:
@@ -11,6 +11,10 @@ build:
 
 test:
 	$(GO) test ./...
+
+# Real legacy/current helpers and controllers, isolated from the live desktop.
+acceptance:
+	YAKKER_TEST_UPGRADE_ACCEPTANCE=1 $(GO) test -race ./internal/tool -run '^TestUpgradeAcceptance$$' -count=1 -v
 
 # These checks work on Linux without an installed Omarchy desktop.
 check:

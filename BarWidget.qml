@@ -159,7 +159,7 @@ Ui.BarWidget {
     function prepareUpdate(): void { Radio.RadioService.send({action: "prepareUpdate"}) }
     function cancelUpdate(): void { Radio.RadioService.send({action: "cancelUpdate"}) }
     function showUpdates(): void {
-      if (panelLoader.item) { panelLoader.item.open(); panelLoader.item.openSettings(); panelLoader.item.selectSettingsTab("listening"); Qt.callLater(function() { panelLoader.item.cursor = 44; panelLoader.item.ensureCursorVisible() }) }
+      if (panelLoader.item) panelLoader.item.showUpdates()
     }
     function play(): void { Radio.RadioService.play() }
     function stop(): void { Radio.RadioService.stop() }
