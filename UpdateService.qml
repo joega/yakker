@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "." as Radio
 
 // One persisted check deadline and detached installer, shared by every monitor.
 Item {
@@ -10,13 +11,23 @@ Item {
   property var backups: ({available:false,count:0,bytes:0,removable:0,protected:0,preserved:0,removed:0,message:""})
   property bool backupBusy: false
   property string backupBuffer: ""
+  property bool startupCleanupPending: true
+  property bool startupBackupQuery: false
   function refreshBackups() { runBackups("--backups") }
   function pruneBackups() { runBackups("--prune-backups") }
   function runBackups(action) {
     if (backupQuery.running || updating) return
     backupBusy = true; backupBuffer = ""
+    startupBackupQuery = action === "--startup-backups"
     backupQuery.command = [executable,"update",action]
     backupQuery.running = true
+  }
+  Timer {
+    interval: 1000
+    running: root.clients > 0 && root.startupCleanupPending && !root.updating && !root.backupBusy
+      && Radio.RadioService.ready && Radio.RadioService.controllerVersion === root.status.installed
+    repeat: true
+    onTriggered: root.runBackups("--startup-backups")
   }
   Process {
     id: backupQuery
@@ -30,9 +41,12 @@ Item {
       root.backupBusy = false
       try {
         const value = JSON.parse(root.backupBuffer)
-        if (value && typeof value.count === "number" && typeof value.bytes === "number") root.backups = value
+        if (!value || typeof value.count !== "number" || typeof value.bytes !== "number") throw new Error("Invalid backup summary")
+        root.backups = value
+        if (root.startupBackupQuery) root.startupCleanupPending = value.retry === true
       } catch(e) {
         root.backups = {available:false,message:"Backup information could not be read. Try Refresh."}
+        if (root.startupBackupQuery) root.startupCleanupPending = false
       }
       root.backupBuffer = ""
     }

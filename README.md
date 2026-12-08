@@ -49,7 +49,14 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## What’s new in 1.9.1
+## What’s new in 1.9.2
+
+Backup retention now runs when the newly installed version starts, including
+upgrades performed by the older 1.9.0 updater. Cleanup waits for the matching
+controller to be ready and the update worker to finish. See the
+[v1.9.2 release notes](docs/releases/1.9.2.md).
+
+### Also in 1.9.1
 
 App updates now show recording holds before downloading, including captures
 starting within three minutes with pre-roll. **Settings → Storage → Plugin
@@ -96,8 +103,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.9.1-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.9.1-linux-amd64.tar.gz
+sha256sum -c yakker-1.9.2-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.9.2-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -194,8 +201,12 @@ backups in `~/.config/omarchy/plugin-backups`. A backup needed by unfinished
 update recovery is kept even when older. Edited, incomplete, unrecognized or
 unmanaged contents are preserved; cleanup only removes files whose hashes still
 match the installation inventory. Unreadable recovery state postpones cleanup.
-Failed updates do not trigger retention. These backups contain plugin code and
-assets, not audio or the recording index; recording storage is unaffected.
+Startup also checks retention once the installed controller is ready and the
+update worker has finished, so upgrades performed by older updaters receive the
+same cleanup. This local check runs even with daily update checks disabled.
+Failed or unfinished updates do not trigger startup retention. These backups
+contain plugin code and assets, not audio or the recording index; recording
+storage is unaffected.
 
 ## Listen
 

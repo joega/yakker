@@ -146,6 +146,17 @@ ShellRoot {
           panel.showPlayer()
         }
       }
+      function checkStartupBackupCleanup() {
+        console.log("QA: startup backup cleanup after controller readiness")
+        tryVerify(function() { return panel.radio.ready }, 5000)
+        // This isolated bundle is deliberately not the installed widget. The
+        // real startup process must run and stop retrying without touching the
+        // user's backups. Go regression tests cover the managed legacy upgrade.
+        tryVerify(function() { return !Plugin.UpdateService.startupCleanupPending }, 5000)
+        verify(!Plugin.UpdateService.backups.available)
+        compare(Plugin.UpdateService.backups.message,"Startup backup cleanup is available from the installed widget.")
+        verify(!Plugin.UpdateService.backupBusy)
+      }
       function checkBackupStorage() {
         console.log("QA: backup storage and confirmed cleanup")
         const card=panel.testView.testBackups
@@ -738,6 +749,7 @@ ShellRoot {
           panel.open(); panel.radio.acquire({})
           tryVerify(function() { return panel.radio.ready && panel.radio.recordings.available && panel.radio.stations.length > 0 }, 5000)
           wait(300)
+          checkStartupBackupCleanup()
           compare(panel.testView.dateText(new Date(2026, 10, 20, 14, 30).toISOString()), "Fri Nov 20 2026 02:30PM")
           compare(panel.testView.dateText("2026-11-20T14:30:00+09:00", true), "Fri Nov 20 2026 02:30PM")
           compare(panel.testView.dateText("2026-11-20T00:05:00+14:00", true), "Fri Nov 20 2026 12:05AM")

@@ -500,7 +500,7 @@ func Update(ctx context.Context, root string, args []string, out io.Writer) erro
 	}
 	action := "--check"
 	if len(args) > 1 {
-		return errors.New("usage: yakker update [--check|--automatic|--status|--apply|--recover|--enable-automatic|--disable-automatic|--backups|--prune-backups]")
+		return errors.New("usage: yakker update [--check|--automatic|--status|--apply|--recover|--enable-automatic|--disable-automatic|--backups|--prune-backups|--startup-backups]")
 	}
 	if len(args) == 1 {
 		action = args[0]
@@ -509,10 +509,12 @@ func Update(ctx context.Context, root string, args []string, out io.Writer) erro
 	defer cancel()
 	var s UpdateStatus
 	switch action {
+	case "--startup-backups":
+		return json.NewEncoder(out).Encode(u.startupBackups(ctx))
 	case "--backups", "--prune-backups":
 		return backupReport(out, u, action == "--prune-backups")
 	case "--help", "-h":
-		_, err = fmt.Fprintln(out, "Usage: yakker update [--check|--automatic|--status|--apply|--recover|--enable-automatic|--disable-automatic|--backups|--prune-backups]")
+		_, err = fmt.Fprintln(out, "Usage: yakker update [--check|--automatic|--status|--apply|--recover|--enable-automatic|--disable-automatic|--backups|--prune-backups|--startup-backups]")
 		return err
 	case "--status":
 		s = u.status()

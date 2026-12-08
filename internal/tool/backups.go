@@ -1,6 +1,7 @@
 package tool
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const retainedBackups = 2
@@ -35,6 +37,7 @@ type BackupSummary struct {
 	Removed        int    `json:"removed"`
 	FreedBytes     int64  `json:"freedBytes"`
 	Message        string `json:"message"`
+	Retry          bool   `json:"retry,omitempty"`
 }
 type backupCandidate struct {
 	name       string
@@ -449,6 +452,61 @@ func (u *updater) backups(clean bool) BackupSummary {
 func backupReport(out io.Writer, u *updater, clean bool) error {
 	return json.NewEncoder(out).Encode(u.backups(clean))
 }
+
+// startupBackups runs in the newly installed helper, including when an older
+// updater performed the replacement. Never race that worker or its rollback.
+func (u *updater) startupBackups(ctx context.Context) BackupSummary {
+	result := BackupSummary{Keep: retainedBackups}
+	base := u.base()
+	if base.State == "development" || base.State == "unsupported" {
+		result.Message = "Startup backup cleanup is available from the installed widget."
+		return result
+	}
+	lock, err := u.lock()
+	if err != nil {
+		result.Retry = errors.Is(err, syscall.EWOULDBLOCK)
+		result.Message = "Startup backup cleanup waits until the update finishes."
+		return result
+	}
+	defer lock.Close()
+	// QML also waits for readiness, but the helper independently verifies that
+	// the running controller matches the installed version before deleting files.
+	readyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	err = u.desktop.Ready(readyCtx, base.Installed)
+	cancel()
+	if err != nil {
+		result.Retry = true
+		result.Message = "Startup backup cleanup waits for the installed player to start."
+		return result
+	}
+	marker, err := markerSource(u.target)
+	if err != nil || validateCompleteOwned(u.target, marker.Source) != nil {
+		result.Message = "Startup backup cleanup postponed: installed files could not be verified."
+		return result
+	}
+	var transaction updateTransaction
+	err = u.readState("transaction.json", &transaction)
+	if err == nil {
+		if u.validateTransaction(transaction) != nil || transaction.Phase != "complete" || transaction.Owner != marker.Source {
+			result.Message = "Startup backup cleanup postponed until update recovery is resolved."
+			return result
+		}
+		// A matching completed transaction must describe this exact install.
+		// Older completed journals may remain after a newer manual installation.
+		if transaction.NewVersion == base.Installed {
+			hash, e := digest(filepath.Join(u.target, ".local-source.json"))
+			if e != nil || hash != transaction.NewMarker {
+				result.Message = "Startup backup cleanup postponed: completed update does not match this installation."
+				return result
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		result.Message = "Startup backup cleanup postponed: recovery state could not be verified."
+		return result
+	}
+	return u.backupMaintenanceLocked(true)
+}
+
 func (u *updater) trimBackupsAfterInstall() {
 	result := u.backups(true)
 	if result.Message != "" {
