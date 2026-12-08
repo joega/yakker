@@ -137,6 +137,8 @@ def main():
         view.write_text(view.read_text().replace('  required property var radio', '''  property alias testEmptyLibrary: emptyLibrary
   property alias testUnavailable: recordingsUnavailable
   property alias testSchedules: scheduleRepeater
+  property alias testSchedulerReadiness: schedulerReadinessLabel
+  property alias testRecordingSleep: recordingSleepToggle
   property alias testEnabled: scheduleEnabledToggle
   property alias testZone: zoneField
   property alias testSaveSchedule: saveScheduleButton

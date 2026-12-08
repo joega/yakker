@@ -28,6 +28,31 @@ Column {
   spacing: Style.space(8)
   readonly property var snapshot: radio.recordings || ({})
   readonly property bool available: radio.ready && snapshot.available === true
+  readonly property string readiness: !radio.ready ? "unavailable" : snapshot.schedulerReadiness || "checking"
+  readonly property string sleepProtection: !radio.recordingSleepProtection ? "off"
+    : !radio.ready ? "unavailable" : snapshot.sleepProtection === "off" ? "starting" : snapshot.sleepProtection || "starting"
+  readonly property var schedulerStatus: ({
+    checking: ["Checking scheduler…", ""],
+    ready: ["Ready to record", "Keep Yakker running and the computer awake until capture starts."],
+    idle: ["No upcoming recordings", "Create or enable a schedule to queue a capture."],
+    updating: ["Scheduler paused for update", "Wait for Yakker to finish restarting."],
+    busy: ["All recording slots are in use", "Upcoming captures can start when a slot frees up."],
+    index: ["Recording index needs attention", "Check or restore recording metadata in Storage."],
+    tools: ["Recording tools unavailable", "Check FFmpeg and FFprobe in Storage → Diagnostics, then reopen Yakker."],
+    folder: ["Recording folder unavailable", "Check that the drive is mounted and the folder is writable."],
+    cap: ["Recording library limit reached", "Free space or raise the library limit in Storage."],
+    space: ["Recording drive is low on space", "Free disk space or choose a different folder in Storage."],
+    history: ["Recording history is full", "Remove old entries from the Library."],
+    attention: ["Scheduler needs attention", "Review the recording error details."],
+    unavailable: ["Scheduler unavailable", "Reopen Yakker and check Storage → Diagnostics if the problem continues."]
+  })[readiness] || ["Checking scheduler…", ""]
+  readonly property var sleepStatus: ({
+    off: "Sleep protection is off.",
+    standby: "Sleep protection starts when a capture is active.",
+    starting: "Requesting sleep protection…",
+    active: "Sleep protection is active.",
+    unavailable: "Sleep protection unavailable. Keep the computer awake or toggle protection to retry."
+  })[sleepProtection]
   onAvailableChanged: if (editing && available) previewDelay.restart()
   property bool editing: false
   property string editingId: ""
@@ -580,6 +605,20 @@ Column {
       }
     }
     Hint { visible: root.available && !(root.snapshot.schedules || []).length; text: "Record a favorite show once or every week. Your saved shows will appear in Library." }
+    Column {
+      width: parent.width
+      spacing: Style.space(4)
+      FieldLabel {
+        id: schedulerReadinessLabel
+        text: root.schedulerStatus[0]
+        color: root.readiness === "ready" ? Commons.Color.accent : root.foreground
+      }
+      Hint { visible: !!text; text: root.schedulerStatus[1] }
+      Hint {
+        visible: root.radio.recordingSleepProtection && (root.sleepProtection === "active" || root.sleepProtection === "unavailable")
+        text: root.sleepStatus
+      }
+    }
     Repeater {
       id: scheduleRepeater
       model: scheduleRows
@@ -1294,6 +1333,19 @@ Column {
       foreground: root.foreground
       ensureVisible: root.ensureVisible
       pathFromUrl: root.pathFromFolderUrl
+    }
+    Column {
+      width: parent.width
+      spacing: Style.space(6)
+      StorageToggle {
+        id: recordingSleepToggle
+        label: "Prevent sleep while recording"
+        description: root.sleepStatus
+        checked: root.radio.recordingSleepProtection
+        enabled: root.radio.ready
+        onClicked: root.radio.setRecordingSleepProtection(!checked)
+      }
+      Hint { text: "Applies to active captures. Scheduled recordings cannot wake this computer." }
     }
     Radio.MetadataCard {
       id: metadataSettings

@@ -518,6 +518,15 @@ func (r *controller) command(raw []byte) (bool, error) {
 		}
 	case "previewSchedule":
 		r.previewScheduleCommand(data)
+	case "recordingSleepProtection":
+		var enabled bool
+		if err := decodeRecordingField(data, "enabled", &enabled); err != nil {
+			return false, err
+		}
+		if r.recorder != nil {
+			r.recorder.SetSleepProtection(enabled)
+			r.refreshRecordings()
+		}
 	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording", "metadataBackup", "metadataExport", "metadataPreview", "metadataRestore":
 		r.recordingCommand(action, data)
 	case "playRecording":

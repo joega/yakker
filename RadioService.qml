@@ -57,6 +57,7 @@ Item {
   property int sleepRemaining: 0
   property bool recordingNotifications: true
   property bool recordingStartNotifications: false
+  property bool recordingSleepProtection: false
   property var noticeState: ({initialized: false, rows: {}, error: ""})
   property var noticeQueue: []
   property string customStationError: ""
@@ -174,6 +175,11 @@ Item {
     return command.serial
   }
   function configureSettings(settings) {
+    const protect = settings.recordingSleepProtection === true
+    if (recordingSleepProtection !== protect) {
+      recordingSleepProtection = protect
+      send({action: "recordingSleepProtection", enabled: protect})
+    }
     favoriteIds = normalizeFavorites(settings.favorites)
     recordingNotifications = settings.recordingNotifications !== false
     recordingStartNotifications = settings.recordingStartNotifications === true
@@ -273,6 +279,11 @@ Item {
     if (!recordingStartNotifications) noticeQueue = noticeQueue.filter(function(notice) { return notice.kind !== "start" })
     preferencesChanged(volume, muted, stationId, bufferMinutes)
   }
+  function setRecordingSleepProtection(value) {
+    recordingSleepProtection = value === true
+    send({action: "recordingSleepProtection", enabled: recordingSleepProtection})
+    preferencesChanged(volume, muted, stationId, bufferMinutes)
+  }
   function observeRecordings(snapshot) {
     const result = RecordingNotices.update(noticeState, snapshot, recordingNotifications, recordingStartNotifications)
     if (result.failed) noteIssue("recording")
@@ -355,6 +366,7 @@ Item {
       root.ready = true
       root.customCatalogError = ""
       root.configure()
+      if (root.recordingSleepProtection) root.send({action: "recordingSleepProtection", enabled: true})
       root.send({action: "volume", value: root.volume})
       root.send({action: "mute", value: root.muted})
       if (root.pendingPlay) { root.pendingPlay = false; root.send({action: "play"}) }

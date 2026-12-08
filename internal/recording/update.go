@@ -46,6 +46,14 @@ func (m *Manager) ReserveUpdate() error {
 		return errors.New(hold)
 	}
 	m.updateUntil = m.config.Now().Add(30 * time.Second)
+	m.readinessAt = time.Time{}
+	m.notify()
 	return nil
 }
-func (m *Manager) ReleaseUpdate() { m.mu.Lock(); defer m.mu.Unlock(); m.updateUntil = time.Time{} }
+func (m *Manager) ReleaseUpdate() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.updateUntil = time.Time{}
+	m.readinessAt = time.Time{}
+	m.notify()
+}

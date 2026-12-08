@@ -72,16 +72,18 @@ func (r Recording) captureEnd() time.Time {
 }
 
 type Snapshot struct {
-	Metadata      MetadataStatus `json:"metadata"`
-	LocalTimezone string         `json:"localTimezone"`
-	Revision      int64          `json:"revision"`
-	Settings      Settings       `json:"settings"`
-	Schedules     []Schedule     `json:"schedules"`
-	Recordings    []Recording    `json:"recordings"`
-	Available     bool           `json:"available"`
-	Error         string         `json:"error"`
-	UsedBytes     int64          `json:"usedBytes"`
-	ActiveCount   int            `json:"activeCount"`
+	SchedulerReadiness string         `json:"schedulerReadiness"`
+	SleepProtection    string         `json:"sleepProtection"`
+	Metadata           MetadataStatus `json:"metadata"`
+	LocalTimezone      string         `json:"localTimezone"`
+	Revision           int64          `json:"revision"`
+	Settings           Settings       `json:"settings"`
+	Schedules          []Schedule     `json:"schedules"`
+	Recordings         []Recording    `json:"recordings"`
+	Available          bool           `json:"available"`
+	Error              string         `json:"error"`
+	UsedBytes          int64          `json:"usedBytes"`
+	ActiveCount        int            `json:"activeCount"`
 }
 
 type Config struct {

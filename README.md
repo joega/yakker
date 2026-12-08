@@ -349,6 +349,18 @@ the next capture window. An end time before the start means the following day.
 suggest 30 seconds early and one minute late. Edits affect future captures;
 an active capture keeps its original settings and has its own **Stop capture**.
 
+**Schedules** shows whether local checks are clear and explains any blocker,
+such as unavailable recording tools, a storage limit, or a pending update.
+Readiness reflects current conditions. Station availability and overlapping
+captures may change before the next recording starts.
+
+Turn on **Settings → Storage → Prevent sleep while recording** to request sleep
+protection during scheduled and manual captures. It is off by default. Yakker
+shows whether protection is active or unavailable and releases it after the
+last capture ends. Keep the computer awake until a capture starts. Sleep
+protection uses systemd-logind and can be bypassed by system policy or a forced
+suspend.
+
 ### Library and recovered shows
 
 Open **Library** to search, play, resume, or delete recordings. **Listen** provides

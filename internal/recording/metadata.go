@@ -617,6 +617,7 @@ func (m *Manager) MetadataRestore(token string) error {
 		return m.persistenceFailed(plan.state, err)
 	}
 	m.state, m.readOnly, m.err, m.lastNow = plan.state, false, "", m.config.Now()
+	m.readinessAt = time.Time{}
 	m.metadata.Message = "Metadata restored. Schedules are paused for review. Audio files were not changed; newer indexed recordings were kept."
 	m.automaticMetadataLocked(true)
 	m.notify()

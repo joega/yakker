@@ -119,7 +119,8 @@ Ui.BarWidget {
     const favorites = Radio.RadioService.favoriteIds
     const notifications = Radio.RadioService.recordingNotifications
     const startNotifications = Radio.RadioService.recordingStartNotifications
-    if (entry.volume === volume && entry.muted === muted && entry.stationId === stationId && entry.bufferMinutes === bufferMinutes && JSON.stringify(entry.favorites || []) === JSON.stringify(favorites) && entry.recordingNotifications === notifications && entry.recordingStartNotifications === startNotifications) return
+    const sleepProtection = Radio.RadioService.recordingSleepProtection
+    if (entry.volume === volume && entry.muted === muted && entry.stationId === stationId && entry.bufferMinutes === bufferMinutes && JSON.stringify(entry.favorites || []) === JSON.stringify(favorites) && entry.recordingNotifications === notifications && entry.recordingStartNotifications === startNotifications && (entry.recordingSleepProtection === true) === sleepProtection) return
     entry.volume = volume
     entry.muted = muted
     entry.stationId = stationId
@@ -127,6 +128,7 @@ Ui.BarWidget {
     entry.favorites = favorites.slice()
     entry.recordingNotifications = notifications
     entry.recordingStartNotifications = startNotifications
+    entry.recordingSleepProtection = sleepProtection
     root.bar.shell.updateEntryInline(root.moduleName, entry)
   }
 

@@ -22,10 +22,11 @@ type captureJob interface {
 	Stop()
 }
 type activeJob struct {
-	capture  captureJob
-	reason   string
-	resume   bool
-	stopping bool
+	capture   captureJob
+	reason    string
+	resume    bool
+	stopping  bool
+	completed bool
 }
 
 type Manager struct {
@@ -51,6 +52,13 @@ type Manager struct {
 	restorePlan            *metadataRestorePlan
 	newestMetadataSnapshot string
 	newestMetadataOriginal string
+	schedulerReadiness     string
+	readinessAt            time.Time
+	sleepEnabled           bool
+	sleepFailed            bool
+	sleepRequest           *sleepRequest
+	sleepLease             sleepLease
+	inhibit                func(context.Context) (sleepLease, error)
 }
 
 func Open(config Config) (*Manager, error) {
@@ -89,6 +97,7 @@ func Open(config Config) (*Manager, error) {
 	m := &Manager{config: config, path: filepath.Join(config.DataDir, "recordings.json"), updates: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}), jobs: map[string]*activeJob{}, lastNow: config.Now()}
 	m.startCapture = func(ctx context.Context, o CaptureOptions) (captureJob, error) { return StartCapture(ctx, o) }
 	m.persist = persistState
+	m.inhibit = inhibitSleep
 	m.freeBytes = func(path string) (int64, error) {
 		var s syscall.Statfs_t
 		if err := syscall.Statfs(path, &s); err != nil {
@@ -135,7 +144,11 @@ func (m *Manager) notify() {
 	default:
 	}
 }
-func (m *Manager) fail(err error) { m.err = err.Error(); m.notify() }
+func (m *Manager) fail(err error) {
+	m.err = err.Error()
+	m.readinessAt = time.Time{}
+	m.notify()
+}
 func (m *Manager) persistenceFailed(s diskState, err error) error {
 	if errors.Is(err, errIndexFull) {
 		// Capacity rejection happens before any disk replacement. Keep deletion
@@ -176,6 +189,7 @@ func (m *Manager) persistenceFailed(s diskState, err error) error {
 					delete(m.jobs, id)
 				}
 			}
+			m.syncSleepLocked()
 			m.notify()
 		}()
 	}
@@ -199,6 +213,7 @@ func (m *Manager) commit(s diskState) error {
 	m.restorePlan, m.metadata.Preview = nil, nil
 	m.automaticMetadataLocked(forceBackup)
 	m.err = ""
+	m.readinessAt = time.Time{}
 	m.notify()
 	return nil
 }
@@ -222,6 +237,8 @@ func (m *Manager) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := Snapshot{Revision: m.state.Revision, Settings: m.state.Settings, Schedules: []Schedule{}, Recordings: []Recording{}, Available: !m.readOnly && !m.closed && m.dependencyError == "", Error: m.err, ActiveCount: len(m.jobs), LocalTimezone: machineTimezone()}
+	m.refreshReadinessLocked(m.config.Now())
+	s.SchedulerReadiness, s.SleepProtection = m.schedulerReadiness, m.sleepStatusLocked()
 	s.Metadata = m.metadata
 	s.Metadata.Writable = !m.readOnly && !m.closed
 	s.Metadata.Backups = append([]MetadataBackup{}, m.metadata.Backups...)
@@ -519,6 +536,7 @@ func (m *Manager) run() {
 			if !m.closed && !m.readOnly {
 				m.tickLocked()
 			}
+			m.refreshReadinessLocked(m.config.Now())
 			m.mu.Unlock()
 		}
 	}
@@ -550,6 +568,7 @@ func (m *Manager) Close() error {
 		wg.Wait()
 		m.mu.Lock()
 		defer m.mu.Unlock()
+		m.releaseSleepLocked()
 		for id, j := range jobs {
 			result := <-j.capture.Done()
 			if err := m.finishLocked(id, j, result); err != nil {
@@ -832,13 +851,19 @@ func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent
 		return m.commit(s)
 	}
 	m.jobs[r.ID] = &activeJob{capture: job}
+	m.readinessAt = time.Time{}
+	m.syncSleepLocked()
 	m.notify()
 	return nil
 }
 
 func (m *Manager) finishLocked(id string, job *activeJob, result CaptureResult) error {
+	job.completed = true
+	m.readinessAt = time.Time{}
+	m.syncSleepLocked()
 	if m.readOnly {
 		delete(m.jobs, id)
+		m.notify()
 		return errors.New(m.err)
 	}
 	s := m.state.clone()

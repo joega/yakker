@@ -223,6 +223,21 @@ ShellRoot {
           panel.showPlayer();panel.open()
         }
       }
+      function checkRecordingReadiness() {
+        console.log("QA: scheduler readiness and sleep preference")
+        panel.openSchedules(); wait(70)
+        const view = panel.testView
+        compare(view.testSchedulerReadiness.text, "No upcoming recordings")
+        panel.openSettingsStorage(); wait(70)
+        verify(!view.testRecordingSleep.checked)
+        view.testRecordingSleep.forceActiveFocus(); keyClick(Qt.Key_Return)
+        tryVerify(function() { return panel.radio.recordings.sleepProtection === "standby" }, 5000)
+        verify(view.testRecordingSleep.checked)
+        view.testRecordingSleep.forceActiveFocus(); keyClick(Qt.Key_Space)
+        tryVerify(function() { return panel.radio.recordings.sleepProtection === "off" }, 5000)
+        verify(!view.testRecordingSleep.checked)
+        panel.showPlayer()
+      }
       function checkSupportExport() {
         console.log("QA: app health and redacted support export")
         panel.openSettingsStorage(); wait(100)
@@ -893,6 +908,7 @@ ShellRoot {
           wait(300)
           checkStartupBackupCleanup()
           checkMetadataBackups()
+          checkRecordingReadiness()
           checkSupportExport()
           compare(panel.testView.dateText(new Date(2026, 10, 20, 14, 30).toISOString()), "Fri Nov 20 2026 02:30PM")
           compare(panel.testView.dateText("2026-11-20T14:30:00+09:00", true), "Fri Nov 20 2026 02:30PM")
