@@ -30,6 +30,7 @@ type Station map[string]any
 
 type Status struct {
 	Version                 string              `json:"version"`
+	UpdateHold              string              `json:"updateHold"`
 	UpdateReady             bool                `json:"updateReady"`
 	UpdateError             string              `json:"updateError"`
 	State                   string              `json:"state"`
@@ -342,6 +343,14 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 	if err := r.publish(); err != nil {
 		return err
 	}
+	// Idle scheduling changes must reach the UI when the hold threshold is
+	// crossed, even if no playback or recording event happens at that instant.
+	var holdTick <-chan time.Time
+	if r.recorder != nil {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		holdTick = ticker.C
+	}
 	for {
 		if r.writeErr != nil {
 			return r.writeErr
@@ -384,6 +393,10 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 			}
 			if quit {
 				return nil
+			}
+		case <-holdTick:
+			if r.state.UpdateHold != r.updateHold() {
+				_ = r.publish()
 			}
 		case <-sleepTick:
 			r.updateSleep()
@@ -429,7 +442,17 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 	}
 }
 
+func (r *controller) updateHold() string {
+	if r.state.Wanted {
+		return "Stop listening before updating."
+	}
+	if r.recorder == nil {
+		return "Recording status is unavailable. Restart Yakker before updating."
+	}
+	return r.recorder.UpdateHold()
+}
 func (r *controller) publish() error {
+	r.state.UpdateHold = r.updateHold()
 	r.state.UpdateReady = time.Now().Before(r.updateUntil)
 	if r.writeErr == nil {
 		r.writeErr = r.output.Encode(r.state)

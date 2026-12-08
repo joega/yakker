@@ -75,3 +75,33 @@ func TestUpdateReservationRejectsActiveAndNearCaptures(t *testing.T) {
 		}
 	})
 }
+
+func TestUpdateHoldIsReadOnlyAndMatchesReservationBoundary(t *testing.T) {
+	m, now, _ := engineFixture(t)
+	s := rule("soon")
+	s.StartTime = "09:05"
+	s.PreRollSeconds = 60
+	saveRule(t, m, s)
+	if hold := m.UpdateHold(); hold != "" {
+		t.Fatal("held too early", hold)
+	}
+	if !m.updateUntil.IsZero() {
+		t.Fatal("preflight reserved the scheduler")
+	}
+	*now = now.Add(time.Minute)
+	if hold := m.UpdateHold(); hold == "" {
+		t.Fatal("three-minute boundary not held")
+	}
+	if !m.updateUntil.IsZero() {
+		t.Fatal("hold inspection changed scheduler")
+	}
+	if err := m.ReserveUpdate(); err == nil {
+		t.Fatal("reservation disagrees with preflight")
+	}
+	m.mu.Lock()
+	m.state.Schedules[0].Enabled = false
+	m.mu.Unlock()
+	if hold := m.UpdateHold(); hold != "" {
+		t.Fatal("disabled schedule holds update", hold)
+	}
+}

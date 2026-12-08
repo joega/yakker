@@ -27,6 +27,12 @@ ShellRoot {
       property bool checking: false
       property bool updating: false
       property bool available: true
+      property bool backupBusy: false
+      property var backups: ({available:true,count:5,bytes:104857600,keep:2,protected:1,preserved:1,removable:2,removableBytes:41943040,removed:0,message:""})
+      property int backupRefreshes: 0
+      property int backupCleanups: 0
+      function refreshBackups() { backupRefreshes++ }
+      function pruneBackups() { backupCleanups++ }
       property int checks: 0
       property int installs: 0
       function check() { checks++ }
@@ -97,12 +103,14 @@ ShellRoot {
       function checkUpdates() {
         console.log("QA: updater controls and idle protection")
         const saved = panel.testUpdates.updater
+        const hold = panel.radio.updateHold
         const wanted = panel.radio.wanted
         const recordings = panel.radio.recordings
         try {
           panel.testUpdates.updater = updateFixture
           panel.openSettings()
           panel.radio.wanted = false
+          panel.radio.updateHold = ""
           panel.radio.recordings = Object.assign({},recordings,{activeCount:0})
           verify(panel.testUpdates.installControl.enabled)
           panel.testCatcher.forceActiveFocus(); panel.cursor = 43
@@ -116,6 +124,11 @@ ShellRoot {
           panel.radio.wanted = false; panel.radio.recordings = Object.assign({},recordings,{activeCount:1})
           verify(!panel.testUpdates.installControl.enabled)
           panel.radio.recordings = Object.assign({},recordings,{activeCount:0})
+          panel.radio.updateHold = "A recording starts within three minutes. Update after it finishes."
+          verify(!panel.testUpdates.installControl.enabled,"Upcoming capture did not hold update")
+          wait(60); capture("upcoming-recording-update-hold")
+          panel.radio.updateHold = ""
+          verify(panel.testUpdates.installControl.enabled,"Hold did not clear")
           panel.testUpdates.controls[0].forceActiveFocus()
           wait(60); capture("updates")
           window.width=320;window.height=300
@@ -127,7 +140,38 @@ ShellRoot {
         } finally {
           updateFixture.updating=false
           panel.testUpdates.updater=saved
+          panel.radio.updateHold=hold
           panel.radio.wanted=wanted;panel.radio.recordings=recordings
+          window.width=420;window.height=650
+          panel.showPlayer()
+        }
+      }
+      function checkBackupStorage() {
+        console.log("QA: backup storage and confirmed cleanup")
+        const card=panel.testView.testBackups
+        const saved=card.updater
+        try {
+          card.updater=updateFixture
+          panel.openSettingsStorage();wait(50)
+          verify(card.visible)
+          const cleanup=findChild(card,"cleanBackups")
+          const refresh=findChild(card,"refreshBackups")
+          verify(!!cleanup && !!refresh && cleanup.enabled)
+          cleanup.clicked();verify(card.confirmCleanup);compare(updateFixture.backupCleanups,0)
+          cleanup.clicked();verify(!card.confirmCleanup);compare(updateFixture.backupCleanups,1)
+          updateFixture.updating=true;verify(!cleanup.enabled && !refresh.enabled)
+          updateFixture.updating=false
+          refresh.forceActiveFocus();wait(80);capture("backup-storage")
+          window.width=320;window.height=300
+          cleanup.forceActiveFocus();wait(100)
+          const y=cleanup.mapToItem(panel.testScroller,0,0).y
+          verify(y>=0&&y+cleanup.height<=panel.testScroller.height,"Backup cleanup hidden behind playback controls")
+          capture("backup-storage-small")
+          updateFixture.backups=Object.assign({},updateFixture.backups,{removable:0})
+          verify(!cleanup.enabled)
+        } finally {
+          card.updater=saved
+          updateFixture.updating=false
           window.width=420;window.height=650
           panel.showPlayer()
         }
@@ -717,6 +761,7 @@ ShellRoot {
           checkPlaybackStates()
           checkBarStates()
           checkUpdates()
+          checkBackupStorage()
           panel.radio.play(); verify(!panel.radio.wanted, "Play started without a station choice")
           panel.radio.configureSettings({stationId: "tsn-690"})
           tryVerify(function() { return panel.radio.hasStation && panel.radio.stationId === "tsn-690" }, 3000)

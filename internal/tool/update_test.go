@@ -75,12 +75,18 @@ func testRuntime(t *testing.T, arch string) map[string][]byte {
 }
 
 type fakeUpdateDesktop struct {
-	root                          string
-	reserved, restarted, released int
-	reserveError, readyError      bool
-	interrupt                     bool
+	root                                string
+	reserved, restarted, released       int
+	holdError, reserveError, readyError bool
+	interrupt                           bool
 }
 
+func (d *fakeUpdateDesktop) Hold(context.Context) error {
+	if d.holdError {
+		return errors.New("a recording starts within three minutes")
+	}
+	return nil
+}
 func (d *fakeUpdateDesktop) Reserve(context.Context) error {
 	d.reserved++
 	if d.reserveError {
@@ -515,5 +521,18 @@ func TestUpdateDoesNotRecreatePluginRemovedDuringDownload(t *testing.T) {
 	}
 	if f.desktop.restarted != 0 {
 		t.Fatal("restarted after removal")
+	}
+}
+
+func TestUpdateHoldStopsBeforeReleaseRequestsAndDownloads(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.check(t)
+	requests := f.requests
+	f.desktop.holdError = true
+	if err := f.u.apply(context.Background()); err == nil {
+		t.Fatal("ignored upcoming recording hold")
+	}
+	if f.requests != requests || f.desktop.reserved != 0 || f.desktop.restarted != 0 {
+		t.Fatal("performed update work before hold cleared")
 	}
 }

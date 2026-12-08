@@ -52,7 +52,7 @@ def main():
             shutil.copy2(SMOKE / "KeyboardPanel.qml", qs / "Ui/KeyboardPanel.qml")
         for name in ("Commons", "services"):
             (qs / name).symlink_to(shell / name, target_is_directory=True)
-        for name in ("UpdateCard.qml", "UpdateService.qml", "manifest.json", "BarWidget.qml", "Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "qmldir"):
+        for name in ("BackupCard.qml", "UpdateCard.qml", "UpdateService.qml", "manifest.json", "BarWidget.qml", "Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "qmldir"):
             shutil.copy2(ROOT / name, plugin / name)
         (plugin / "assets").symlink_to(ROOT / "assets", target_is_directory=True)
         bar_widget = plugin / "BarWidget.qml"
@@ -148,6 +148,7 @@ def main():
   property alias testEnd: endField
   property alias testStartPadding: startPadding
   property alias testEndPadding: endPadding
+  property alias testBackups: backupSettings
   property alias testStorageContent: storageSettings
   property alias testAlertsContent: notificationSettings
   property alias testRecordingAlerts: recordingAlertsToggle

@@ -155,6 +155,7 @@ Ui.BarWidget {
   }
   IpcHandler {
     target: root.moduleName
+    function checkUpdate(): int { return Radio.RadioService.send({action: "status"}) }
     function prepareUpdate(): void { Radio.RadioService.send({action: "prepareUpdate"}) }
     function cancelUpdate(): void { Radio.RadioService.send({action: "cancelUpdate"}) }
     function showUpdates(): void {
@@ -172,7 +173,7 @@ Ui.BarWidget {
     function setStation(stationId: string): void { Radio.RadioService.selectStation(stationId) }
     function chooseStation(): void { root.chooseStation() }
     function status(): string {
-      return JSON.stringify({version: Radio.RadioService.controllerVersion, updateReady: Radio.RadioService.updateReady, updateError: Radio.RadioService.updateError, update: Radio.UpdateService.status,
+      return JSON.stringify({version: Radio.RadioService.controllerVersion, controllerSerial: Radio.RadioService.controllerSerial, updateHold: Radio.RadioService.updateHold, updateReady: Radio.RadioService.updateReady, updateError: Radio.RadioService.updateError, update: Radio.UpdateService.status,
         state: Radio.RadioService.playbackState, wanted: Radio.RadioService.wanted,
         volume: Radio.RadioService.volume, muted: Radio.RadioService.muted,
         error: Radio.RadioService.error, playerPid: Radio.RadioService.playerPid,

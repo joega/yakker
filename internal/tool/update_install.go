@@ -12,12 +12,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
 type updateDesktop interface {
+	Hold(context.Context) error
 	Reserve(context.Context) error
 	Release(context.Context)
 	Restart(context.Context) error
@@ -28,6 +30,8 @@ type desktopUpdateStatus struct {
 	Ready, Wanted    bool
 	ActiveRecordings int
 	Version          string
+	ControllerSerial int64
+	UpdateHold       *string
 	UpdateReady      bool
 	UpdateError      string
 }
@@ -73,6 +77,37 @@ func desktopStatus(ctx context.Context) (desktopUpdateStatus, error) {
 	err = json.Unmarshal([]byte(raw), &s)
 	return s, err
 }
+func (shellUpdateDesktop) Hold(ctx context.Context) error {
+	raw, err := updateCommand(ctx, "omarchy-shell", "io.github.joega.yakker", "checkUpdate")
+	if err != nil {
+		return errors.New("restart Yakker to load the update hold check before updating")
+	}
+	serial, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || serial <= 0 {
+		return errors.New("the installed player is not ready to check update eligibility")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		s, e := desktopStatus(ctx)
+		if e == nil && s.Ready && s.ControllerSerial >= serial {
+			if s.UpdateHold == nil {
+				return errors.New("restart Yakker to load the update hold check before updating")
+			}
+			if s.Wanted || s.ActiveRecordings > 0 {
+				return errors.New("stop listening and finish active recordings before updating")
+			}
+			if *s.UpdateHold != "" {
+				return errors.New(*s.UpdateHold)
+			}
+			return nil
+		}
+		if e = updateWait(ctx, 25*time.Millisecond); e != nil {
+			return e
+		}
+	}
+	return errors.New("the player did not answer the update hold check")
+}
+
 func (shellUpdateDesktop) Reserve(ctx context.Context) error {
 	s, err := desktopStatus(ctx)
 	if err != nil || !s.Ready {
@@ -234,6 +269,11 @@ func (u *updater) apply(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
+	// Check before any release requests or archive downloads. This does not
+	// freeze the scheduler during a slow download; Reserve checks it again.
+	if err = u.desktop.Hold(ctx); err != nil {
+		return err
+	}
 	if err = u.progress(&s, "verifying"); err != nil {
 		return err
 	}
@@ -345,7 +385,13 @@ func (u *updater) apply(ctx context.Context) (err error) {
 	s.Pin = nil
 	s.State = "updated"
 	s.Message = "Updated successfully to Yakker " + t.NewVersion + "."
-	return u.save(s)
+	if err = u.save(s); err != nil {
+		return err
+	}
+	// Retention is nonfatal and runs only after readiness and the completed
+	// journal have been persisted; an unfinished rollback target is never pruned.
+	u.backupMaintenanceLocked(true)
+	return nil
 }
 func updateError(err error) string {
 	s := strings.Map(func(r rune) rune {
@@ -454,7 +500,7 @@ func Update(ctx context.Context, root string, args []string, out io.Writer) erro
 	}
 	action := "--check"
 	if len(args) > 1 {
-		return errors.New("usage: yakker update [--check|--automatic|--status|--apply|--recover|--enable-automatic|--disable-automatic]")
+		return errors.New("usage: yakker update [--check|--automatic|--status|--apply|--recover|--enable-automatic|--disable-automatic|--backups|--prune-backups]")
 	}
 	if len(args) == 1 {
 		action = args[0]
@@ -463,8 +509,10 @@ func Update(ctx context.Context, root string, args []string, out io.Writer) erro
 	defer cancel()
 	var s UpdateStatus
 	switch action {
+	case "--backups", "--prune-backups":
+		return backupReport(out, u, action == "--prune-backups")
 	case "--help", "-h":
-		_, err = fmt.Fprintln(out, "Usage: yakker update [--check|--automatic|--status|--apply|--recover|--enable-automatic|--disable-automatic]")
+		_, err = fmt.Fprintln(out, "Usage: yakker update [--check|--automatic|--status|--apply|--recover|--enable-automatic|--disable-automatic|--backups|--prune-backups]")
 		return err
 	case "--status":
 		s = u.status()

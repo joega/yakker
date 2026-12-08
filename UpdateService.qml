@@ -7,6 +7,36 @@ import Quickshell.Io
 Item {
   id: root
   property int clients: 0
+  property var backups: ({available:false,count:0,bytes:0,removable:0,protected:0,preserved:0,removed:0,message:""})
+  property bool backupBusy: false
+  property string backupBuffer: ""
+  function refreshBackups() { runBackups("--backups") }
+  function pruneBackups() { runBackups("--prune-backups") }
+  function runBackups(action) {
+    if (backupQuery.running || updating) return
+    backupBusy = true; backupBuffer = ""
+    backupQuery.command = [executable,"update",action]
+    backupQuery.running = true
+  }
+  Process {
+    id: backupQuery
+    stdout: SplitParser {
+      onRead: data => {
+        if (root.backupBuffer.length + data.length > 8192) { backupQuery.running = false; root.backupBuffer = ""; return }
+        root.backupBuffer += data
+      }
+    }
+    onExited: (code, exitStatus) => {
+      root.backupBusy = false
+      try {
+        const value = JSON.parse(root.backupBuffer)
+        if (value && typeof value.count === "number" && typeof value.bytes === "number") root.backups = value
+      } catch(e) {
+        root.backups = {available:false,message:"Backup information could not be read. Try Refresh."}
+      }
+      root.backupBuffer = ""
+    }
+  }
   property var status: ({state:"idle",installed:"",available:"",message:"Check for a newer Yakker release.",automatic:true})
   property bool checking: false
   property bool starting: false

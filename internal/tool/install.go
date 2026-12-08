@@ -32,8 +32,8 @@ var installFiles = []string{
 	"assets/krld-fm.webp", "assets/kfan.png",
 	"assets/kiro-am.webp", "assets/sportsnet-590.png", "assets/tsn-690.png",
 	"assets/talksport.png", "assets/talksport-2.png", "assets/bbc-radio-5-live.png",
-	"assets/off-the-ball.png", "assets/README.md", "yakker-controller", "yakker", "UpdateService.qml", "UpdateCard.qml",
-	"stations.json", "README.md", "LICENSE", "docs/releases/1.6.0.md", "docs/releases/1.7.0.md", "docs/releases/1.8.0.md", "docs/releases/1.8.1.md", "docs/releases/1.9.0.md",
+	"assets/off-the-ball.png", "assets/README.md", "yakker-controller", "yakker", "UpdateService.qml", "UpdateCard.qml", "BackupCard.qml",
+	"stations.json", "README.md", "LICENSE", "docs/releases/1.6.0.md", "docs/releases/1.7.0.md", "docs/releases/1.8.0.md", "docs/releases/1.8.1.md", "docs/releases/1.9.0.md", "docs/releases/1.9.1.md",
 	"docs/yakker-popup.png", "docs/yakker-stations.png", "docs/yakker-dvr.png",
 	"docs/yakker-recordings.png", "docs/yakker-schedule.png", "docs/yakker-settings.png",
 	"docs/yakker-recording-player.png", "docs/yakker-storage.png", "docs/screenshots.md",
@@ -271,10 +271,20 @@ func Install(root string) error {
 	for i := 0; i < 40; i++ {
 		output, err := command("omarchy-shell", radio.PluginID, "status")
 		var status struct {
-			Ready bool `json:"ready"`
+			Ready   bool   `json:"ready"`
+			Version string `json:"version"`
 		}
 		if err == nil && json.Unmarshal([]byte(output), &status) == nil && status.Ready {
 			fmt.Println("Yakker is ready. Click its bar icon and choose a station, then Play live.")
+			if maintenance, err := newUpdater(target); err == nil {
+				// A hot reload may still report the previous controller. Keep
+				// every backup until the installed version is actually ready.
+				if status.Version == maintenance.base().Installed {
+					maintenance.trimBackupsAfterInstall()
+				} else {
+					fmt.Println("Backup cleanup deferred until the new controller is loaded. Restart the shell, then use Settings → Storage to clean old backups.")
+				}
+			}
 			return nil
 		}
 		time.Sleep(50 * time.Millisecond)

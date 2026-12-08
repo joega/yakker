@@ -18,6 +18,8 @@ Item {
   property int helperRestarts: 0
   property bool ready: false
   property string controllerVersion: ""
+  property int controllerSerial: 0
+  property string updateHold: ""
   property bool updateReady: false
   property string updateError: ""
   property string playbackState: "stopped"
@@ -351,6 +353,8 @@ Item {
         try {
           const next = JSON.parse(data)
           root.controllerVersion = String(next.version || "")
+          root.controllerSerial = Number(next.serial) || 0
+          root.updateHold = String(next.updateHold || "")
           root.updateReady = next.updateReady === true
           root.updateError = String(next.updateError || "")
           if (next.recordings && typeof next.recordings === "object") {

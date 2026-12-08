@@ -1287,6 +1287,12 @@ Column {
         onClicked: root.settingsTabbed ? root.beginStorage() : root.goBack()
       }
     }
+    Radio.BackupCard {
+      id: backupSettings
+      width: parent.width
+      foreground: root.foreground
+      ensureVisible: root.ensureVisible
+    }
   }
   Column {
     id: notificationSettings

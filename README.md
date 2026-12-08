@@ -49,7 +49,16 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## What’s new in 1.9
+## What’s new in 1.9.1
+
+App updates now show recording holds before downloading, including captures
+starting within three minutes with pre-roll. **Settings → Storage → Plugin
+backups** shows backup count, storage use and space available for cleanup.
+Successful installs and updates keep the two newest verified backups; unfinished
+recovery and locally changed backups are preserved. See the
+[v1.9.1 release notes](docs/releases/1.9.1.md).
+
+### Also in 1.9
 
 **Settings → Listening → App updates** adds daily checks and verified updates
 with a compact control row. Downloads start only when you choose **Update and
@@ -87,8 +96,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.9.0-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.9.0-linux-amd64.tar.gz
+sha256sum -c yakker-1.9.1-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.9.1-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -110,7 +119,8 @@ The installer validates and copies the widget to
 center island. Existing widgets keep their position and preferences. Keep your
 checkout or extracted folder at a stable path and reinstall from that same path;
 the installer refuses a different source or directly edited installed files.
-Previous plugin files are retained in `~/.config/omarchy/plugin-backups/`.
+Previous plugin files are retained in `~/.config/omarchy/plugin-backups/`, with
+the retention policy described below.
 
 ### Upgrading
 
@@ -134,8 +144,11 @@ Restoring an older index hides recordings added since that backup.
 Open **Settings → Listening → App updates** to see the installed version, check
 for a release, or choose **Update and restart**. The bar tooltip also announces
 an available update. Updates restart the Omarchy shell; finish active recordings
-and stop listening first. A capture due within three minutes, including padding,
-also postpones installation.
+and stop listening first. A capture due within three minutes, including pre-roll,
+also postpones installation. The update controls show the reason and disable
+installation while a hold applies. The helper asks the controller for a fresh
+hold check before downloading and reserves an idle window again before replacing
+files, so a schedule that becomes due during a download remains protected.
 
 Daily checks are on by default while the widget runs. Turn **Daily checks**
 off in the same section to check only when asked. Checks read the official GitHub
@@ -165,9 +178,24 @@ For terminal access, run these from the installed plugin directory:
 
 Update status, daily-check preferences, the worker lock and recovery journal are
 stored in `$XDG_STATE_HOME/yakker/updates`, or `~/.local/state/yakker/updates`.
-Fresh download staging is removed after success or failure; plugin backups stay
-in `~/.config/omarchy/plugin-backups`. Removing the plugin retains this update
-state and its backups along with your recordings and recording metadata.
+Fresh download staging is removed after success or failure. Removing the plugin
+retains update state, backups, recordings and recording metadata.
+
+### Backup storage
+
+**Settings → Storage → Plugin backups** shows the number of backups, their logical
+file size, and how much old backup storage can be reclaimed. **Refresh** reads the
+current state; **Remove old backups** previews the action and requires a second
+**Confirm cleanup** click. Terminal equivalents, from the installed directory,
+are `./yakker update --backups` and `./yakker update --prune-backups`.
+
+After a successful install or update, Yakker keeps the two newest verified plugin
+backups in `~/.config/omarchy/plugin-backups`. A backup needed by unfinished
+update recovery is kept even when older. Edited, incomplete, unrecognized or
+unmanaged contents are preserved; cleanup only removes files whose hashes still
+match the installation inventory. Unreadable recovery state postpones cleanup.
+Failed updates do not trigger retention. These backups contain plugin code and
+assets, not audio or the recording index; recording storage is unaffected.
 
 ## Listen
 

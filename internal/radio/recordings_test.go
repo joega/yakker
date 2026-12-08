@@ -11,12 +11,43 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/joega/yakker/internal/recording"
 )
+
+func TestUpdateHoldPublishesWhenIdleScheduleEntersGuardWindow(t *testing.T) {
+	base := tempDir(t)
+	var clock atomic.Int64
+	clock.Store(time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC).UnixNano())
+	cfg := &recording.Config{DataDir: filepath.Join(base, "data"), DefaultFolder: filepath.Join(base, "media"), PollInterval: time.Hour,
+		Now: func() time.Time { return time.Unix(0, clock.Load()) }}
+	h := newHarness(t, Config{RecordingConfig: cfg}, false)
+	initial := h.barrier()
+	rule := recording.Schedule{StationID: "wbz-fm", Weekdays: []int{1}, StartTime: "09:05", EndTime: "09:20", Timezone: "UTC", Enabled: true, PreRollSeconds: 60}
+	serial := h.send("upsertSchedule", "revision", initial.Recordings.Revision, "schedule", rule)
+	saved := h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
+	if !saved.RecordingMutationOK || saved.UpdateHold != "" {
+		t.Fatal("schedule held too early", saved.RecordingError, saved.UpdateHold)
+	}
+	clock.Add(int64(time.Minute))
+	// No command or scheduler tick triggers this publication. The idle hold
+	// timer must notice the inclusive three-minute pre-roll boundary itself.
+	held := h.wait(func(s Status) bool { return strings.Contains(s.UpdateHold, "three minutes") })
+	if held.Serial != serial || held.Wanted || held.Recordings.ActiveCount != 0 {
+		t.Fatal("hold check changed playback or scheduling", held)
+	}
+	rule = held.Recordings.Schedules[0]
+	rule.Enabled = false
+	serial = h.send("upsertSchedule", "revision", held.Recordings.Revision, "schedule", rule)
+	cleared := h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
+	if !cleared.RecordingMutationOK || cleared.UpdateHold != "" {
+		t.Fatal("disabled schedule kept update on hold", cleared.UpdateHold)
+	}
+}
 
 func TestRecordingProtocolPersistsWithoutAutoplayAndRejectsStaleEdits(t *testing.T) {
 	base := tempDir(t)

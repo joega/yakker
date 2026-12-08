@@ -13,7 +13,10 @@ Column {
   property bool virtualFocus: false
   readonly property var controls: [checkButton, installButton, automaticButton]
   readonly property alias installControl: installButton
-  readonly property bool idle: !radio.wanted && Number(radio.recordings.activeCount || 0) === 0
+  readonly property string hold: radio.wanted ? "Stop listening before updating."
+    : Number(radio.recordings.activeCount || 0) > 0 ? "Finish active recordings before updating."
+    : String(radio.updateHold || "")
+  readonly property bool idle: !hold
   readonly property bool supported: ["development", "unsupported"].indexOf(root.updater.status.state) < 0
   spacing: Style.space(6)
 
@@ -23,6 +26,7 @@ Column {
     verticalPadding: Style.space(4)
     foreground: root.foreground
     focusable: true
+    opacity: enabled ? 1 : 0.45
     onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
   }
   Row {
@@ -90,7 +94,7 @@ Column {
   Text {
     width: parent.width
     visible: root.updater.available && !root.idle
-    text: "Stop listening and finish active recordings to update."
+    text: root.hold
     textFormat: Text.PlainText; wrapMode: Text.Wrap
     color: Qt.alpha(root.foreground,0.7)
     font.family: "Adwaita Sans"; font.pixelSize: Style.fontPx(1)
