@@ -42,6 +42,7 @@ var installFiles = []string{
 	"tools/upgrade-acceptance.md",
 	"docs/releases/1.9.4.md",
 	"docs/releases/1.10.0.md",
+	"docs/releases/1.11.0.md",
 	"docs/yakker-popup.png", "docs/yakker-stations.png", "docs/yakker-dvr.png",
 	"docs/yakker-recordings.png", "docs/yakker-schedule.png", "docs/yakker-settings.png",
 	"docs/yakker-recording-player.png", "docs/yakker-storage.png", "docs/screenshots.md",

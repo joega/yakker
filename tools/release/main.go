@@ -38,6 +38,7 @@ var bundleFiles = []string{
 	"tools/upgrade-acceptance.md",
 	"docs/releases/1.9.4.md",
 	"docs/releases/1.10.0.md",
+	"docs/releases/1.11.0.md",
 	"assets/wbns-fm.png", "assets/wkrk-fm.webp", "assets/kwfn-fm.webp",
 	"assets/wzgc-fm.webp", "assets/kkfn-fm.webp", "assets/klac.png",
 	"assets/krld-fm.webp", "assets/kfan.png", "assets/kiro-am.webp",

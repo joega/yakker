@@ -49,7 +49,16 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## What’s new in 1.10.0
+## What’s new in 1.11.0
+
+Create Opus clips from the live rewind buffer or a saved recording. Start with
+the last 30 seconds, refine the cut on a zoomed waveform, and preview each edge.
+Find saved clips in **Library → Clips**, jump to their source recordings, or
+use **Locate file…** to reconnect a moved clip after verifying its audio.
+Named bookmarks save places you want to revisit in a recording. See the
+[v1.11.0 release notes](docs/releases/1.11.0.md).
+
+### Also in 1.10.0
 
 **Settings → Storage → Recording metadata** now offers automatic backups,
 private exports, and a restore preview. Restore keeps newer indexed recordings,
@@ -127,8 +136,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.10.0-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.10.0-linux-amd64.tar.gz
+sha256sum -c yakker-1.11.0-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.11.0-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
