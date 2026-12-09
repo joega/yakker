@@ -109,12 +109,15 @@ func (r *controller) previewClip(data map[string]json.RawMessage) error {
 	for _, command := range [][]any{
 		{"set_property", "ab-loop-a", selection.start},
 		{"set_property", "ab-loop-b", selection.end},
-		{"seek", selection.start, "absolute+exact"},
 	} {
 		if err := r.ipc(command); err != nil {
 			_ = r.stopClipPreview(false)
 			return err
 		}
+	}
+	if err := r.seekPlayback(selection.start); err != nil {
+		_ = r.stopClipPreview(false)
+		return err
 	}
 	if err := r.setPaused(false); err != nil {
 		_ = r.stopClipPreview(false)
@@ -169,7 +172,7 @@ func (r *controller) previewClipEdge(data map[string]json.RawMessage) error {
 	if err := r.stopClipPreview(false); err != nil {
 		return err
 	}
-	if err := r.ipc([]any{"seek", selection.start, "absolute+exact"}); err != nil {
+	if err := r.seekPlayback(selection.start); err != nil {
 		return err
 	}
 	if err := r.setPaused(false); err != nil {
@@ -485,7 +488,12 @@ func (r *controller) clipCommand(ctx context.Context, action string, data map[st
 		if err != nil {
 			anchor.Error = head(err.Error(), 240)
 		} else {
-			anchor.Position = max(first, min(last, r.currentPosition()))
+			seek := r.player.seekTarget.Load()
+			position := r.currentPosition()
+			if seek != nil && time.Now().Before(seek.expires) {
+				position = seek.position
+			}
+			anchor.Position = max(first, min(last, position))
 		}
 		r.state.ClipPlayhead = &anchor
 	case "clipWaveform":

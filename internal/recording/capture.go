@@ -17,8 +17,8 @@ import (
 	"time"
 )
 
-// captureBitrate applies to new recordings only.
-const captureBitrate = "24k"
+// captureBitsPerSecond is the nominal bitrate for new VBR recordings.
+const captureBitsPerSecond = 24_000
 const defaultStopGrace = 5 * time.Second
 
 var errCaptureStopTimeout = errors.New("capture: encoder did not stop gracefully")
@@ -87,7 +87,7 @@ func StartCapture(ctx context.Context, options CaptureOptions) (*Capture, error)
 	// lossy encode or integer clipping; the pipe bounds in-memory audio.
 	reader := exec.Command(options.FFmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-rw_timeout", "15000000", "-i", options.URL, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_f32le", "-flush_packets", "1", "-f", "f32le", "pipe:1")
 	reader.Stdout = writePipe
-	cmd := exec.Command(options.FFmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "f32le", "-ar", "48000", "-ac", "1", "-i", "pipe:0", "-c:a", "libopus", "-b:a", captureBitrate, "-vbr", "on", "-page_duration", "200000", "-flush_packets", "1", "-f", "ogg", "pipe:3")
+	cmd := exec.Command(options.FFmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "f32le", "-ar", "48000", "-ac", "1", "-i", "pipe:0", "-c:a", "libopus", "-b:a", strconv.Itoa(captureBitsPerSecond), "-vbr", "on", "-page_duration", "200000", "-flush_packets", "1", "-f", "ogg", "pipe:3")
 	cmd.Stdin = readPipe
 	cmd.ExtraFiles = []*os.File{f}
 	for _, process := range []*exec.Cmd{reader, cmd} {

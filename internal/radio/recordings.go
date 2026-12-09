@@ -69,11 +69,13 @@ func (r *controller) resolveRecordingStation(schedule *recording.Schedule, refre
 func (r *controller) previewScheduleCommand(data map[string]json.RawMessage) {
 	r.state.SchedulePreviewSerial = r.state.Serial
 	r.state.SchedulePreview, r.state.SchedulePreviewError = nil, ""
+	r.state.SchedulePreflight = nil
 	var schedule recording.Schedule
 	err := decodeRecordingField(data, "schedule", &schedule)
 	if err == nil {
 		err = r.resolveRecordingStation(&schedule, false)
 	}
+	draft := schedule
 	if err == nil {
 		now := time.Now()
 		if r.cfg.RecordingConfig != nil && r.cfg.RecordingConfig.Now != nil {
@@ -85,6 +87,11 @@ func (r *controller) previewScheduleCommand(data map[string]json.RawMessage) {
 		r.state.SchedulePreviewError = head(err.Error(), 240)
 	} else {
 		r.state.SchedulePreview = &schedule
+		if schedule.NextCaptureStart != "" && r.recorder != nil && r.backgroundDone == nil {
+			if reply, err := r.recorder.Request(recording.Request{Action: "schedulePreflight", Schedule: &draft}); err == nil {
+				r.state.SchedulePreflight = reply.Preflight
+			}
+		}
 	}
 }
 
@@ -321,7 +328,7 @@ func (r *controller) seekFile(value float64) error {
 		return errors.New("The recording duration is not available yet.")
 	}
 	value = math.Max(0, math.Min(math.Max(0, r.state.Duration-.05), value))
-	return r.ipc([]any{"seek", value, "absolute+exact"})
+	return r.seekPlayback(value)
 }
 
 func (r *controller) fileDuration(value any) {

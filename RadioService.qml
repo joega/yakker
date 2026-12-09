@@ -59,6 +59,7 @@ Item {
   property string latestIssue: "none"
   property double latestIssueAt: 0
   property var schedulePreview: ({})
+  property var schedulePreflight: null
   property int schedulePreviewSerial: 0
   property string schedulePreviewError: ""
   property string playbackKind: "live"
@@ -446,6 +447,7 @@ Item {
           }
           if (typeof next.schedulePreviewSerial === "number" && next.schedulePreviewSerial > root.schedulePreviewSerial) {
             root.schedulePreview = next.schedulePreview || ({})
+            root.schedulePreflight = next.schedulePreflight || null
             root.schedulePreviewError = next.schedulePreviewError || ""
             root.schedulePreviewSerial = next.schedulePreviewSerial
           }

@@ -27,6 +27,7 @@ Column {
   property string edge: "start"
   property var playheadActions: ({})
   property int playheadSerial: 0
+  property bool initialized: false
   property int waveSerial: 0
   property string requestedEdge: ""
   property bool wavePending: false
@@ -40,7 +41,7 @@ Column {
   readonly property real duration: end - start
   readonly property bool expired: sameSource && !fromRecording && (!edgeAvailable(start) || !edgeAvailable(end))
   readonly property bool validDuration: duration >= minimumDuration - 1e-9 && duration <= maximumDuration + 1e-9
-  readonly property bool canUse: sameSource && !expired && validDuration && !playheadSerial
+  readonly property bool canUse: sameSource && initialized && !expired && validDuration && !playheadSerial
   readonly property bool saving: radio.clipBusy && radio.clipSaveSerial === saveSerial
   spacing: Style.space(8)
 
@@ -50,9 +51,9 @@ Column {
     first = fromRecording ? 0 : radio.bufferStart
     last = fromRecording ? radio.duration : radio.bufferEnd
     origin = first
-    const position = Math.max(first, Math.min(last, radio.position))
-    end = recent || position - first >= minimumDuration ? position : Math.min(last, first + 15)
-    start = Math.max(first, end - (recent ? 30 : 15))
+    start = first
+    end = first
+    initialized = false
     saveSerial = 0
     pathError = ""
     previewRequested = false
@@ -61,10 +62,9 @@ Column {
     playheadSerial = 0
     waveform = null
     waveSerial = 0
-    if (recent) readPlayhead("recent")
-    queueWave()
+    readPlayhead(recent ? "recent" : "initial")
     Qt.callLater(function() {
-      if (root.visible) startSlider.forceActiveFocus()
+      if (root.visible && !root.initialized) closeButton.forceActiveFocus()
     })
   }
 
@@ -93,13 +93,23 @@ Column {
       delete root.playheadActions[reply.serial]
       if (reply.serial === root.playheadSerial) root.playheadSerial = 0
       root.pathError = reply.error || ""
-      if (reply.error) return
+      if (reply.error) {
+        if (!root.initialized && root.visible) closeButton.forceActiveFocus()
+        return
+      }
       root.first = reply.first
       root.last = reply.last
-      if (action === "recent") {
-        root.end = reply.position
-        root.start = Math.max(reply.first, reply.position - 30)
+      if (action === "initial" || action === "recent") {
+        const recent = action === "recent"
+        const position = reply.position
+        root.origin = reply.first
+        root.end = recent || position - reply.first >= root.minimumDuration ? position : Math.min(reply.last, reply.first + 15)
+        root.start = Math.max(reply.first, root.end - (recent ? 30 : 15))
+        root.initialized = true
         root.queueWave()
+        Qt.callLater(function() {
+          if (root.visible && root.sameSource) startSlider.forceActiveFocus()
+        })
       } else root.moveMarker(action, reply.position)
     }
     function onClipWaveformChanged() {
@@ -184,8 +194,8 @@ Column {
   Keys.onEscapePressed: event => { event.accepted = true; root.dismissed() }
   Keys.onPressed: event => {
     if (event.modifiers !== Qt.NoModifier || !root.sameSource || event.isAutoRepeat) return
-    if (event.key === Qt.Key_I) root.readPlayhead("start")
-    else if (event.key === Qt.Key_O) root.readPlayhead("end")
+    if (event.key === Qt.Key_I && root.initialized) root.readPlayhead("start")
+    else if (event.key === Qt.Key_O && root.initialized) root.readPlayhead("end")
     else if (event.key === Qt.Key_P) root.radio.togglePause()
     else return
     event.accepted = true
@@ -216,7 +226,8 @@ Column {
   }
   Label {
     text: (root.fromRecording ? "Saved recording" : "Buffered audio")
-      + (root.sameSource ? " · Playhead " + root.clock(root.radio.position - root.origin) : "")
+      + (root.sameSource && root.initialized ? " · Playhead " + root.clock(root.radio.position - root.origin)
+        : root.sameSource && root.playheadSerial ? " · Reading playhead…" : "")
     opacity: .8
   }
   Ui.PanelSeparator { width: parent.width }
@@ -234,13 +245,13 @@ Column {
       id: markStartButton
       text: "Set start · I"
       tooltipText: "Set Start at the playhead"
-      enabled: root.sameSource
+      enabled: root.sameSource && root.initialized
       onClicked: root.readPlayhead("start")
     }
     Action {
       id: previewStartButton
       text: "Preview start"
-      enabled: root.sameSource && root.edgeAvailable(root.start)
+      enabled: root.sameSource && root.initialized && root.edgeAvailable(root.start)
       onClicked: root.previewEdge("start")
     }
   }
@@ -254,7 +265,7 @@ Column {
     value: root.start
     step: .25
     pageStep: 5
-    enabled: root.sameSource
+    enabled: root.sameSource && root.initialized
     valueText: root.clock(displayValue - root.origin)
     Accessible.name: "Clip start"
     onActiveFocusChanged: if (activeFocus) {
@@ -276,13 +287,13 @@ Column {
       id: markEndButton
       text: "Set end · O"
       tooltipText: "Set End at the playhead"
-      enabled: root.sameSource
+      enabled: root.sameSource && root.initialized
       onClicked: root.readPlayhead("end")
     }
     Action {
       id: previewEndButton
       text: "Preview end"
-      enabled: root.sameSource && root.edgeAvailable(root.end)
+      enabled: root.sameSource && root.initialized && root.edgeAvailable(root.end)
       onClicked: root.previewEdge("end")
     }
   }
@@ -296,7 +307,7 @@ Column {
     value: root.end
     step: .25
     pageStep: 5
-    enabled: root.sameSource
+    enabled: root.sameSource && root.initialized
     valueText: root.clock(displayValue - root.origin)
     Accessible.name: "Clip end"
     onActiveFocusChanged: if (activeFocus) {
@@ -414,6 +425,7 @@ Column {
     visible: !!text
     color: Commons.Color.urgent
     text: root.pathError || (!root.sameSource ? "The audio source changed. Close Clip and reopen it to select new audio."
+      : !root.initialized ? ""
       : root.expired ? "A marker is outside the rewind buffer. Reset it at the playhead."
       : !root.validDuration ? "Choose a range from half a second to two minutes, with Start before End."
       : root.saveSerial && root.radio.clipSaveSerial === root.saveSerial && root.radio.clipError ? root.radio.clipError

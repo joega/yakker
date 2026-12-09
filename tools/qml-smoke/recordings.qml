@@ -1259,6 +1259,7 @@ ShellRoot {
           // The review updates automatically without a Preview button.
           tryVerify(function() { return panel.testView.previewSerial === 0 && panel.testView.previewText.indexOf(" · ") >= 0 }, 5000)
           verify(!/\d{4}-\d{2}-\d{2}T?/.test(panel.testView.previewText), "Preview still shows an ISO timestamp")
+          verify(panel.testView.preflight && panel.testView.preflight.estimatedBytes === 3870000, "Padded capture storage estimate was missing")
           compare(panel.testView.preRollSeconds, 30)
           compare(panel.testView.postRollSeconds, 60)
           verify(panel.testView.previewCaptureText.indexOf("11:59:30") >= 0 && panel.testView.previewCaptureText.indexOf("12:21:00") >= 0, "Capture preview omitted padding seconds or midnight crossover")
@@ -1348,10 +1349,41 @@ ShellRoot {
           panel.testView.scheduleKind = "once"; panel.testView.testDate.text = "2030-01-02"
           panel.testView.testLabel.text = "Temporary schedule"
           panel.testView.testSaveSchedule.clicked()
+          verify(panel.testView.editing && !panel.testView.pending, "Schedule saved before the preview")
+          tryVerify(function() { return !!panel.testView.preflight }, 5000)
+          panel.testView.testSaveSchedule.clicked()
           tryVerify(function() { return !panel.testView.pending }, 5000)
           verify(panel.radio.recordingMutationOK, panel.testView.localError)
           const tempSchedule = panel.radio.recordings.schedules.find(function(s) { return s.label === "Temporary schedule" })
           verify(!!tempSchedule && tempSchedule.enabled)
+          const originalLimits = panel.radio.recordings.settings
+          const limitSerial = panel.radio.recordingSettings(panel.radio.recordings.revision,
+            Object.assign({}, originalLimits, {concurrency: 1, storageCapBytes: 1048576}))
+          tryVerify(function() { return panel.radio.recordingMutationSerial === limitSerial && panel.radio.recordingMutationOK }, 5000)
+          const overlapRevision = panel.radio.recordings.revision
+          panel.testView.beginEdit(null)
+          panel.testView.scheduleKind = "once"
+          panel.testView.testDate.text = tempSchedule.date
+          panel.testView.testStart.text = tempSchedule.startTime
+          panel.testView.testEnd.text = tempSchedule.endTime
+          panel.testView.testLabel.text = "Overlapping fixture"
+          tryVerify(function() { return !!panel.testView.preflight?.conflict }, 5000)
+          compare(panel.testView.preflight.conflict.shows.join(", "), "Temporary schedule")
+          verify(panel.testView.preflight.estimatedBytes > panel.testView.preflight.libraryBytes)
+          verify(panel.testView.testConflictWarning.visible && panel.testView.testStorageWarning.visible)
+          panel.testView.testSaveSchedule.forceActiveFocus()
+          tryVerify(function() {
+            const warning = panel.testView.testConflictWarning
+            const dockTop = panel.testDock.mapToItem(panel, 0, 0).y
+            const top = warning.mapToItem(panel, 0, 0).y
+            const storage = panel.testView.testStorageWarning
+            return top >= 0 && storage.mapToItem(panel, 0, 0).y + storage.height <= dockTop
+          }, 2000, "Schedule warnings were clipped at the Save action")
+          capture("schedule-preflight")
+          compare(panel.radio.recordings.revision, overlapRevision)
+          panel.testView.goBack()
+          const restoreLimits = panel.radio.recordingSettings(panel.radio.recordings.revision, originalLimits)
+          tryVerify(function() { return panel.radio.recordingMutationSerial === restoreLimits && panel.radio.recordingMutationOK }, 5000)
           panel.testView.beginEdit(tempSchedule)
           panel.testView.testEnabled.clicked()
           verify(!panel.testView.scheduleEnabled)
@@ -1483,8 +1515,8 @@ ShellRoot {
           console.log("QA: mark, preview and save a clip")
           const clipEditor = panel.testClipEditor
           panel.radio.seekRecording(8)
-          tryVerify(function() { return Math.abs(panel.radio.position - 8) < 0.5 }, 3500)
-          panel.testCatcher.forceActiveFocus(); keyClick(Qt.Key_C)
+          panel.openClip(false)
+          verify(!clipEditor.canUse, "Clip could save before reading the playhead")
           tryVerify(function() { return clipEditor.visible && clipEditor.testStart.activeFocus && !clipEditor.playheadSerial }, 2000)
           compare(clipEditor.start, 0)
           verify(Math.abs(clipEditor.end - 8) < .5)

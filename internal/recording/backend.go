@@ -27,6 +27,7 @@ type Request struct {
 type Reply struct {
 	ServiceDigest string `json:",omitempty"`
 	Snapshot      *Snapshot
+	Preflight     *SchedulePreflight `json:",omitempty"`
 	Hold          string
 	Recording     Recording
 	Clip          Clip
@@ -45,6 +46,13 @@ func (m *Manager) Request(req Request) (Reply, error) {
 		reply.Snapshot, reply.Hold = &snapshot, m.UpdateHold()
 	case "recordingSleepProtection":
 		m.SetSleepProtection(req.Enabled)
+	case "schedulePreflight":
+		if req.Schedule == nil {
+			return reply, errors.New("Missing recording schedule")
+		}
+		var err error
+		reply.Preflight, err = m.schedulePreflight(*req.Schedule)
+		return reply, err
 	case "reserveUpdate":
 		return reply, m.ReserveUpdate()
 	case "reserveHandoff":

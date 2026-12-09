@@ -93,6 +93,13 @@ func TestRealMPVClipExportsLiveAndSavedAudio(t *testing.T) {
 	h.wait(func(s Status) bool { return s.Serial == serial && s.ClipPreview })
 	serial = h.send("stopClipPreview")
 	h.wait(func(s Status) bool { return s.Serial == serial && !s.ClipPreview && s.Paused })
+	target := live.BufferEnd - 1
+	h.send("seek", "value", target)
+	serial = h.send("clipPlayhead", "source", live.ClipSource)
+	rewound := h.wait(func(s Status) bool { return s.ClipPlayhead != nil && s.ClipPlayhead.Serial == serial }).ClipPlayhead
+	if rewound.Error != "" || math.Abs(rewound.Position-target) > .5 {
+		t.Fatalf("live clip immediately after a seek used the old playhead: %+v", rewound)
+	}
 
 	export := func(state Status, start, end float64, dest string) Status {
 		t.Helper()
@@ -126,6 +133,12 @@ func TestRealMPVClipExportsLiveAndSavedAudio(t *testing.T) {
 	anchor := h.wait(func(s Status) bool { return s.ClipPlayhead != nil && s.ClipPlayhead.Serial == serial }).ClipPlayhead
 	if anchor.Error != "" || anchor.First != 0 || anchor.Last < 6 || math.Abs(anchor.Position-stopped.Position) > .2 {
 		t.Fatalf("incorrect playhead: %+v", anchor)
+	}
+	h.send("seekRecording", "value", 1.5)
+	serial = h.send("clipPlayhead", "source", saved.ClipSource)
+	anchor = h.wait(func(s Status) bool { return s.ClipPlayhead != nil && s.ClipPlayhead.Serial == serial }).ClipPlayhead
+	if anchor.Error != "" || math.Abs(anchor.Position-1.5) > .25 {
+		t.Fatalf("clip immediately after a seek used the old playhead: %+v", anchor)
 	}
 	savedPath := filepath.Join(base, "quote.opus")
 	if s := export(live, 4, 6, savedPath); s.ClipSaved || !strings.Contains(s.ClipError, "source changed") {

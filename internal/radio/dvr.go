@@ -56,6 +56,25 @@ func (r *controller) currentPosition() float64 {
 	return math.Float64frombits(r.player.position.Load())
 }
 
+type playbackSeek struct {
+	position float64
+	expires  time.Time
+}
+
+// mpv can report the previous position even to a property query issued
+// immediately after an exact seek. Until its progress catches up, anchor
+// clip selections to the requested position.
+func (r *controller) seekPlayback(position float64) error {
+	p := r.player
+	target := &playbackSeek{position: position, expires: time.Now().Add(2 * time.Second)}
+	p.seekTarget.Store(target)
+	if err := r.ipc([]any{"seek", position, "absolute+exact"}); err != nil {
+		p.seekTarget.CompareAndSwap(target, nil)
+		return err
+	}
+	return nil
+}
+
 const temporaryWindow = 15 * time.Minute
 
 func (r *controller) effectiveWindow() time.Duration {
@@ -155,7 +174,7 @@ func (r *controller) seekDVR(target float64) error {
 	r.state.BufferEnd = cache.end
 	end := math.Max(r.state.BufferStart, r.state.BufferEnd-.25)
 	target = math.Max(r.state.BufferStart, math.Min(end, target))
-	if err := r.ipc([]any{"seek", target, "absolute+exact"}); err != nil {
+	if err := r.seekPlayback(target); err != nil {
 		return err
 	}
 	r.state.BufferExpired = false

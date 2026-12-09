@@ -87,6 +87,8 @@ type Status struct {
 	ClipInLibrary           bool                `json:"clipInLibrary"`
 	PlayingClip             bool                `json:"playingClip"`
 	ClipError               string              `json:"clipError"`
+
+	SchedulePreflight *recording.SchedulePreflight `json:"schedulePreflight,omitempty"`
 }
 
 // Config overrides are used by the standalone CLI and tests; normal plugin
@@ -189,6 +191,7 @@ type player struct {
 	pendingVolume  *int
 	pendingMute    *bool
 	pendingPause   *bool
+	seekTarget     atomic.Pointer[playbackSeek]
 	lastProgress   atomic.Int64
 	lastIntake     atomic.Int64
 	position       atomic.Uint64
@@ -1064,6 +1067,9 @@ func (p *player) consumeProgress(event mpvEvent) bool {
 	if value, ok := event.Data.(float64); ok && !math.IsNaN(value) && !math.IsInf(value, 0) {
 		p.position.Store(math.Float64bits(value))
 		p.lastProgress.Store(time.Since(p.started).Nanoseconds())
+		if seek := p.seekTarget.Load(); seek != nil && math.Abs(value-seek.position) < .25 {
+			p.seekTarget.CompareAndSwap(seek, nil)
+		}
 	}
 	return true
 }

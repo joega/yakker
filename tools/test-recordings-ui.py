@@ -150,6 +150,8 @@ def main():
   property alias testEnabled: scheduleEnabledToggle
   property alias testZone: zoneField
   property alias testSaveSchedule: saveScheduleButton
+  property alias testConflictWarning: scheduleConflictWarning
+  property alias testStorageWarning: scheduleStorageWarning
   property alias testDeleteSchedule: deleteScheduleButton
   property alias testStartNow: startNowButton
   property alias testDate: dateField

@@ -403,6 +403,13 @@ the next capture window. An end time before the start means the following day.
 suggest 30 seconds early and one minute late. Edits affect future captures;
 an active capture keeps its original settings and has its own **Stop capture**.
 
+Before saving an enabled schedule, **Next recording** warns when the padded
+capture windows could use more slots than are available. It checks the next
+two weeks for weekly schedules and the selected date for one-time recordings.
+The preview estimates audio size for the next capture and compares it with
+current space under the Library cap and above the recording disk’s reserve.
+Encoded sizes and free space can change before capture.
+
 **Schedules** shows whether local checks are clear and explains any blocker,
 such as unavailable recording tools, a storage limit, or a pending update.
 Readiness reflects current conditions. Station availability and overlapping

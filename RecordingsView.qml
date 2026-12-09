@@ -82,6 +82,8 @@ Column {
   property string previewKey: ""
   property string previewText: ""
   property string previewCaptureText: ""
+  property var preflight: null
+  property bool preflightUnavailable: false
   property string tab: "library"
   property string librarySection: "recordings"
   property int clipsPage: 0
@@ -166,8 +168,8 @@ Column {
   onSearchTextChanged: { confirmation = ""; libraryPage = 0; refreshRows() }
   onStatusFilterChanged: { confirmation = ""; libraryPage = 0; refreshRows() }
   Component.onCompleted: refreshRows()
-  onFormKeyChanged: { previewSerial = 0; previewText = ""; previewCaptureText = ""; if (editing) previewDelay.restart() }
-  onEditingChanged: { if (editing) previewDelay.restart(); else previewDelay.stop() }
+  onFormKeyChanged: invalidateSchedulePreview()
+  onEditingChanged: invalidateSchedulePreview()
   Timer {
     id: previewDelay
     interval: 500
@@ -313,12 +315,19 @@ Column {
   }
   function save() {
     if (pending) return
+    if (scheduleEnabled && editRevision === Number(snapshot.revision)
+      && (previewKey !== formKey || previewSerial || !previewText)) {
+      if (!previewSerial) previewNext()
+      ensureVisible(review)
+      return
+    }
     submit(radio.upsertSchedule(editRevision, scheduleForm(), true), "schedule")
   }
   function refreshDraft() {
     if (editingId && !(snapshot.schedules || []).some(function(s) { return s.id === root.editingId })) { localError = "This schedule was removed. Create a new schedule to use this draft."; return }
     editRevision = Number(snapshot.revision) || 0
     localError = ""
+    invalidateSchedulePreview()
   }
   function scheduleForm() {
     return {id: editingId, stationId: stationValue, label: labelField.text.trim(), kind: scheduleKind, date: scheduleKind === "once" ? dateField.text.trim() : "", weekdays: scheduleKind === "weekly" ? days : [], startTime: startField.text.trim(), endTime: endField.text.trim(), timezone: zoneField.text.trim(), enabled: scheduleEnabled, preRollSeconds: preRollSeconds, postRollSeconds: postRollSeconds}
@@ -333,6 +342,16 @@ Column {
     previewKey = formKey
     previewSerial = radio.previewSchedule(scheduleForm())
     previewText = previewSerial ? "Calculating…" : "Recording manager disconnected."
+  }
+  function invalidateSchedulePreview() {
+    previewSerial = 0
+    previewKey = ""
+    previewText = ""
+    previewCaptureText = ""
+    preflight = null
+    preflightUnavailable = false
+    if (editing) previewDelay.restart()
+    else previewDelay.stop()
   }
   function toggleDay(day) {
     const d = days.slice(), i = d.indexOf(day)
@@ -632,6 +651,8 @@ Column {
       const p = root.radio.schedulePreview || {}
       root.previewText = root.radio.schedulePreviewError || (p.nextStart ? root.occurrenceText(p.nextStart, p.nextEnd) + " · " + p.timezone : (root.scheduleEnabled ? "No upcoming occurrence." : "This schedule is disabled."))
       root.previewCaptureText = !root.radio.schedulePreviewError && p.nextCaptureStart && (root.preRollSeconds || root.postRollSeconds) ? "Captures " + root.occurrenceText(p.nextCaptureStart, p.nextCaptureEnd, true) : ""
+      root.preflight = root.radio.schedulePreflight
+      root.preflightUnavailable = !!p.nextCaptureStart && !root.preflight
     }
     function onRecordingMutationSerialChanged() {
       if (!root.pendingSerial || root.radio.recordingMutationSerial !== root.pendingSerial) return
@@ -905,6 +926,45 @@ Column {
         FieldLabel { text: "Next recording" }
         Hint { text: !root.scheduleEnabled ? "Paused · enable this schedule to record automatically." : root.previewText || (root.previewSerial ? "Checking next recording…" : root.scheduleKind === "weekly" && !root.days.length ? "Choose at least one day." : "Your next recording time will appear here."); color: Qt.alpha(root.foreground, 0.8) }
         Hint { visible: root.scheduleEnabled && !!root.previewCaptureText; text: root.previewCaptureText; color: Qt.alpha(root.foreground, 0.8) }
+        Hint {
+          visible: root.scheduleEnabled && root.preflightUnavailable
+          text: "Conflict and storage checks are temporarily unavailable."
+        }
+        Hint {
+          id: scheduleConflictWarning
+          visible: root.scheduleEnabled && !!root.preflight?.conflict
+          text: {
+            const conflict = root.preflight?.conflict
+            if (!conflict) return ""
+            const slots = root.preflight.concurrency
+            const when = root.occurrenceText(conflict.at, "", true)
+            return "Recording conflict · " + when + "\n" + (slots === 1 ? "The recording slot" : "All " + slots + " recording slots")
+              + " may be in use by " + conflict.shows.join(", ") + ". Adjust the times or padding to avoid a missed capture."
+          }
+          color: Commons.Color.urgent
+        }
+        Hint {
+          visible: root.scheduleEnabled && !!root.preflight?.estimatedBytes
+          text: visible ? "Estimated audio · " + root.sizeText(root.preflight.estimatedBytes) + " for the next capture" : ""
+          color: Qt.alpha(root.foreground, 0.8)
+        }
+        Hint {
+          visible: root.scheduleEnabled && !!root.preflight?.estimatedBytes
+          text: {
+            const p = root.preflight
+            if (!p || !p.estimatedBytes) return ""
+            return root.sizeText(p.libraryBytes) + " left under the Library cap"
+              + (p.diskChecked ? " · " + root.sizeText(p.diskBytes) + " above the disk reserve" : " · Recording disk space unavailable")
+          }
+        }
+        Hint {
+          id: scheduleStorageWarning
+          visible: root.scheduleEnabled && !!root.preflight?.estimatedBytes
+            && (root.preflight.estimatedBytes > root.preflight.libraryBytes
+              || root.preflight.diskChecked && root.preflight.estimatedBytes > root.preflight.diskBytes)
+          text: "Current storage may be too low for this capture."
+          color: Commons.Color.urgent
+        }
       }
     }
     Radio.FocusButton { id: refreshDraftButton; width: parent.width; visible: root.editRevision !== Number(root.snapshot.revision); text: "Refresh and keep this draft"; foreground: root.foreground; focusable: true; enabled: !root.pending; onActiveFocusChanged: if (activeFocus) root.ensureVisible(this); onClicked: root.refreshDraft() }

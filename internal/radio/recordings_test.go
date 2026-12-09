@@ -114,6 +114,9 @@ func TestRecordingProtocolPersistsWithoutAutoplayAndRejectsStaleEdits(t *testing
 	if preview.SchedulePreview == nil || preview.SchedulePreview.NextStart == "" || preview.Recordings.Revision != saved.Recordings.Revision || preview.Wanted {
 		t.Fatal("preview mutated persisted state or started playback", preview)
 	}
+	if p := preview.SchedulePreflight; p == nil || p.EstimatedBytes != 3_600_000 || !p.DiskChecked || p.Conflict != nil {
+		t.Fatalf("schedule preflight did not include a usable storage estimate: %+v", p)
+	}
 	serial = h.send("upsertSchedule", "revision", saved.Recordings.Revision, "schedule", rule)
 	created := h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
 	if !created.RecordingMutationOK || len(created.Recordings.Schedules) != 1 || created.Wanted {
@@ -229,6 +232,18 @@ func TestRecordedFilePauseSeekAndEOFAreIndependentOfLiveBuffer(t *testing.T) {
 	cmd := <-commands
 	if cmd[0] != "seek" || math.Abs(cmd[1].(float64)-9.95) > .001 {
 		t.Fatal("file seek did not clamp to duration", cmd)
+	}
+	r.state.ClipSource = 1
+	source := map[string]json.RawMessage{"source": json.RawMessage("1")}
+	r.clipCommand(t.Context(), "clipPlayhead", source)
+	if anchor := r.state.ClipPlayhead; anchor.Error != "" || math.Abs(anchor.Position-9.95) > .001 {
+		t.Fatalf("clip read a stale position before mpv observed the seek: %+v", anchor)
+	}
+	r.player.consumeProgress(mpvEvent{Event: "property-change", Name: "time-pos", Data: 9.95})
+	r.player.consumeProgress(mpvEvent{Event: "property-change", Name: "time-pos", Data: 9.975})
+	r.clipCommand(t.Context(), "clipPlayhead", source)
+	if anchor := r.state.ClipPlayhead; math.Abs(anchor.Position-9.975) > .001 {
+		t.Fatalf("clip kept using the requested position after mpv caught up: %+v", anchor)
 	}
 	if err := r.seekFile(math.NaN()); err == nil {
 		t.Fatal("accepted nonfinite file seek")
