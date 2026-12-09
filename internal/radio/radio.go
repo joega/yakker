@@ -73,6 +73,17 @@ type Status struct {
 	Duration                float64             `json:"duration"`
 	PlaybackSpeed           float64             `json:"playbackSpeed"`
 	SleepRemaining          int                 `json:"sleepRemaining"`
+	ClipSource              int64               `json:"clipSource"`
+	ClipPreview             bool                `json:"clipPreview"`
+	ClipEdgePreview         bool                `json:"clipEdgePreview"`
+	ClipPreviewError        string              `json:"clipPreviewError"`
+	ClipPlayhead            *clipPlayhead       `json:"clipPlayhead,omitempty"`
+	ClipWaveform            *clipWaveform       `json:"clipWaveform,omitempty"`
+	ClipWaveBusy            bool                `json:"clipWaveBusy"`
+	ClipSaveSerial          int64               `json:"clipSaveSerial"`
+	ClipBusy                bool                `json:"clipBusy"`
+	ClipSaved               bool                `json:"clipSaved"`
+	ClipError               string              `json:"clipError"`
 }
 
 // Config overrides are used by the standalone CLI and tests; normal plugin
@@ -273,6 +284,17 @@ type controller struct {
 	sleepDeadline      time.Time
 	sleepTicker        *time.Ticker
 	updateUntil        time.Time
+	clipGeneration     int64
+	clipPreviewStart   float64
+	clipEdgeEnd        float64
+	clipEdgeStarted    bool
+	clipEdgeDeadline   time.Time
+	clipEdgeTicker     *time.Ticker
+	clipWaveResult     chan clipWaveform
+	clipWaveCancel     context.CancelFunc
+	clipDumpMu         sync.Mutex
+	clipResult         chan error
+	clipCancel         context.CancelFunc
 }
 
 func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Writer) error {
@@ -351,6 +373,18 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 		}
 		close(lines)
 	}()
+	defer func() {
+		if r.clipWaveCancel != nil {
+			r.clipWaveCancel()
+		}
+		if r.clipCancel != nil {
+			r.clipCancel()
+			<-r.clipResult
+		}
+		if r.clipWaveResult != nil {
+			<-r.clipWaveResult
+		}
+	}()
 	if err := r.publish(); err != nil {
 		return err
 	}
@@ -377,6 +411,10 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 		var sleepTick <-chan time.Time
 		if r.sleepTicker != nil {
 			sleepTick = r.sleepTicker.C
+		}
+		var clipEdgeTick <-chan time.Time
+		if r.clipEdgeTicker != nil {
+			clipEdgeTick = r.clipEdgeTicker.C
 		}
 		var recordingUpdates <-chan struct{}
 		if r.localRecorder != nil {
@@ -417,6 +455,15 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 			}
 			r.syncRecordingOwner()
 			_ = r.publish()
+		case err := <-r.clipResult:
+			r.finishClip(err)
+			_ = r.publish()
+		case waveform := <-r.clipWaveResult:
+			r.clipWaveResult, r.clipWaveCancel, r.state.ClipWaveBusy = nil, nil, false
+			r.state.ClipWaveform = &waveform
+			_ = r.publish()
+		case <-clipEdgeTick:
+			r.updateClipEdge()
 		case <-sleepTick:
 			r.updateSleep()
 			_ = r.publish()
@@ -462,6 +509,9 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 }
 
 func (r *controller) updateHold() string {
+	if r.state.ClipBusy {
+		return "Wait for the clip to finish saving."
+	}
 	if r.state.Wanted {
 		return "Stop listening before updating."
 	}
@@ -578,7 +628,12 @@ func (r *controller) command(ctx context.Context, raw []byte) (bool, error) {
 	case "sleepTimer":
 		return false, r.sleepCommand(data)
 	case "seekRecording":
+		if err := r.stopClipPreview(false); err != nil {
+			return false, err
+		}
 		return false, r.seekRecordingCommand(data)
+	case "previewClip", "previewClipEdge", "stopClipPreview", "saveClip", "clipPlayhead", "clipWaveform":
+		r.clipCommand(ctx, action, data)
 	case "upsertStation", "deleteStation":
 		r.updateCustomStation(action, data)
 	case "configure":
@@ -657,6 +712,9 @@ func (r *controller) command(ctx context.Context, raw []byte) (bool, error) {
 	case "pause":
 		return false, r.setPaused(true)
 	case "seek", "skip":
+		if err := r.stopClipPreview(false); err != nil {
+			return false, err
+		}
 		var value float64
 		raw := data["value"]
 		if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &value) != nil || math.IsNaN(value) || math.IsInf(value, 0) {
@@ -670,6 +728,9 @@ func (r *controller) command(ctx context.Context, raw []byte) (bool, error) {
 		}
 		return false, r.seekDVR(value)
 	case "live":
+		if err := r.stopClipPreview(false); err != nil {
+			return false, err
+		}
 		if len(r.state.Station) == 0 {
 			if !r.state.Wanted {
 				r.selectLivePlayback()
@@ -768,6 +829,13 @@ func (r *controller) cleanup() {
 	r.state.DVR = false
 	r.state.Position, r.state.BufferStart, r.state.BufferEnd = 0, 0, 0
 	r.state.BufferExpired = false
+	r.state.ClipSource, r.state.ClipPreview = 0, false
+	r.state.ClipPreviewError = ""
+	r.state.ClipPlayhead, r.state.ClipWaveform = nil, nil
+	r.clearClipEdge()
+	if r.clipWaveCancel != nil {
+		r.clipWaveCancel()
+	}
 	p := r.player
 	if p == nil {
 		return
@@ -840,6 +908,8 @@ func (r *controller) start() {
 	p := &player{cmd: cmd, done: make(chan struct{}), closed: make(chan struct{}), logs: logs, started: time.Now(), socketDeadline: time.Now().Add(5 * time.Second)}
 	p.position.Store(math.Float64bits(r.recordingStart))
 	r.player = p
+	r.clipGeneration++
+	r.state.ClipSource = r.clipGeneration
 	r.state.PlayerPID = cmd.Process.Pid
 	go func() { _ = cmd.Wait(); close(p.done) }()
 	_ = r.publish()

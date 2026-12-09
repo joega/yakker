@@ -20,7 +20,9 @@ Ui.Panel {
   property real settingsReturnScroll: 0
   property string settingsTab: "listening"
   readonly property bool settingsStorage: settingsOpen && (settingsTab === "storage" || settingsTab === "alerts")
-  readonly property bool auxiliaryView: recordingsOpen || settingsOpen
+  readonly property bool auxiliaryView: recordingsOpen || settingsOpen || clipOpen
+  property bool clipOpen: false
+  property int clipReturnCursor: 25
   property bool recordingsOpen: false
   property bool stationEditorOpen: false
   property int pendingStationSerial: 0
@@ -40,6 +42,9 @@ Ui.Panel {
   readonly property real navigationPadding: Style.space(compactNavigation ? 3 : 8)
   readonly property bool seekable: radio.wanted && (radio.playbackState === "playing" || radio.paused)
     && (radio.playbackKind === "recording" ? radio.duration > 0 : radio.dvr)
+  readonly property bool canClip: seekable && radio.clipSource > 0
+    && (radio.playbackKind === "recording" ? radio.duration >= 0.5 : radio.bufferEnd - radio.bufferStart >= 0.5)
+  readonly property bool canClipRecent: canClip && radio.position > (radio.playbackKind === "recording" ? 0 : radio.bufferStart)
   readonly property bool canRewind: seekable && radio.position > (radio.playbackKind === "recording" ? 0 : radio.bufferStart) + 0.5
   readonly property bool canForward: seekable && (radio.playbackKind === "recording" ? radio.duration - radio.position > 0.5 : radio.behindLive > 3)
   readonly property string retryCountdown: Math.max(0, radio.retryDelay) + (radio.retryDelay === 1 ? " second" : " seconds")
@@ -185,10 +190,12 @@ Ui.Panel {
     if (text.toLowerCase() === "g") radio.goLive()
     if (text.toLowerCase() === "m") radio.toggleMute()
     if (text.toLowerCase() === "r" && !radio.wanted) radio.play()
+    if (text.toLowerCase() === "c" && !auxiliaryView && canClipRecent) openClip(true)
   }
   function openSettings() {
     settingsScrollRestore.stop()
     if (settingsOpen) { closeSettings(); return }
+    closeClip()
     settingsReturnView = recordingsOpen ? recordingsView.tab : "listen"
     settingsReturnScroll = scroller.contentY
     recordingsOpen = false
@@ -281,6 +288,7 @@ Ui.Panel {
     if (settingsStorage) recordingsView.beginStorage()
   }
   function showPlayer() {
+    closeClip()
     recordingsOpen = false
     settingsOpen = false
     cursor = 1
@@ -296,6 +304,19 @@ Ui.Panel {
   function recordNow() {
     openRecordings(false)
     recordingsView.beginNow()
+  }
+
+  function openClip(recent) {
+    if (!canClip || (recent && !canClipRecent)) return
+    clipReturnCursor = recent ? 26 : 25
+    clipOpen = true
+    scroller.contentY = 0
+    clipEditor.begin(recent === true)
+  }
+  function closeClip() {
+    if (!clipOpen) return
+    clipEditor.finish()
+    clipOpen = false
   }
 
   function applySleepTimer() {
@@ -371,6 +392,8 @@ Ui.Panel {
       if (timelineSlider.visible && timelineSlider.enabled) order.push(22)
       if (liveButton.visible && liveButton.enabled) order.push(9)
       if (fileTimeline.visible && fileTimeline.enabled) order.push(15)
+      if (clipButton.visible && clipButton.enabled) order.push(25)
+      if (recentClipButton.visible && recentClipButton.enabled) order.push(26)
       if (backButton.enabled) order.push(7)
       if (playButton.enabled) order.push(1)
       if (forwardButton.enabled) order.push(8)
@@ -389,7 +412,7 @@ Ui.Panel {
   function ensureCursorVisible() {
     const targets = [stationPicker, playButton, volumeSlider, muteButton, root.settingsOpen ? settingsCloseButton : settingsButton,
                      bufferPicker, stopButton, backButton, forwardButton, liveButton,
-                     addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton]
+                     addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton, clipButton, recentClipButton]
     ensureItemVisible(cursor >= 44 && cursor <= 46 ? updatesCard.controls[cursor - 44] : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
   }
   Connections {
@@ -447,6 +470,8 @@ Ui.Panel {
     else if (cursor === 21) openSchedules()
     else if (cursor === 23) recordNow()
     else if (cursor === 24) backFromSettings()
+    else if (cursor === 25) openClip()
+    else if (cursor === 26) openClip(true)
     else if (cursor === 58 && settingsOpen && captureIndicator.visible) captureIndicator.clicked()
     else if (cursor >= 54 && cursor <= 57 && auxiliaryView) {
       const target = [dockBack, dockPlay, dockForward, dockStop][cursor - 54]
@@ -462,6 +487,7 @@ Ui.Panel {
   }
   function openRecordings(storage, keepTabFocus) {
     if (storage) { openSettingsStorage(); return }
+    closeClip()
     settingsOpen = false
     recordingsOpen = true
     recordingsView.editing = false
@@ -502,7 +528,7 @@ Ui.Panel {
     keyCatcher.forceActiveFocus()
   }
   onOpenedChanged: {
-    if (!opened) { stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
+    if (!opened) { closeClip(); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
     else if (!radio.hasStation && radio.playbackKind !== "recording") cursor = 0
   }
   Connections {
@@ -532,14 +558,14 @@ Ui.Panel {
     owner: root.hostWidget || root
     bar: root.bar
     open: root.opened
-    focusTarget: (stationPicker.popupOpen || speedPicker.popupOpen || sleepPopup.opened || stationEditorOpen || recordingsOpen || settingsStorage || settingsOpen && settingsTab === "stations") ? null : keyCatcher
+    focusTarget: (stationPicker.popupOpen || speedPicker.popupOpen || sleepPopup.opened || stationEditorOpen || recordingsOpen || clipOpen || settingsStorage || settingsOpen && settingsTab === "stations") ? null : keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(420))
     contentHeight: panel.fittedContentHeight(header.implicitHeight + panelContent.implicitHeight + playbackDock.implicitHeight + Style.space(28))
 
     Ui.PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
-      blocked: root.recordingsOpen || root.settingsOpen && (root.settingsStorage || root.settingsTab === "stations") || sleepPopup.opened || speedPicker.popupOpen || stationPicker.popupOpen || stationName.activeFocus || stationURL.activeFocus || stationCity.activeFocus || stationCountry.activeFocus || stationWebsite.activeFocus || saveStationButton.activeFocus || cancelStationButton.activeFocus
+      blocked: root.clipOpen || root.recordingsOpen || root.settingsOpen && (root.settingsStorage || root.settingsTab === "stations") || sleepPopup.opened || speedPicker.popupOpen || stationPicker.popupOpen || stationName.activeFocus || stationURL.activeFocus || stationCity.activeFocus || stationCountry.activeFocus || stationWebsite.activeFocus || saveStationButton.activeFocus || cancelStationButton.activeFocus
       function sliderKey(event) {
         event.accepted = false
         if (blocked) return
@@ -556,11 +582,12 @@ Ui.Panel {
         }
       }
       Keys.onEscapePressed: event => {
-        if (root.settingsOpen) { root.backFromSettings(); event.accepted = true }
+        if (root.clipOpen) { clipEditor.dismissed(); event.accepted = true }
+        else if (root.settingsOpen) { root.backFromSettings(); event.accepted = true }
         else if (root.recordingsOpen) { recordingsView.goBack(); event.accepted = true }
         else event.accepted = false
       }
-      onCloseRequested: root.settingsOpen ? root.backFromSettings() : root.close()
+      onCloseRequested: root.clipOpen ? clipEditor.dismissed() : root.settingsOpen ? root.backFromSettings() : root.close()
       onTabRequested: direction => root.advanceCursor(direction)
       onMoveRequested: (dx, dy) => {
         if (dy) root.advanceCursor(dy)
@@ -800,7 +827,7 @@ Ui.Panel {
                     columnSpacing: Style.space(12)
                     rowSpacing: Style.space(6)
                     Repeater {
-                      model: [{key:"P",action:"Pause/resume"}, {key:"[  ]",action:"Skip 30 sec"}, {key:"G",action:"Go live"}, {key:"M",action:"Mute/unmute"}, {key:"←  →",action:"Volume / tabs"}, {key:"R",action:"Play"}]
+                      model: [{key:"P",action:"Pause/resume"}, {key:"[  ]",action:"Skip 30 sec"}, {key:"G",action:"Go live"}, {key:"M",action:"Mute/unmute"}, {key:"←  →",action:"Volume / tabs"}, {key:"R",action:"Play"}, {key:"C",action:"Clip last 30 sec"}]
                       Row {
                         required property var modelData
                         width: (shortcutGrid.width - shortcutGrid.columnSpacing) / 2
@@ -1008,6 +1035,29 @@ Ui.Panel {
                 wrapMode: Text.Wrap
               }
             }
+            Radio.ClipEditor {
+              id: clipEditor
+              width: parent.width
+              visible: root.clipOpen
+              radio: root.radio
+              bar: root.bar
+              foreground: root.barForeground
+              ensureVisible: root.ensureItemVisible
+              pathFromUrl: recordingsView.pathFromFolderUrl
+              onChoosingFileChanged: {
+                if ("yielding" in panel) panel.yielding = choosingFile
+                if (!choosingFile && visible) Qt.callLater(function() {
+                  if (clipEditor.visible) clipEditor.focusSave()
+                })
+              }
+              onDismissed: {
+                root.closeClip()
+                root.cursor = !root.canClip ? 1 : root.canClipRecent ? root.clipReturnCursor : 25
+                root.keyboardNavigation = true
+                keyCatcher.forceActiveFocus()
+                root.ensureCursorVisible()
+              }
+            }
             Column {
               id: playerView
               width: parent.width
@@ -1184,6 +1234,32 @@ Ui.Panel {
                   visible: fileTimeline.visible
                   Text { width: parent.width / 2; text: root.radio.clock(fileTimeline.displayValue); textFormat: Text.PlainText; color: Qt.alpha(root.barForeground, 0.75); font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1) }
                   Text { width: parent.width / 2; text: root.radio.clock(root.radio.duration); textFormat: Text.PlainText; horizontalAlignment: Text.AlignRight; color: Qt.alpha(root.barForeground, 0.75); font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1) }
+                }
+                Flow {
+                  width: parent.width
+                  spacing: Style.space(6)
+                  visible: root.canClip
+                  Radio.FocusButton {
+                    id: clipButton
+                    text: "Clip"
+                    tooltipText: "Select and save a clip from this audio"
+                    fontSize: Style.fontPx(1)
+                    foreground: root.barForeground
+                    hasCursor: root.virtualFocus && root.cursor === 25
+                    onHovered: hovered => { if (hovered) { root.keyboardNavigation = false; root.cursor = 25 } }
+                    onClicked: root.openClip()
+                  }
+                  Radio.FocusButton {
+                    id: recentClipButton
+                    text: "Clip last 30 sec"
+                    enabled: root.canClipRecent
+                    tooltipText: "Select up to 30 seconds before the playhead (C)"
+                    fontSize: Style.fontPx(1)
+                    foreground: root.barForeground
+                    hasCursor: root.virtualFocus && root.cursor === 26
+                    onHovered: hovered => { if (hovered) { root.keyboardNavigation = false; root.cursor = 26 } }
+                    onClicked: root.openClip(true)
+                  }
                 }
                 Text { width: parent.width; visible: root.radio.wanted && root.radio.playbackKind === "live" && root.radio.bufferExpired; text: "Older audio expired. Playback moved to the available buffer."; textFormat: Text.PlainText; color: root.barForeground; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
               }

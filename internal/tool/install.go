@@ -23,7 +23,7 @@ var installFiles = []string{
 	"tools/native-ui-ci.md",
 	"docs/yakker-bar-states.png", "docs/yakker-bar-tooltips.png",
 	"manifest.json", "qmldir", "BarWidget.qml",
-	"Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml",
+	"Panel.qml", "RadioService.qml", "RecordingNotices.js", "StationLogo.qml", "RecordingsView.qml", "FocusButton.qml", "FocusIcon.qml", "StationPicker.qml", "MarqueeText.qml", "StateCard.qml", "FocusTextField.qml", "FocusDropdown.qml", "FocusSlider.qml", "ClipEditor.qml",
 	"assets/wbz-am.png", "assets/wbur.png", "assets/wins.png",
 	"assets/wnyc-fm.png", "assets/knx-am.png", "assets/kpcc.png",
 	"assets/wbbm-am.png", "assets/kyw-am.png", "assets/wwj-am.png",

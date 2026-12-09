@@ -344,6 +344,24 @@ are 32 / 64 / 128 MiB for 5 / 15 / 30 minutes; high-bitrate streams may retain
 less time. If your paused position expires, it moves to the oldest available
 audio and stays paused.
 
+### Save a clip
+
+Choose **Clip** while playing a saved recording or after rewind audio has
+buffered. Press **C** in the player or choose **Clip last 30 sec** to select
+the available audio leading up to the playhead, up to 30 seconds.
+
+Press **I** or **O** in Clip to set **Start** or **End** at the playhead.
+Focus either marker to see its zoomed waveform. Click or drag on the waveform
+to fine-tune that marker, or focus it and use the arrow keys for 0.05-second
+steps. **Preview start** and **Preview end** play briefly around the cut.
+**Preview loop** plays the whole selection. **Save clip…** writes an Opus
+audio file to a local folder you choose.
+Clips can be half a second to two minutes long. Exporting leaves the source
+recording in place and requires FFmpeg with libopus and FFprobe.
+
+For live audio, both markers need to stay inside the rewind buffer. Move an
+expired marker to the current playhead, or reopen **Clip** after a reconnect.
+
 ## Scheduled recordings
 
 Choose **Record** for an immediate capture, or **Schedules → New schedule** for

@@ -176,6 +176,10 @@ func (r *controller) updateDVR() {
 	r.state.DVR = true
 	r.state.BufferEnd = cache.end
 	r.state.BufferStart = r.retainedStart(cache)
+	if r.state.ClipPreview && r.clipPreviewStart < r.state.BufferStart {
+		_ = r.stopClipPreview(false)
+		r.state.ClipPreviewError = "The clip start expired from the rewind buffer."
+	}
 	position := r.currentPosition()
 	// Advance an expired paused bookmark while staying paused. The extra forward
 	// read-ahead lets intake continue beyond the visible retention window. If a

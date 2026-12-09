@@ -43,6 +43,17 @@ Item {
   property int recordingMutationSerial: 0
   property bool recordingMutationOK: false
   property string recordingError: ""
+  property double clipSource: 0
+  property bool clipPreview: false
+  property bool clipEdgePreview: false
+  property string clipPreviewError: ""
+  property var clipPlayhead: null
+  property var clipWaveform: null
+  property bool clipWaveBusy: false
+  property int clipSaveSerial: 0
+  property bool clipBusy: false
+  property bool clipSaved: false
+  property string clipError: ""
   property string latestIssue: "none"
   property double latestIssueAt: 0
   property var schedulePreview: ({})
@@ -269,6 +280,12 @@ Item {
   function startRecording(revision, stationId, durationMinutes) { return send({action: "startRecording", revision: revision, stationId: stationId, durationMinutes: durationMinutes}) }
   function playRecording(id, fromStart) { return send({action: "playRecording", id: id, fromStart: fromStart === true}) }
   function seekRecording(value) { return send({action: "seekRecording", value: value}) }
+  function previewClip(source, start, end) { return send({action: "previewClip", source: source, start: start, end: end}) }
+  function previewClipEdge(source, position) { return send({action: "previewClipEdge", source: source, position: position}) }
+  function readClipPlayhead(source) { return send({action: "clipPlayhead", source: source}) }
+  function readClipWaveform(source, position) { return send({action: "clipWaveform", source: source, position: position}) }
+  function stopClipPreview() { return send({action: "stopClipPreview"}) }
+  function saveClip(source, start, end, path) { return send({action: "saveClip", source: source, start: start, end: end, path: path}) }
   function setPlaybackSpeed(value) { return send({action: "speed", value: value}) }
   function setSleepTimer(minutes) { return send({action: "sleepTimer", minutes: minutes}) }
   function setRecordingNotifications(value) {
@@ -387,6 +404,17 @@ Item {
           root.updateHold = String(next.updateHold || "")
           root.updateReady = next.updateReady === true
           root.updateError = String(next.updateError || "")
+          root.clipSource = Number(next.clipSource) || 0
+          root.clipPreview = next.clipPreview === true
+          root.clipEdgePreview = next.clipEdgePreview === true
+          root.clipPreviewError = String(next.clipPreviewError || "")
+          if (next.clipPlayhead?.serial !== root.clipPlayhead?.serial) root.clipPlayhead = next.clipPlayhead || null
+          if (next.clipWaveform?.serial !== root.clipWaveform?.serial) root.clipWaveform = next.clipWaveform || null
+          root.clipWaveBusy = next.clipWaveBusy === true
+          root.clipSaveSerial = Number(next.clipSaveSerial) || 0
+          root.clipBusy = next.clipBusy === true
+          root.clipSaved = next.clipSaved === true
+          root.clipError = String(next.clipError || "")
           const previousBackground = root.backgroundRecording
           root.backgroundRecording = String(next.backgroundRecording || "")
           root.backgroundError = String(next.backgroundError || "")
@@ -463,6 +491,13 @@ Item {
       root.paused = false
       root.temporaryBuffer = false
       root.dvr = false
+      root.clipSource = 0
+      root.clipPreview = false
+      root.clipEdgePreview = false
+      root.clipPlayhead = null
+      root.clipWaveform = null
+      root.clipWaveBusy = false
+      root.clipBusy = false
       root.recordings = Object.assign({}, root.recordings, {available: false, activeCount: 0, error: "Recording manager disconnected."})
       if (!root.retiring && root.clients > 0) root.observeRecordings(root.recordings)
       root.playerPid = 0

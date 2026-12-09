@@ -11,6 +11,7 @@ StateCard 1.0 StateCard.qml
 FocusTextField 1.0 FocusTextField.qml
 FocusDropdown 1.0 FocusDropdown.qml
 FocusSlider 1.0 FocusSlider.qml
+ClipEditor 1.0 ClipEditor.qml
 BackupCard 1.0 BackupCard.qml
 MetadataCard 1.0 MetadataCard.qml
 DiagnosticsCard 1.0 DiagnosticsCard.qml
