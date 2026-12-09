@@ -142,6 +142,9 @@ func Open(config Config) (*Manager, error) {
 		m.metadata.Error = err.Error()
 	}
 	if !m.readOnly {
+		if m.libraryError == "" && len(m.state.Clips) > 0 {
+			m.fingerprintLegacyClips()
+		}
 		m.automaticMetadataLocked(true)
 		m.recoverLocked()
 	}
@@ -296,7 +299,8 @@ func (m *Manager) Snapshot() Snapshot {
 	}
 	for _, clip := range m.state.Clips {
 		clip.Playable = clip.audioAvailable()
-		clip.Path, clip.ModifiedAt = "", ""
+		clip.CanLocate = clip.AudioSHA256 != ""
+		clip.Path, clip.ModifiedAt, clip.AudioSHA256 = "", "", ""
 		s.Clips = append(s.Clips, clip)
 	}
 	sort.SliceStable(s.Clips, func(i, j int) bool {

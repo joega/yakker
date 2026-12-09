@@ -570,13 +570,24 @@ func (m *Manager) MetadataPreview(path, backupID string) error {
 				preview.RetainedNewer++
 			}
 		}
-		clipIDs, clipPaths := map[string]bool{}, map[string]bool{}
-		for _, clip := range state.Clips {
-			clipIDs[clip.ID], clipPaths[clip.Path] = true, true
+		clipIDs, clipPaths := map[string]int{}, map[string]bool{}
+		for i, clip := range state.Clips {
+			clipIDs[clip.ID], clipPaths[clip.Path] = i, true
 		}
 		for _, clip := range m.state.Clips {
-			if !clipIDs[clip.ID] && !clipPaths[clip.Path] {
+			if i, exists := clipIDs[clip.ID]; exists {
+				restored := &state.Clips[i]
+				// An older backup can refer to the path before Locate file
+				// verified and saved the current location of the same audio.
+				if clip.AudioSHA256 != "" && clip.AudioSHA256 == restored.AudioSHA256 &&
+					!clipPaths[clip.Path] && !restored.audioAvailable() && clip.audioAvailable() {
+					delete(clipPaths, restored.Path)
+					restored.Path, restored.ModifiedAt = clip.Path, clip.ModifiedAt
+					clipPaths[clip.Path] = true
+				}
+			} else if !clipPaths[clip.Path] {
 				state.Clips = append(state.Clips, clip)
+				clipPaths[clip.Path] = true
 				preview.RetainedNewer++
 			}
 		}

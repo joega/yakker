@@ -161,7 +161,7 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 			return err
 		}
 		req.Schedule = &schedule
-	case "deleteSchedule", "stopRecording", "deleteRecording", "removeClip", "addBookmark", "removeBookmark":
+	case "deleteSchedule", "stopRecording", "deleteRecording", "locateClip", "removeClip", "addBookmark", "removeBookmark":
 		var id string
 		if err := decodeRecordingField(data, "id", &id); err != nil {
 			return err
@@ -170,6 +170,11 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 			return errors.New("Stop playback before deleting this recording.")
 		}
 		req.ID = id
+		if action == "locateClip" {
+			if err := decodeRecordingField(data, "path", &req.Path); err != nil {
+				return err
+			}
+		}
 		if action == "addBookmark" || action == "removeBookmark" {
 			var mark recording.Bookmark
 			if err := decodeRecordingField(data, "bookmark", &mark); err != nil {

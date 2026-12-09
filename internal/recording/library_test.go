@@ -1,10 +1,122 @@
 package recording
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestLocateClipVerifiesAudioAndPreservesSource(t *testing.T) {
+	m, now, _ := metadataFixture(t)
+	dir := t.TempDir()
+	original := filepath.Join(dir, "quote.opus")
+	if err := os.WriteFile(original, []byte("clip audio"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AddClip(Clip{Title: "Quote", Path: original, DurationSeconds: 4, StationName: "Station",
+		SourceRecordingID: "saved", SourceTitle: "Show", SourceStart: 16}); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := m.Snapshot()
+	id := snapshot.Clips[0].ID
+	before, err := m.ClipPath(id)
+	if err != nil || before.AudioSHA256 == "" {
+		t.Fatalf("new clip has no audio fingerprint: %v", err)
+	}
+	backup := filepath.Join(dir, "before-move.json")
+	if err := m.MetadataExport(backup); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(dir, "moved quote.opus")
+	if err := os.Rename(original, moved); err != nil {
+		t.Fatal(err)
+	}
+	newMtime := now.Add(-time.Hour)
+	if err := os.Chtimes(moved, newMtime, newMtime); err != nil {
+		t.Fatal(err)
+	}
+	missing := m.Snapshot().Clips[0]
+	if missing.Playable || !missing.CanLocate || missing.AudioSHA256 != "" || missing.Path != "" {
+		t.Fatalf("wrong Library actions or private metadata for a moved clip: %+v", missing)
+	}
+	wrong := filepath.Join(dir, "wrong.opus")
+	if err := os.WriteFile(wrong, []byte("fake audio"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.LocateClip(snapshot.Revision, id, wrong); !errors.Is(err, errClipMismatch) {
+		t.Fatalf("same-size file returned %v instead of an audio mismatch", err)
+	}
+	link := filepath.Join(dir, "link.opus")
+	if err := os.Symlink(moved, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.LocateClip(snapshot.Revision, id, link); err == nil || m.Snapshot().Clips[0].Playable {
+		t.Fatal("an invalid replacement changed the saved clip")
+	}
+	if err := m.LocateClip(snapshot.Revision, id, moved); err != nil {
+		t.Fatal(err)
+	}
+	before.Path, before.ModifiedAt = moved, newMtime.Format(time.RFC3339Nano)
+	if err := m.MetadataPreview(backup, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.MetadataRestore(m.Snapshot().Metadata.Preview.Token); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(m.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got, err := reopened.ClipPath(id)
+	if err != nil || got != before || !reopened.Snapshot().Clips[0].Playable {
+		t.Fatalf("relink or source changed after restoring an older backup and restarting: %+v %v", got, err)
+	}
+}
+
+func TestLegacyClipFingerprintRequiresOriginalFile(t *testing.T) {
+	m, now, _ := metadataFixture(t)
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "available.opus")
+	if err := os.WriteFile(path, []byte("clip audio"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	present := Clip{ID: "present", Title: "Quote", Path: path, DurationSeconds: 4, Bytes: info.Size(),
+		CreatedAt: timestamp(*now), ModifiedAt: info.ModTime().UTC().Format(time.RFC3339Nano)}
+	missing := present
+	missing.ID, missing.Path = "missing", filepath.Join(dir, "missing.opus")
+	if err := m.writeLibrary(libraryIndex{Version: 1, Clips: []Clip{present, missing}}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(m.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	moved := filepath.Join(dir, "moved.opus")
+	if err := os.Rename(path, moved); err != nil {
+		t.Fatal(err)
+	}
+	revision := reopened.Snapshot().Revision
+	if err := reopened.LocateClip(revision, missing.ID, moved); err == nil {
+		t.Fatal("a legacy clip without its original file accepted an unverified replacement")
+	}
+	if err := reopened.LocateClip(revision, present.ID, moved); err != nil {
+		t.Fatalf("a legacy clip with its original file was not fingerprinted: %v", err)
+	}
+}
 
 func TestClipAndBookmarkMetadataSurviveRestoreAndMissingSource(t *testing.T) {
 	m, _, legacy := metadataFixture(t)

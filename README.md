@@ -371,6 +371,12 @@ opens the source recording at the clip's start. Clips from live rewind can be
 played from Library as well. **Remove from Library** keeps the exported audio
 file in the folder you chose.
 
+If you move or rename a clip, choose **Locate file…** beside it in Library.
+Select the original Opus export or an exact copy. Yakker checks the file
+against the fingerprint saved with the clip and keeps its link to the source
+recording. Older clips get a fingerprint when Yakker starts with their
+original files in place.
+
 ### Bookmark a recording
 
 While a saved recording is open, choose **Bookmark…** to capture the current

@@ -72,11 +72,13 @@ type Clip struct {
 	DurationSeconds   float64 `json:"durationSeconds"`
 	Bytes             int64   `json:"bytes"`
 	ModifiedAt        string  `json:"modifiedAt"`
+	AudioSHA256       string  `json:"audioSha256,omitempty"`
 	StationName       string  `json:"stationName"`
 	SourceRecordingID string  `json:"sourceRecordingId,omitempty"`
 	SourceTitle       string  `json:"sourceTitle,omitempty"`
 	SourceStart       float64 `json:"sourceStart"`
 	Playable          bool    `json:"playable,omitempty"`
+	CanLocate         bool    `json:"canLocate,omitempty"`
 }
 
 // Older indexes have only the program interval. Keep their timing unchanged.

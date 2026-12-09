@@ -630,7 +630,7 @@ func (r *controller) command(ctx context.Context, raw []byte) (bool, error) {
 			}
 			r.refreshRecordings()
 		}
-	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording", "metadataBackup", "metadataExport", "metadataPreview", "metadataRestore", "removeClip", "addBookmark", "removeBookmark":
+	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording", "metadataBackup", "metadataExport", "metadataPreview", "metadataRestore", "locateClip", "removeClip", "addBookmark", "removeBookmark":
 		r.recordingCommand(action, data)
 	case "playRecording":
 		return false, r.playRecordingCommand(data)

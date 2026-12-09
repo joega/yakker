@@ -97,6 +97,8 @@ func (m *Manager) Request(req Request) (Reply, error) {
 		var err error
 		reply.Clip, err = m.ClipPath(req.ID)
 		return reply, err
+	case "locateClip":
+		return reply, m.LocateClip(req.Revision, req.ID, req.Path)
 	case "removeClip":
 		return reply, m.RemoveClip(req.Revision, req.ID)
 	case "addBookmark":

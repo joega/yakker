@@ -2,20 +2,30 @@ package recording
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
 	libraryIndexVersion = 2
 	maxClips            = 1024
 	maxBookmarks        = 64
+	// Yakker exports at most two minutes of Opus. Bound verification reads
+	// even if the selected file grows while it is being read.
+	maxClipAudioBytes = 8 << 20
 )
+
+var errClipMismatch = errors.New("This file doesn’t match the saved clip audio. Choose the original Opus export.")
 
 func validPosition(seconds float64) bool {
 	return !math.IsNaN(seconds) && !math.IsInf(seconds, 0) && seconds >= 0
@@ -57,6 +67,11 @@ func validateClip(clip Clip) error {
 		(clip.SourceRecordingID != "" && !identifier.MatchString(clip.SourceRecordingID)) {
 		return errors.New("invalid clip metadata")
 	}
+	if clip.AudioSHA256 != "" {
+		if sum, err := hex.DecodeString(clip.AudioSHA256); err != nil || len(sum) != sha256.Size || clip.AudioSHA256 != hex.EncodeToString(sum) || clip.Bytes > maxClipAudioBytes {
+			return errors.New("invalid clip audio fingerprint")
+		}
+	}
 	return nil
 }
 
@@ -85,6 +100,57 @@ func (clip Clip) audioAvailable() bool {
 	return err == nil && clip.InfoMatches(info)
 }
 
+func readClipFingerprint(path string, expectedBytes int64) (os.FileInfo, string, error) {
+	unavailable := errors.New("Choose a readable Opus file on this device.")
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, "", unavailable
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {
+		return nil, "", unavailable
+	}
+	if expectedBytes > 0 && info.Size() != expectedBytes {
+		return nil, "", errClipMismatch
+	}
+	if info.Size() > maxClipAudioBytes {
+		return nil, "", errors.New("This file is too large to be a Yakker clip.")
+	}
+	hash := sha256.New()
+	size, err := io.Copy(hash, io.LimitReader(file, info.Size()+1))
+	// Confirm the path still points to the file we read.
+	current, statErr := os.Lstat(path)
+	if err != nil || size != info.Size() || statErr != nil || !os.SameFile(info, current) || info.Size() != current.Size() || !info.ModTime().Equal(current.ModTime()) {
+		return nil, "", errors.New("The clip file changed while Yakker was reading it. Try again.")
+	}
+	return info, hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// Older clips can only be fingerprinted while the original export still
+// matches the metadata Yakker recorded when it was saved.
+func (m *Manager) fingerprintLegacyClips() {
+	s := m.state.clone()
+	changed := false
+	for i := range s.Clips {
+		clip := &s.Clips[i]
+		if clip.AudioSHA256 != "" || !clip.audioAvailable() {
+			continue
+		}
+		info, digest, err := readClipFingerprint(clip.Path, clip.Bytes)
+		if err == nil && clip.InfoMatches(info) {
+			clip.AudioSHA256 = digest
+			changed = true
+		}
+	}
+	if changed {
+		// A failed migration leaves the original library usable and can be
+		// retried on the next start.
+		_ = m.commitLibrary(s)
+	}
+}
+
 func (m *Manager) AddClip(clip Clip) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -94,14 +160,15 @@ func (m *Manager) AddClip(clip Clip) error {
 	if !validClipPath(clip.Path) {
 		return errors.New("Choose a local Opus file for the clip.")
 	}
-	info, err := os.Lstat(clip.Path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		return errors.New("The exported audio could not be found.")
+	info, digest, err := readClipFingerprint(clip.Path, 0)
+	if err != nil {
+		return err
 	}
 	clip.ID = newID()
 	clip.CreatedAt = m.config.Now().UTC().Format(time.RFC3339Nano)
 	clip.ModifiedAt = info.ModTime().UTC().Format(time.RFC3339Nano)
-	clip.Bytes, clip.Playable = info.Size(), false
+	clip.Bytes, clip.AudioSHA256 = info.Size(), digest
+	clip.Playable, clip.CanLocate = false, false
 	if err := validateClip(clip); err != nil {
 		return err
 	}
@@ -116,6 +183,40 @@ func (m *Manager) AddClip(clip Clip) error {
 		}
 		s.Clips = append(s.Clips, clip)
 	}
+	return m.commitLibrary(s)
+}
+
+func (m *Manager) LocateClip(revision int64, id, path string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.writable(revision); err != nil {
+		return err
+	}
+	if !validClipPath(path) {
+		return errors.New("Choose a local Opus file for the clip.")
+	}
+	i := slices.IndexFunc(m.state.Clips, func(c Clip) bool { return c.ID == id })
+	if i < 0 {
+		return errors.New("Clip not found.")
+	}
+	clip := m.state.Clips[i]
+	if clip.AudioSHA256 == "" {
+		return errors.New("Yakker has no fingerprint to verify this clip. Return the original file to its previous location.")
+	}
+	if slices.ContainsFunc(m.state.Clips, func(c Clip) bool { return c.Path == path && c.ID != id }) {
+		return errors.New("This file already belongs to another clip in Library.")
+	}
+	info, digest, err := readClipFingerprint(path, clip.Bytes)
+	if err != nil {
+		return err
+	}
+	if digest != clip.AudioSHA256 {
+		return errClipMismatch
+	}
+	clip.Path = path
+	clip.ModifiedAt = info.ModTime().UTC().Format(time.RFC3339Nano)
+	s := m.state.clone()
+	s.Clips[i] = clip
 	return m.commitLibrary(s)
 }
 

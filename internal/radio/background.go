@@ -86,7 +86,8 @@ func (r *controller) pollRecorder() bool {
 	previous, mode, refresh := r.state.Recordings, r.state.BackgroundRecording, r.state.BackgroundRefresh
 	if enabled, _ := r.background.Enabled(); enabled != r.backgroundOn || r.retryLocalRecorder {
 		r.syncRecordingOwner()
-	} else if r.backgroundOn {
+	} else if r.backgroundOn || (previous != nil && len(previous.Clips) > 0) {
+		// Moved clip files can change availability without a recorder event.
 		r.refreshRecordings()
 	}
 	return mode != r.state.BackgroundRecording || refresh != r.state.BackgroundRefresh || !reflect.DeepEqual(previous, r.state.Recordings)
@@ -151,7 +152,7 @@ func (r *controller) recordingRequest(req recording.Request) error {
 	}
 	if r.state.BackgroundRefresh == "pending" {
 		switch req.Action {
-		case "addClip", "addBookmark", "removeClip", "removeBookmark":
+		case "addClip", "locateClip", "addBookmark", "removeClip", "removeBookmark":
 			return errors.New("Clip Library and bookmarks become available after the background recorder refreshes.")
 		}
 	}

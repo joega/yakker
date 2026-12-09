@@ -284,6 +284,7 @@ Item {
   function deleteSchedule(revision, id) { return send({action: "deleteSchedule", revision: revision, id: id}) }
   function stopRecording(revision, id) { return send({action: "stopRecording", revision: revision, id: id}) }
   function deleteRecording(revision, id) { return send({action: "deleteRecording", revision: revision, id: id}) }
+  function locateClip(revision, id, path) { return send({action: "locateClip", revision: revision, id: id, path: path}) }
   function removeClip(revision, id) { return send({action: "removeClip", revision: revision, id: id}) }
   function addBookmark(id, name, position) { return send({action: "addBookmark", revision: Number(recordings.revision) || 0, id: id, bookmark: {name: name, position: position}}) }
   function removeBookmark(revision, id, bookmarkId) { return send({action: "removeBookmark", revision: revision, id: id, bookmark: {id: bookmarkId}}) }

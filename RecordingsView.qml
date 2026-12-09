@@ -648,7 +648,7 @@ Column {
           else { root.storageEditing = false; root.storageClosed() }
         }
         if (kind === "now") { root.nowEditing = false; root.tab = "library" }
-        if (["deleteRecording", "removeClip", "removeBookmark"].indexOf(kind) >= 0 && root.visible && root.viewMode === "library") root.activate()
+        if (["deleteRecording", "locateClip", "removeClip", "removeBookmark"].indexOf(kind) >= 0 && root.visible && root.viewMode === "library") root.activate()
       }
     }
     function onStatusReceived(serial) {
@@ -1357,7 +1357,11 @@ Column {
             ? "From " + (savedClipRow.rowData.sourceTitle || "source recording") + " · " + root.radio.clock(savedClipRow.rowData.sourceStart)
             : "From live rewind"
         }
-        Hint { visible: !savedClipRow.rowData.playable; text: "Clip audio is missing or has changed." }
+        Hint {
+          visible: !savedClipRow.rowData.playable
+          text: savedClipRow.rowData.canLocate ? "Clip audio is missing or has changed."
+            : "Yakker has no fingerprint for this clip. Return the original file to its previous location."
+        }
         Hint { visible: !!savedClipRow.rowData.sourceRecordingId && !savedClipRow.original.playable; text: "Original recording unavailable." }
         Flow {
           width: parent.width
@@ -1365,7 +1369,7 @@ Column {
           LibraryAction {
             id: playSavedClip
             text: savedClipRow.playing ? (root.radio.paused ? "Resume" : "Pause") : "Play clip"
-            enabled: (savedClipRow.playing || savedClipRow.rowData.playable) && root.radio.ready && !root.pending
+            enabled: (savedClipRow.playing || !!savedClipRow.rowData.playable) && root.radio.ready && !root.pending
             onClicked: {
               if (savedClipRow.playing) root.radio.togglePause()
               else root.trackPlayback(savedClipRow.rowData.id, root.radio.playClip(savedClipRow.rowData.id), false)
@@ -1377,6 +1381,17 @@ Column {
             visible: !!savedClipRow.rowData.sourceRecordingId
             enabled: !!savedClipRow.original.playable && root.radio.ready && !root.pending
             onClicked: root.playAt(savedClipRow.rowData.sourceRecordingId, savedClipRow.rowData.sourceStart)
+          }
+          LibraryAction {
+            id: locateSavedClip
+            text: "Locate file…"
+            visible: !savedClipRow.rowData.playable && !!savedClipRow.rowData.canLocate
+            enabled: root.available && !root.pending && !root.radio.backgroundRefresh
+            onClicked: {
+              locateClipDialog.clipId = savedClipRow.rowData.id
+              root.localError = ""
+              root.presentPicker(locateClipDialog, this)
+            }
           }
           LibraryAction {
             text: "Remove from Library"
@@ -1424,6 +1439,22 @@ Column {
     Hint { text: "Stops automatically. Find the recording and its progress in Library." }
     Radio.FocusButton { id: startNowButton; width: parent.width; text: root.pending && root.pendingKind === "now" ? "Starting…" : "Start recording"; iconName: "record"; color: Qt.alpha(Commons.Color.accent, 0.16); foreground: root.foreground; focusable: true; onActiveFocusChanged: if (activeFocus) root.ensureVisible(this); enabled: root.available && !root.pending; onClicked: root.startNow() }
     Radio.FocusButton { width: parent.width; visible: root.nowRevision !== Number(root.snapshot.revision); text: "Refresh and keep this draft"; foreground: root.foreground; focusable: true; onActiveFocusChanged: if (activeFocus) root.ensureVisible(this); enabled: !root.pending; onClicked: { root.nowRevision = Number(root.snapshot.revision) || 0; root.localError = "" } }
+  }
+  FileDialog {
+    id: locateClipDialog
+    property string clipId: ""
+    title: "Locate clip audio"
+    fileMode: FileDialog.OpenFile
+    nameFilters: ["Opus audio (*.opus *.OPUS)"]
+    onRejected: clipId = ""
+    onAccepted: {
+      const id = clipId
+      clipId = ""
+      if (!id || root.pending) return
+      const path = root.pathFromFolderUrl(selectedFile)
+      if (path) root.submit(root.radio.locateClip(root.snapshot.revision, id, path), "locateClip")
+      else root.localError = "Choose a local Opus file for the clip."
+    }
   }
   FolderDialog { id: folderDialog; title: "Choose recording folder"; onAccepted: { const path = root.pathFromFolderUrl(selectedFolder); if (path) { folderField.text = path; root.localError = "" } else root.localError = "Choose a local folder." } }
   Column {

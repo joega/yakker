@@ -182,6 +182,7 @@ def main():
   property alias testFolder: folderField
   property alias testChooseFolder: chooseFolderButton
   property alias testFolderDialog: folderDialog
+  property alias testLocateClipDialog: locateClipDialog
   property alias testRefreshDraft: refreshDraftButton
   property bool testInterceptPlayback: false
   property string testPlayedId: ""
@@ -205,7 +206,7 @@ def main():
         property alias testTitle: recordTitle""", 1))
         view.write_text(view.read_text().replace('        property alias testTitle: recordTitle', '        property alias testTitle: recordTitle\n        property alias testParts: partsRepeater', 1))
         view.write_text(view.read_text()
-                        .replace('        id: savedClipRow', '        id: savedClipRow\n        property alias testPlay: playSavedClip\n        property alias testOriginal: playOriginal', 1)
+                        .replace('        id: savedClipRow', '        id: savedClipRow\n        property alias testPlay: playSavedClip\n        property alias testOriginal: playOriginal\n        property alias testLocate: locateSavedClip', 1)
                         .replace('    id: marks', '    id: marks\n    property alias testRows: bookmarkRows', 1)
                         .replace('        required property var modelData\n        width: marks.width', '        property alias testJump: bookmarkJump\n        required property var modelData\n        width: marks.width', 1))
         view.write_text(view.read_text().replace('                id: partRow', '                id: partRow\n                property alias testPlay: partPlay\n                property alias testDelete: partDelete', 1))
@@ -284,6 +285,8 @@ def main():
         qml = qml.replace('"__PICKED_FOLDER_URL__"', json.dumps((base / "picked recordings").as_uri()))
         (base / "picked recordings").mkdir()
         qml = qml.replace('"__CLIP_EXPORT_URL__"', json.dumps((output / "fixture-clip.opus").as_uri()))
+        qml = qml.replace('"__CLIP_MOVED_URL__"', json.dumps((output / "fixture clip # moved.opus").as_uri()))
+        qml = qml.replace('"__CLIP_MISMATCH_URL__"', json.dumps(audio.as_uri()))
         (base / "shell.qml").write_text(qml)
         try:
             run = subprocess.run(["quickshell", "-p", str(base / "shell.qml")], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120 if args.compact else 90)
