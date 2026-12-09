@@ -83,6 +83,8 @@ def main():
   property alias testTimeline: timelineSlider
   property alias testFileTimeline: fileTimeline
   property alias testClipEditor: clipEditor
+  property alias testClipSaveDialog: clipSaveDialog
+  property alias testPanelSurface: panel
   property alias testBookmarkName: bookmarkName
   property alias testVolume: volumeSlider
   property alias testVolumeLabel: volumeLabel
@@ -233,7 +235,6 @@ def main():
   property alias testPreviewStart: previewStartButton
   property alias testPreviewEnd: previewEndButton
   property alias testSave: saveButton
-  property alias testDialog: dialog
   required property var radio''', 1))
         stations = json.loads((ROOT / "stations.json").read_text())
         # Returning live can only connect to this deliberately unused loopback address.

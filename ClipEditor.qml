@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Dialogs
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as Ui
@@ -14,6 +13,7 @@ Column {
   property var pathFromUrl: function(url) { return "" }
   signal dismissed()
   signal browseClips()
+  signal chooseFile()
   property double source: 0
   property bool fromRecording: false
   property real first: 0
@@ -42,7 +42,6 @@ Column {
   readonly property bool validDuration: duration >= minimumDuration - 1e-9 && duration <= maximumDuration + 1e-9
   readonly property bool canUse: sameSource && !expired && validDuration && !playheadSerial
   readonly property bool saving: radio.clipBusy && radio.clipSaveSerial === saveSerial
-  readonly property bool choosingFile: dialog.visible
   spacing: Style.space(8)
 
   function begin(recent) {
@@ -70,7 +69,6 @@ Column {
   }
 
   function finish() {
-    dialog.close()
     if (sameSource && (radio.clipPreview || previewRequested)) radio.stopClipPreview()
     waveTimer.stop()
     wavePending = false
@@ -447,7 +445,7 @@ Column {
       enabled: root.canUse && !root.radio.clipBusy
       onClicked: {
         root.pathError = ""
-        dialog.open()
+        root.chooseFile()
       }
     }
     Action {
@@ -460,13 +458,5 @@ Column {
       text: "View in Library"
       onClicked: root.browseClips()
     }
-  }
-  FileDialog {
-    id: dialog
-    title: "Save clip"
-    fileMode: FileDialog.SaveFile
-    nameFilters: ["Opus audio (*.opus)"]
-    defaultSuffix: "opus"
-    onAccepted: root.saveTo(selectedFile)
   }
 }

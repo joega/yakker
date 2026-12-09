@@ -1508,15 +1508,26 @@ ShellRoot {
           tryVerify(function() { return panel.radio.clipPreview && !panel.radio.paused }, 3500)
           clipEditor.testPreview.clicked()
           tryVerify(function() { return !panel.radio.clipPreview && panel.radio.paused }, 3500)
+          console.log("QA: hide the panel surface while choosing a clip destination")
+          const clipStart = clipEditor.start, clipEnd = clipEditor.end
+          const clipSaveDialog = panel.testClipSaveDialog
           clipEditor.testSave.clicked()
-          tryVerify(function() { return clipEditor.testDialog.visible }, 2000)
-          clipEditor.testDialog.selectedFile = "__CLIP_EXPORT_URL__"
-          clipEditor.testDialog.close()
-          clipEditor.testDialog.accepted()
+          tryVerify(function() { return clipSaveDialog.visible && !panel.testPanelSurface.visible && !panel.testPanelSurface.open }, 2000)
+          verify(panel.opened && panel.clipOpen)
+          clipSaveDialog.reject()
+          tryVerify(function() { return !clipSaveDialog.visible && panel.testPanelSurface.visible && panel.testPanelSurface.open }, 2000)
+          verify(clipEditor.visible)
+          compare(clipEditor.start, clipStart)
+          compare(clipEditor.end, clipEnd)
+          clipEditor.testSave.clicked()
+          tryVerify(function() { return clipSaveDialog.visible && !panel.testPanelSurface.visible }, 2000)
+          clipSaveDialog.selectedFile = "__CLIP_EXPORT_URL__"
+          clipSaveDialog.close()
+          clipSaveDialog.accepted()
           tryVerify(function() {
             return !panel.radio.clipBusy && panel.radio.clipSaveSerial === clipEditor.saveSerial
           }, 6000)
-          verify(panel.radio.clipSaved, panel.radio.clipError)
+          verify(panel.radio.clipSaved && panel.testPanelSurface.visible && panel.clipOpen, panel.radio.clipError)
           capture("clip-editor")
           // The offscreen dialog and test window are separate top-level windows.
           window.requestActivate()

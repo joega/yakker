@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Controls as QQC
+import QtQuick.Dialogs
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as Ui
@@ -325,8 +326,9 @@ Ui.Panel {
   }
   function closeClip() {
     if (!clipOpen) return
-    clipEditor.finish()
     clipOpen = false
+    clipSaveDialog.close()
+    clipEditor.finish()
   }
 
   function beginBookmark() {
@@ -613,12 +615,32 @@ Ui.Panel {
     }
   }
 
+  // Keep the dialog on the bar's window so it can outlive the unmapped
+  // layer-shell popup. Portal dialogs need the whole picker area for clicks.
+  FileDialog {
+    id: clipSaveDialog
+    title: "Save clip"
+    fileMode: FileDialog.SaveFile
+    nameFilters: ["Opus audio (*.opus)"]
+    defaultSuffix: "opus"
+    onAccepted: if (root.opened && root.clipOpen) clipEditor.saveTo(selectedFile)
+    onVisibleChanged: if (!visible && root.opened && root.clipOpen) Qt.callLater(function() {
+      if (!clipSaveDialog.visible && root.opened && root.clipOpen) clipEditor.focusSave()
+    })
+  }
+
+  // Suspend the surface without closing the editor or fading over the picker.
+  Binding {
+    when: clipSaveDialog.visible
+    panel.visible: false
+  }
+
   Ui.KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem
     owner: root.hostWidget || root
     bar: root.bar
-    open: root.opened
+    open: root.opened && !clipSaveDialog.visible
     focusTarget: (stationPicker.popupOpen || speedPicker.popupOpen || sleepPopup.opened || stationEditorOpen || recordingsOpen || clipOpen || settingsStorage || settingsOpen && settingsTab === "stations") ? null : keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(420))
     contentHeight: panel.fittedContentHeight(header.implicitHeight + panelContent.implicitHeight + playbackDock.implicitHeight + Style.space(28))
@@ -1109,12 +1131,7 @@ Ui.Panel {
                 recordingsView.librarySection = "clips"
                 root.openRecordings(false)
               }
-              onChoosingFileChanged: {
-                if ("yielding" in panel) panel.yielding = choosingFile
-                if (!choosingFile && visible) Qt.callLater(function() {
-                  if (clipEditor.visible) clipEditor.focusSave()
-                })
-              }
+              onChooseFile: clipSaveDialog.open()
               onDismissed: {
                 root.closeClip()
                 root.cursor = !root.canClip ? 1 : root.canClipRecent ? root.clipReturnCursor : 25
