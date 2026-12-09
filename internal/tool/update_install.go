@@ -30,6 +30,8 @@ type desktopUpdateStatus struct {
 	Ready, Wanted       bool
 	ActiveRecordings    int
 	BackgroundRecording string
+	RecordingReady      *bool
+	RecordingError      string
 	Version             string
 	ControllerSerial    int64
 	UpdateHold          *string
@@ -147,14 +149,18 @@ func (shellUpdateDesktop) Ready(ctx context.Context, version string, background 
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		s, err := desktopStatus(ctx)
-		if err == nil && s.Ready && s.Version == version && (!background || s.BackgroundRecording == "running") {
+		recordingsReady := s.RecordingError == ""
+		if s.RecordingReady != nil {
+			recordingsReady = *s.RecordingReady
+		}
+		if err == nil && s.Ready && recordingsReady && s.Version == version && (!background || s.BackgroundRecording == "running") {
 			return nil
 		}
 		if err = updateWait(ctx, 100*time.Millisecond); err != nil {
 			return err
 		}
 	}
-	return errors.New("the updated player did not become ready")
+	return errors.New("the player and recording library did not become ready")
 }
 func updateWait(ctx context.Context, d time.Duration) error {
 	select {

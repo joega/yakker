@@ -73,6 +73,7 @@ Item {
   property bool recordingSleepProtection: false
   property string backgroundRecording: ""
   property string backgroundError: ""
+  property string backgroundRefresh: ""
   property var noticeState: ({initialized: false, rows: {}, error: ""})
   property var noticeQueue: []
   property string customStationError: ""
@@ -430,6 +431,7 @@ Item {
           const previousBackground = root.backgroundRecording
           root.backgroundRecording = String(next.backgroundRecording || "")
           root.backgroundError = String(next.backgroundError || "")
+          root.backgroundRefresh = String(next.backgroundRefresh || "")
           if (next.recordings && typeof next.recordings === "object") {
             root.recordings = next.recordings
             if (root.backgroundRecording === "running" || root.backgroundRecording === "off" && previousBackground && previousBackground !== "off") {

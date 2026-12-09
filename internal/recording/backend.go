@@ -25,11 +25,12 @@ type Request struct {
 }
 
 type Reply struct {
-	Snapshot  *Snapshot
-	Hold      string
-	Recording Recording
-	Clip      Clip
-	Path      string
+	ServiceDigest string `json:",omitempty"`
+	Snapshot      *Snapshot
+	Hold          string
+	Recording     Recording
+	Clip          Clip
+	Path          string
 }
 
 type Backend interface {

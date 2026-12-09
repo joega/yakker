@@ -60,6 +60,7 @@ type Status struct {
 	Recordings              *recording.Snapshot `json:"recordings,omitempty"`
 	BackgroundRecording     string              `json:"backgroundRecording"`
 	BackgroundError         string              `json:"backgroundError"`
+	BackgroundRefresh       string              `json:"backgroundRefresh,omitempty"`
 	RecordingMutationSerial int64               `json:"recordingMutationSerial"`
 	RecordingMutationOK     bool                `json:"recordingMutationOK"`
 	RecordingError          string              `json:"recordingError"`
@@ -280,6 +281,8 @@ type controller struct {
 	backgroundOn       bool
 	retryLocalRecorder bool
 	backgroundDone     chan error
+	backgroundDigest   string
+	backgroundRetryAt  time.Time
 	recordingPath      string
 	recordingStart     float64
 	lastCheckpoint     time.Time
@@ -448,14 +451,18 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 				return nil
 			}
 		case <-holdTick:
-			if r.pollRecorder() || r.state.UpdateHold != r.updateHold() {
+			changed := r.pollRecorder()
+			if r.refreshBackgroundWhenIdle(ctx) || changed || r.state.UpdateHold != r.updateHold() {
 				_ = r.publish()
 			}
 		case err := <-r.backgroundDone:
 			r.backgroundDone = nil
 			r.state.BackgroundError = ""
-			if err != nil {
+			if err != nil && !errors.Is(err, recording.ErrRefreshDeferred) {
 				r.state.BackgroundError = head(err.Error(), 240)
+				if r.state.BackgroundRefresh == "refreshing" {
+					r.backgroundRetryAt = time.Now().Add(15 * time.Second)
+				}
 			}
 			r.syncRecordingOwner()
 			_ = r.publish()

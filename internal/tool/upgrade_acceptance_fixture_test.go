@@ -33,7 +33,7 @@ import (
 // acceptance PATH. No installed Omarchy command or live shell is ever called.
 func TestMain(m *testing.M) {
 	name := filepath.Base(os.Args[0])
-	if name == "omarchy" || name == "omarchy-shell" {
+	if name == "omarchy" || name == "omarchy-shell" || name == "systemctl" {
 		request, err := http.NewRequest(http.MethodPost, os.Getenv("YAKKER_ACCEPTANCE_RPC"), strings.NewReader(string(mustJSON(acceptanceCall{name, os.Args[1:]}))))
 		if err == nil {
 			request.Header.Set("X-Yakker-Acceptance", os.Getenv("YAKKER_ACCEPTANCE_TOKEN"))
@@ -235,6 +235,10 @@ func (c *acceptanceController) snapshot() map[string]any {
 	state["controllerSerial"] = state["serial"]
 	if recordings, ok := state["recordings"].(map[string]any); ok {
 		state["activeRecordings"] = recordings["activeCount"]
+		state["recordingError"] = recordings["error"]
+		if metadata, ok := recordings["metadata"].(map[string]any); ok {
+			state["recordingReady"] = metadata["writable"] == true && recordings["libraryError"] == nil
+		}
 	}
 	return state
 }
@@ -273,28 +277,29 @@ func (c *acceptanceController) stop() {
 }
 
 type acceptanceDesktop struct {
-	stageGate      *acceptanceGate
-	mu             sync.Mutex
-	restartMu      sync.Mutex
-	controller     *acceptanceController
-	ctx            context.Context
-	target         string
-	root           string
-	version        string
-	env            []string
-	logs           io.Writer
-	failNew        bool
-	interruptNew   bool
-	swapReached    chan struct{}
-	resumeRestart  chan struct{}
-	restartEnded   chan struct{}
-	resumeOnce     sync.Once
-	startupDone    chan BackupSummary
-	firstStartup   chan BackupSummary
-	startupRetries atomic.Int32
-	startupOnce    sync.Once
-	readyAt        time.Time
-	workers        sync.WaitGroup
+	stageGate       *acceptanceGate
+	mu              sync.Mutex
+	restartMu       sync.Mutex
+	controller      *acceptanceController
+	ctx             context.Context
+	target          string
+	root            string
+	version         string
+	env             []string
+	logs            io.Writer
+	failNew         bool
+	interruptNew    bool
+	swapReached     chan struct{}
+	resumeRestart   chan struct{}
+	restartEnded    chan struct{}
+	resumeOnce      sync.Once
+	startupDone     chan BackupSummary
+	firstStartup    chan BackupSummary
+	startupRetries  atomic.Int32
+	startupOnce     sync.Once
+	readyAt         time.Time
+	workers         sync.WaitGroup
+	restartRecorder func() error
 }
 
 func (d *acceptanceDesktop) releaseInterruptedRestart() {
@@ -409,6 +414,8 @@ func (d *acceptanceDesktop) bridge(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	} else if call.Program == "systemctl" && strings.Join(call.Args, " ") == "--user --no-ask-password restart yakker-recording.service" && d.restartRecorder != nil {
+		err = d.restartRecorder()
 	} else if call.Program == "omarchy-shell" && len(call.Args) == 2 && call.Args[0] == "io.github.joega.yakker" {
 		d.mu.Lock()
 		controller := d.controller
@@ -454,7 +461,7 @@ func acceptanceDesktopServer(t *testing.T, d *acceptanceDesktop, bin string) (st
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"omarchy", "omarchy-shell"} {
+	for _, name := range []string{"omarchy", "omarchy-shell", "systemctl"} {
 		if err = os.Symlink(executable, filepath.Join(bin, name)); err != nil {
 			t.Fatal(err)
 		}

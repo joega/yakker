@@ -1,7 +1,7 @@
 # Isolated upgrade acceptance
 
-Run from a Git checkout with Go 1.26+, FFmpeg with libopus, and the v1.9.0 and
-v1.9.4 source commits available.
+Run from a Git checkout with Go 1.26+, mpv, FFmpeg with libopus, and the pinned
+v1.9.0, v1.9.4, and v1.10.0 source commits available.
 
 ```sh
 make acceptance
@@ -45,8 +45,16 @@ Report files are created exclusively, so choose a new path for each run. Ordinar
   `--recover` must restore the exact original runtime and ready controller.
 - Upgrade from v1.9.4 with a playable Opus recording. Compare the audio byte
   for byte, verify Library can still resolve it, and decode it after the upgrade.
-- Keep a loopback capture running during both a compatible widget upgrade
-  and a rollback after simulated startup failure.
+- Start with the published v1.10.0 shell-owned recorder. Verify an active
+  capture holds the update, then apply the update after stopping it.
+- With the v1.10.0 background recorder, keep the same loopback capture running
+  during a widget upgrade and during a rollback after simulated startup failure.
+  Confirm the upgraded widget leaves the recorder refresh pending until idle,
+  then restart the isolated service using the replacement executable.
+- In both recording modes, save and decode a clip and save a named bookmark.
+  Replay an interrupted activation through the recovery worker. Verify the
+  restored v1.10.0 controller can still play the source recording, the audio
+  and annotations survive byte for byte, and a fresh candidate loads them.
 - Check preferences, recording metadata, custom stations and recording storage
   for changes, along with controller readiness, version, volume and mute state.
   Saved schedules and recording history are nonempty; scheduler cursor/revision

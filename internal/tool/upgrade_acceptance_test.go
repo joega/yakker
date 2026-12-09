@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 
 const acceptanceLegacyCommit = "133211645a407b1cf8a1c11dc8b06d06445dc906"    // v1.9.0
 const acceptancePublishedCommit = "4a10ccb59e9313f77458d9683ef2e146e88cc521" // v1.9.4
+const acceptanceClipsBaseline = "220f218017ba5ac951b674d01559e45fefc0fe00"   // v1.10.0
 
 func acceptanceCommand(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
@@ -136,6 +138,15 @@ func acceptanceSnapshot(t *testing.T, ctx context.Context, root, destination, re
 			}
 			acceptanceWrite(t, filepath.Join(destination, name), data, info.Mode().Perm())
 		}
+		// Distinguish the candidate from v1.10.0 without changing the
+		// workspace manifest or creating a real release.
+		manifestPath := filepath.Join(destination, "manifest.json")
+		var manifest map[string]any
+		acceptanceReadJSON(t, manifestPath, &manifest)
+		if manifest["version"] == "1.10.0" {
+			manifest["version"] = "1.10.1"
+			acceptanceWrite(t, manifestPath, mustJSON(manifest), 0600)
+		}
 	}
 	acceptanceMustRun(t, ctx, destination, env, "git", "init", "-q")
 	acceptanceMustRun(t, ctx, destination, env, "git", "add", "--all")
@@ -241,25 +252,21 @@ func TestUpgradeAcceptance(t *testing.T) {
 	if err = extractUpdate(publishedRaw, publishedBundle); err != nil {
 		t.Fatal(err)
 	}
-	compatibleBundle := filepath.Join(work, "compatible-bundle")
-	currentRaw, err := os.ReadFile(filepath.Join(currentArchives, archiveName(pin.Tag, runtime.GOARCH)))
+	baselineSource, baselineArchives := filepath.Join(work, "baseline-source"), filepath.Join(work, "baseline-archives")
+	acceptanceSnapshot(t, ctx, root, baselineSource, acceptanceClipsBaseline, buildEnv)
+	acceptanceMustRun(t, ctx, baselineSource, buildEnv, "go", "run", "./tools/release", "--arch", runtime.GOARCH, "--output", baselineArchives)
+	baseline := filepath.Join(work, "baseline-bundle")
+	if err = os.MkdirAll(baseline, 0700); err != nil {
+		t.Fatal(err)
+	}
+	baselineArchive, err := os.ReadFile(filepath.Join(baselineArchives, archiveName("v1.10.0", runtime.GOARCH)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.MkdirAll(compatibleBundle, 0700); err != nil {
+	if err = extractUpdate(baselineArchive, baseline); err != nil {
 		t.Fatal(err)
 	}
-	if err = extractUpdate(currentRaw, compatibleBundle); err != nil {
-		t.Fatal(err)
-	}
-	compatibleBundle = filepath.Join(compatibleBundle, "yakker")
-	// Use the current recorder-capable binaries with an older widget version.
-	// Only the advertised fixture version changes; the new archive is verified.
-	compatibleManifest := filepath.Join(compatibleBundle, "manifest.json")
-	var manifest map[string]any
-	acceptanceReadJSON(t, compatibleManifest, &manifest)
-	manifest["version"] = "1.9.99"
-	acceptanceWrite(t, compatibleManifest, mustJSON(manifest), 0600)
+	baseline = filepath.Join(baseline, "yakker")
 	report := map[string]any{"legacySourceCommit": acceptanceLegacyCommit, "legacySnapshotCommit": legacySnapshot, "currentSnapshotCommit": currentSnapshot, "to": version, "fixturesOnly": true, "cases": map[string]any{}}
 	t.Run("published-1.9.4-upgrade", func(t *testing.T) {
 		report["cases"].(map[string]any)["published-1.9.4-upgrade"] = acceptanceScenario(t, ctx, filepath.Join(publishedBundle, "yakker"), currentArchives, pin, pinRaw, "published-1.9.4-upgrade")
@@ -270,9 +277,9 @@ func TestUpgradeAcceptance(t *testing.T) {
 			report["cases"].(map[string]any)[scenario] = result
 		})
 	}
-	for _, scenario := range []string{"background-capture-upgrade", "background-capture-rollback"} {
+	for _, scenario := range []string{"shell-library-upgrade", "background-capture-upgrade", "background-capture-rollback"} {
 		t.Run(scenario, func(t *testing.T) {
-			report["cases"].(map[string]any)[scenario] = acceptanceScenario(t, ctx, compatibleBundle, currentArchives, pin, pinRaw, scenario)
+			report["cases"].(map[string]any)[scenario] = acceptanceScenario(t, ctx, baseline, currentArchives, pin, pinRaw, scenario)
 		})
 	}
 	if entries, err := os.ReadDir(gitCanary); err != nil || len(entries) != 1 || entries[0].Name() != "sentinel" {
@@ -312,6 +319,7 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	owner := filepath.Join(root, "original-source")
 	background := strings.HasPrefix(scenario, "background-capture-")
 	published := scenario == "published-1.9.4-upgrade"
+	libraryUpgrade := scenario == "shell-library-upgrade" || scenario == "background-capture-upgrade"
 	var oldManifest struct{ Version string }
 	acceptanceReadJSON(t, filepath.Join(legacyBundle, "manifest.json"), &oldManifest)
 	acceptanceCopy(t, legacyBundle, owner)
@@ -353,15 +361,15 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 		Label: "Saved history fixture", PlannedStart: "2026-01-01T00:00:00Z", PlannedEnd: "2026-01-01T00:01:00Z", Status: "missed", Reason: "Fixture: intentionally no capture"}}
 	mediaDir := filepath.Join(home, "media")
 	media := filepath.Join(mediaDir, "keep-audio.opus")
-	if published {
+	if published || libraryUpgrade {
 		history.Status, history.Reason = "complete", ""
 		history.Folder, history.Filename = mediaDir, history.ID+".opus"
-		history.StartedAt, history.EndedAt, history.DurationSeconds = history.PlannedStart, "2026-01-01T00:00:01Z", 1
+		history.StartedAt, history.EndedAt, history.DurationSeconds = history.PlannedStart, "2026-01-01T00:00:06Z", 6
 		media = filepath.Join(mediaDir, history.Filename)
 		if err := os.MkdirAll(mediaDir, 0700); err != nil {
 			t.Fatal(err)
 		}
-		acceptanceMustRun(t, ctx, root, nil, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "libopus", media)
+		acceptanceMustRun(t, ctx, root, nil, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-c:a", "libopus", media)
 		info, err := os.Stat(media)
 		if err != nil {
 			t.Fatal(err)
@@ -376,7 +384,15 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	preferences := filepath.Join(config, "omarchy/shell.json")
 	acceptanceWrite(t, preferences, []byte(`{"fixture":"isolated preferences","volume":42,"muted":true}`), 0600)
 	custom := filepath.Join(config, "yakker/stations.json")
-	acceptanceWrite(t, custom, mustJSON([]map[string]string{{"id": "user-" + strings.Repeat("a", 32), "name": "Fixture custom station", "streamUrl": "https://example.invalid/unrequested"}}), 0600)
+	stationID, audioURL := "user-"+strings.Repeat("a", 32), "https://example.invalid/unrequested"
+	var shellRequests atomic.Int32
+	if scenario == "shell-library-upgrade" {
+		audioURL = acceptanceAudio(t, &shellRequests)
+	}
+	acceptanceWrite(t, custom, mustJSON([]map[string]string{{"id": stationID, "name": "Fixture custom station", "streamUrl": audioURL}}), 0600)
+	if libraryUpgrade {
+		acceptanceWrite(t, filepath.Join(bin, "mpv"), []byte("#!/bin/sh\nexec /usr/bin/mpv --ao=null \"$@\"\n"), 0700)
+	}
 	routes := map[string][]byte{updatePinURL: pinRaw, updateReleaseURL: mustJSON(map[string]any{"tag_name": pin.Tag, "draft": false, "prerelease": false})}
 	archiveName := archiveName(pin.Tag, runtime.GOARCH)
 	for _, name := range []string{archiveName, archiveName + ".sha256"} {
@@ -410,7 +426,7 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	rpc, token := acceptanceDesktopServer(t, desktop, bin)
 	desktop.env = acceptanceEnv(map[string]string{"HOME": home, "XDG_CONFIG_HOME": config, "XDG_DATA_HOME": data, "XDG_STATE_HOME": state,
 		"XDG_CACHE_HOME": filepath.Join(home, "cache"), "XDG_RUNTIME_DIR": runtimeDir, "PATH": bin + ":/usr/bin:/bin", "LANG": "C.UTF-8",
-		"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "ALL_PROXY": proxy, "NO_PROXY": "", "SSL_CERT_FILE": ca, "SSL_CERT_DIR": filepath.Join(root, "empty-certs"),
+		"HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "ALL_PROXY": proxy, "NO_PROXY": "127.0.0.1", "SSL_CERT_FILE": ca, "SSL_CERT_DIR": filepath.Join(root, "empty-certs"),
 		"YAKKER_ACCEPTANCE_RPC": rpc, "YAKKER_ACCEPTANCE_TOKEN": token, "GORACE": "atexit_sleep_ms=0"}, false)
 	t.Cleanup(func() {
 		cancel()
@@ -441,6 +457,9 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	acceptanceReadJSON(t, filepath.Join(state, "yakker/updates/status.json"), &checked)
 	if checked.State != "available" || checked.Automatic {
 		t.Fatal("legacy helper did not find the fixture release or lost opt-out", checked)
+	}
+	if scenario == "shell-library-upgrade" {
+		verifyShellCaptureHold(t, childCtx, desktop, stationID)
 	}
 	preserved := map[string]string{}
 	var originalIndex map[string]any
@@ -475,14 +494,14 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	for key, value := range interruption {
 		result[key] = value
 	}
-	successfulUpgrade := scenario == "upgrade" || scenario == "background-capture-upgrade" || published || strings.HasSuffix(scenario, "-retry")
+	successfulUpgrade := scenario == "upgrade" || libraryUpgrade || published || strings.HasSuffix(scenario, "-retry")
 	if successfulUpgrade {
 		if applyErr != nil || status.State != "updated" || tx.Phase != "complete" {
 			t.Fatalf("legacy apply failed: %v %s; status=%+v transaction=%+v", applyErr, raw, status, tx)
 		}
 		select {
 		case cleanup := <-desktop.startupDone:
-			if !cleanup.Available || cleanup.Count != 2 || !background && !published && cleanup.Removed != 2 {
+			if !cleanup.Available || cleanup.Count != 2 || !background && !published && !libraryUpgrade && cleanup.Removed != 2 {
 				t.Fatal("new startup did not perform retention after the legacy worker", cleanup)
 			}
 			result["startupRemoved"] = cleanup.Removed
@@ -555,6 +574,15 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	if capture != nil {
 		capture.verify(t, childCtx, final)
 		result["sameCaptureKeptRunning"] = true
+	}
+	if libraryUpgrade {
+		verifyLibraryUpgradeAndRollback(t, childCtx, desktop, tx, index, state, history.ID, capture, runtimeDir)
+		result["libraryWritesAndRollbackVerified"] = true
+		if capture == nil {
+			result["heldDuringShellCapture"] = true
+		} else {
+			result["refreshedAfterCapture"] = true
+		}
 	}
 	if published {
 		recordings, _ := final["recordings"].(map[string]any)

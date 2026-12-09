@@ -37,6 +37,7 @@ type Manager struct {
 	indexLock              *os.File
 	readOnly, closed       bool
 	err                    string
+	libraryError           string
 	dependencyError        string
 	updates                chan struct{}
 	stop, done             chan struct{}
@@ -128,6 +129,14 @@ func Open(config Config) (*Manager, error) {
 			m.err = indexError(err)
 		}
 	}
+	if !m.readOnly {
+		if err := m.loadLibrary(); err != nil {
+			m.libraryError = "Clip and bookmark metadata is unavailable. Restore it from a metadata backup."
+			if loaded.Version == libraryIndexVersion {
+				m.readOnly, m.err = true, indexError(err)
+			}
+		}
+	}
 	m.metadata = MetadataStatus{Backups: []MetadataBackup{}, Keep: metadataKeep}
 	if err := m.refreshMetadataLocked(); err != nil {
 		m.metadata.Error = err.Error()
@@ -201,7 +210,7 @@ func (m *Manager) persistenceFailed(s diskState, err error) error {
 }
 func (m *Manager) commit(s diskState) error {
 	s.Revision = m.state.Revision + 1
-	if err := m.persist(m.path, s); err != nil {
+	if err := m.persistRecordingIndex(s); err != nil {
 		return m.persistenceFailed(s, err)
 	}
 	forceBackup := s.Version != m.state.Version || s.Settings != m.state.Settings || !bytes.Equal(mustMetadataJSON(s.Schedules), mustMetadataJSON(m.state.Schedules)) || len(s.Recordings) != len(m.state.Recordings) || len(s.Clips) != len(m.state.Clips)
@@ -248,6 +257,7 @@ func (m *Manager) Snapshot() Snapshot {
 	s.SchedulerReadiness, s.SleepProtection = m.schedulerReadiness, m.sleepStatusLocked()
 	s.SleepProtectionEnabled = m.sleepEnabled
 	s.Metadata = m.metadata
+	s.LibraryError = m.libraryError
 	s.Metadata.Writable = !m.readOnly && !m.closed
 	s.Metadata.Backups = append([]MetadataBackup{}, m.metadata.Backups...)
 	if m.metadata.Preview != nil {
@@ -750,7 +760,7 @@ func (m *Manager) tickLocked() {
 		s := m.state.clone()
 		s.Cursor = timestamp(now)
 		pruneSeen(&s)
-		if err := m.persist(m.path, s); err != nil {
+		if err := m.persistRecordingIndex(s); err != nil {
 			m.persistenceFailed(s, err)
 			return
 		}
@@ -1108,7 +1118,7 @@ func (m *Manager) compactLocked() error {
 }
 
 func (m *Manager) checkpointLocked(s diskState) error {
-	if err := m.persist(m.path, s); err != nil {
+	if err := m.persistRecordingIndex(s); err != nil {
 		return m.persistenceFailed(s, err)
 	}
 	m.state = s

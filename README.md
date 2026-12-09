@@ -186,6 +186,11 @@ checks both versions against the installed service's recording protocol before
 activation. To restore an incompatible version, finish any active recordings
 and disable background recording first.
 
+After a compatible update, Yakker refreshes the background recorder in an idle
+window. Active captures, pending recovery, and captures due within three minutes
+keep the refresh pending. **Settings → Storage → Background recording** shows
+its progress. Clip Library and bookmark changes become available when it finishes.
+
 Daily checks are on by default while the widget runs. Turn **Daily checks**
 off in the same section to check only when asked. Checks read the official GitHub
 release API and the repository's `packaging/release-lock.json`; downloads start
@@ -270,10 +275,10 @@ and three preserved pre-restore/format-change originals; changed or unrecognized
 files are preserved. The current snapshot is protected even if the clock moves
 backward. Files use private permissions and strict size/schema checks. An
 original larger than 16 MiB or one that cannot be preserved safely requires
-manual repair before restore. Saving the first clip or named bookmark upgrades
-the recording index to version 2 and preserves the prior index. Version 1
-indexes still load, and manually copied indexes in either format can be imported
-after validation. The preview identifies raw indexes without a backup checksum.
+manual repair before restore. Clips and named bookmarks are stored in a separate
+Library index. Rolling back to v1.10.0 keeps the recording index readable and
+preserves the annotations for the next upgrade. Backups and exports include
+both indexes. The restore preview identifies raw indexes without a backup checksum.
 
 ## Listen
 
@@ -463,10 +468,10 @@ Gaps remain explicit, and missing audio cannot be reconstructed.
 
 - **Up to three captures at once**, including while listening to another station.
 - **Up to 12 hours per show**, saved as mono Opus at 24 kbit/s VBR—about 11 MB/hour.
-- **The computer must be awake with the widget enabled.** There is no wake timer
-  or separate background recording service. Shell restarts and disabling the last
-  widget interrupt captures; retained audio may be partial, with a linked
-  remainder if the original capture window is still open when Yakker returns.
+- **The computer must be awake.** In shell recording mode, restarting the shell
+  or disabling the last widget interrupts captures. If the original window is
+  still open when Yakker returns, it can save the remainder as a linked part.
+  With background recording enabled, captures continue through shell restarts.
 - **Stream failures can retry twice** within the remaining capture window.
   Broadcaster buffering affects duration and timing; exact program boundaries
   are not guaranteed, even with padding.

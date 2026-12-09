@@ -116,7 +116,7 @@ func (m *Manager) AddClip(clip Clip) error {
 		}
 		s.Clips = append(s.Clips, clip)
 	}
-	return m.commit(s)
+	return m.commitLibrary(s)
 }
 
 func (m *Manager) ClipPath(id string) (Clip, error) {
@@ -145,7 +145,7 @@ func (m *Manager) RemoveClip(revision int64, id string) error {
 		return errors.New("Clip not found.")
 	}
 	s.Clips = slices.Delete(s.Clips, i, i+1)
-	return m.commit(s)
+	return m.commitLibrary(s)
 }
 
 func (m *Manager) AddBookmark(recordingID string, mark Bookmark) error {
@@ -174,7 +174,7 @@ func (m *Manager) AddBookmark(recordingID string, mark Bookmark) error {
 		rec.Bookmarks = append(rec.Bookmarks, mark)
 		slices.SortStableFunc(rec.Bookmarks, compareBookmarkPosition)
 		s.Version = libraryIndexVersion
-		return m.commit(s)
+		return m.commitLibrary(s)
 	}
 	return errors.New("Original recording not found.")
 }
@@ -194,7 +194,7 @@ func (m *Manager) RemoveBookmark(revision int64, recordingID, bookmarkID string)
 				break
 			}
 			rec.Bookmarks = slices.Delete(rec.Bookmarks, j, j+1)
-			return m.commit(s)
+			return m.commitLibrary(s)
 		}
 	}
 	return errors.New("Bookmark not found.")

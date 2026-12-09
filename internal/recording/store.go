@@ -178,6 +178,10 @@ func persistState(path string, s diskState) error {
 	if err = preserveMetadataVersion(path, s.Version); err != nil {
 		return err
 	}
+	return replaceIndexFile(path, b)
+}
+
+func replaceIndexFile(path string, b []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".recordings-*.tmp")
 	if err != nil {
 		return errors.New("cannot create recording index temporary file")

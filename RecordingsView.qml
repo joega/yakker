@@ -1332,7 +1332,10 @@ Column {
     width: parent.width
     spacing: Style.space(12)
     visible: root.viewMode === "library" && root.librarySection === "clips"
-    Hint { visible: !clipRows.count; text: "No clips yet. Save a clip from the player to find it here." }
+    Hint {
+      visible: !clipRows.count
+      text: root.snapshot.libraryError || (root.radio.backgroundRefresh ? "Clips will be available after the background recorder refreshes." : "No clips yet. Save a clip from the player to find it here.")
+    }
     Repeater {
       id: clipsRepeater
       model: clipRows
@@ -1593,6 +1596,10 @@ Column {
       Hint {
         visible: Number(root.snapshot.activeCount) > 0 && root.backgroundMode !== "unavailable"
         text: "Finish or stop active captures before switching modes."
+      }
+      Hint {
+        visible: !!root.radio.backgroundRefresh
+        text: root.radio.backgroundRefresh === "refreshing" ? "Refreshing the background recorder…" : "Background recorder refresh pending. Yakker waits for an idle window."
       }
       Hint { visible: !!root.radio.backgroundError; text: root.radio.backgroundError }
       Radio.FocusButton {

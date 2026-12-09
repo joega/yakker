@@ -44,7 +44,10 @@ func TestClipAndBookmarkMetadataSurviveRestoreAndMissingSource(t *testing.T) {
 		t.Fatalf("legacy restore dropped new Library metadata: %+v", s)
 	}
 	stored, err := loadState(m.path)
-	if err != nil || stored.Version != libraryIndexVersion || stored.Clips[0].Path != path || stored.Recordings[0].Bookmarks[0].Position != 16 {
+	var library libraryIndex
+	libraryErr := readLibraryFile(m.libraryPath(libraryFilename), &library)
+	if err != nil || stored.Version != 1 || len(stored.Clips) != 0 || len(stored.Recordings[0].Bookmarks) != 0 ||
+		libraryErr != nil || len(library.Clips) != 1 || library.Clips[0].Path != path || len(library.Bookmarks["saved"]) != 1 || library.Bookmarks["saved"][0].Position != 16 {
 		t.Fatalf("Library index was not durable: %v", err)
 	}
 	clipID, mark := s.Clips[0].ID, s.Recordings[0].Bookmarks[0]
@@ -71,5 +74,46 @@ func TestClipAndBookmarkMetadataSurviveRestoreAndMissingSource(t *testing.T) {
 	}
 	if audio, err := os.ReadFile(path); err != nil || string(audio) != "replacement audio" {
 		t.Fatal("removing a clip entry altered the exported file", err)
+	}
+}
+
+func TestInterruptedLibraryRestoreUsesCommittedRecordingIndex(t *testing.T) {
+	for _, step := range []string{"before-index-replacement", "after-index-replacement"} {
+		t.Run(step, func(t *testing.T) {
+			m, _, _ := metadataFixture(t)
+			if err := m.AddBookmark("saved", Bookmark{Name: "Existing", Position: 4}); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.Close(); err != nil {
+				t.Fatal(err)
+			}
+			core, err := loadState(m.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			core.Revision++
+			pending := pendingLibraryRestore{metadataDigest(mustMetadataJSON(core)), libraryIndex{Version: 1,
+				Bookmarks: map[string][]Bookmark{"saved": {{ID: "restored", Name: "Restored", Position: 12}}}}}
+			if err := replaceIndexFile(m.libraryPath(libraryRestoreFilename), mustMetadataJSON(pending)); err != nil {
+				t.Fatal(err)
+			}
+			want := "Existing"
+			if step == "after-index-replacement" {
+				if err := persistState(m.path, core); err != nil {
+					t.Fatal(err)
+				}
+				want = "Restored"
+			}
+			reopened, err := Open(m.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.Close()
+			snapshot := reopened.Snapshot()
+			marks := snapshot.Recordings[0].Bookmarks
+			if snapshot.LibraryError != "" || len(marks) != 1 || marks[0].Name != want {
+				t.Fatalf("interrupted restore recovered the wrong bookmark: %+v", snapshot)
+			}
+		})
 	}
 }

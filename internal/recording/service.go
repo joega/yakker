@@ -137,6 +137,10 @@ func (b Background) Serve(ctx context.Context, cfg Config) (err error) {
 	if enabled, err := b.Enabled(); err != nil || !enabled {
 		return err
 	}
+	identity, err := ControllerDigest()
+	if err != nil {
+		return err
+	}
 	path, err := recorderSocket(b.RuntimeBase, b.DataDir, true)
 	if err != nil {
 		return err
@@ -189,12 +193,12 @@ func (b Background) Serve(ctx context.Context, cfg Config) (err error) {
 			}
 			return err
 		}
-		b.serveRequest(conn, manager, &prefs)
+		b.serveRequest(conn, manager, &prefs, identity)
 	}
 	return nil
 }
 
-func (b Background) serveRequest(conn *net.UnixConn, manager *Manager, prefs *backgroundPreferences) {
+func (b Background) serveRequest(conn *net.UnixConn, manager *Manager, prefs *backgroundPreferences, identity string) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(serviceTimeout))
 	if checkPeer(conn) != nil {
@@ -218,6 +222,7 @@ func (b Background) serveRequest(conn *net.UnixConn, manager *Manager, prefs *ba
 		}
 		reply, err := manager.Request(incoming.Request)
 		response.Reply = reply
+		response.Reply.ServiceDigest = identity
 		if err != nil {
 			response.Error = err.Error()
 		}

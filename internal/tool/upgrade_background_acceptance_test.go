@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -23,11 +24,10 @@ type acceptanceBackground struct {
 	size     int64
 }
 
-func startAcceptanceBackground(t *testing.T, ctx context.Context, desktop *acceptanceDesktop, data, runtimeDir string) *acceptanceBackground {
+func acceptanceAudio(t *testing.T, requests *atomic.Int32) string {
 	t.Helper()
-	capture := &acceptanceBackground{}
 	audio := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capture.requests.Add(1)
+		requests.Add(1)
 		w.Header().Set("Content-Type", "audio/wav")
 		header := make([]byte, 44)
 		copy(header, "RIFF")
@@ -62,7 +62,13 @@ func startAcceptanceBackground(t *testing.T, ctx context.Context, desktop *accep
 		}
 	}))
 	t.Cleanup(audio.Close)
+	return audio.URL
+}
 
+func startAcceptanceBackground(t *testing.T, ctx context.Context, desktop *acceptanceDesktop, data, runtimeDir string) *acceptanceBackground {
+	t.Helper()
+	capture := &acceptanceBackground{}
+	audioURL := acceptanceAudio(t, &capture.requests)
 	data = filepath.Join(data, "yakker")
 	stable := filepath.Join(data, "background", "yakker-controller")
 	binary, err := readRegular(filepath.Join(desktop.target, "yakker-controller"), 32<<20)
@@ -71,16 +77,35 @@ func startAcceptanceBackground(t *testing.T, ctx context.Context, desktop *accep
 	}
 	acceptanceWrite(t, stable, binary, 0700)
 	acceptanceWrite(t, filepath.Join(data, "background", "preferences.json"), mustJSON(map[string]any{"enabled": true, "protocol": recording.ServiceProtocol}), 0600)
-	service := exec.CommandContext(ctx, stable, "--recording-service", data)
-	service.Env, service.Stderr = desktop.env, desktop.logs
-	// The update fixture routes GitHub through an isolated proxy. Direct
-	// loopback audio must bypass it, like other radio fixture connections.
-	service.Env = append(service.Env, "NO_PROXY=127.0.0.1", "no_proxy=127.0.0.1")
-	if err := service.Start(); err != nil {
+	start := func() (*exec.Cmd, error) {
+		service := exec.CommandContext(ctx, stable, "--recording-service", data)
+		service.Env, service.Stderr = desktop.env, desktop.logs
+		return service, service.Start()
+	}
+	service, err := start()
+	if err != nil {
 		t.Fatal(err)
 	}
 	capture.service = service
-	t.Cleanup(func() { _ = service.Process.Signal(syscall.SIGTERM); _ = service.Wait() })
+	var serviceMu sync.Mutex
+	stop := func() {
+		if service != nil {
+			_ = service.Process.Signal(syscall.SIGTERM)
+			_ = service.Wait()
+			service = nil
+		}
+	}
+	t.Cleanup(func() { serviceMu.Lock(); defer serviceMu.Unlock(); stop() })
+	desktop.restartRecorder = func() error {
+		serviceMu.Lock()
+		defer serviceMu.Unlock()
+		stop()
+		next, err := start()
+		if err == nil {
+			service = next
+		}
+		return err
+	}
 	client := recording.Background{DataDir: data, RuntimeBase: runtimeDir}.Client()
 	var snapshot *recording.Snapshot
 	waitAcceptanceBackground(t, ctx, func() bool {
@@ -88,7 +113,7 @@ func startAcceptanceBackground(t *testing.T, ctx context.Context, desktop *accep
 		snapshot = reply.Snapshot
 		return err == nil && snapshot != nil && snapshot.Available
 	}, "background recorder did not become ready")
-	rule := recording.Schedule{StationID: "fixture-capture", StationName: "Local audio", StreamURL: audio.URL}
+	rule := recording.Schedule{StationID: "fixture-capture", StationName: "Local audio", StreamURL: audioURL}
 	if _, err := client.Request(recording.Request{Action: "startRecording", Revision: snapshot.Revision, Minutes: 1, Schedule: &rule}); err != nil {
 		t.Fatal(err)
 	}

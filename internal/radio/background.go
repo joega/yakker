@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"time"
 
 	"github.com/joega/yakker/internal/recording"
 )
@@ -50,6 +51,7 @@ func (r *controller) syncRecordingOwner() {
 		return
 	}
 	r.state.BackgroundRecording = "off"
+	r.state.BackgroundRefresh = ""
 	if r.localRecorder != nil {
 		r.refreshRecordings()
 		return
@@ -81,13 +83,13 @@ func (r *controller) pollRecorder() bool {
 	if r.background.DataDir == "" || r.backgroundDone != nil {
 		return false
 	}
-	previous, mode := r.state.Recordings, r.state.BackgroundRecording
+	previous, mode, refresh := r.state.Recordings, r.state.BackgroundRecording, r.state.BackgroundRefresh
 	if enabled, _ := r.background.Enabled(); enabled != r.backgroundOn || r.retryLocalRecorder {
 		r.syncRecordingOwner()
 	} else if r.backgroundOn {
 		r.refreshRecordings()
 	}
-	return mode != r.state.BackgroundRecording || !reflect.DeepEqual(previous, r.state.Recordings)
+	return mode != r.state.BackgroundRecording || refresh != r.state.BackgroundRefresh || !reflect.DeepEqual(previous, r.state.Recordings)
 }
 
 func (r *controller) refreshRecordings() {
@@ -109,12 +111,35 @@ func (r *controller) refreshRecordings() {
 		}
 		r.state.Recordings, r.recordingHold = snapshot, err.Error()
 		r.state.BackgroundRecording = "unavailable"
+		r.state.BackgroundRefresh = ""
 		return
 	}
 	r.state.Recordings, r.recordingHold = reply.Snapshot, reply.Hold
 	if r.backgroundOn {
 		r.state.BackgroundRecording = "running"
+		if r.backgroundDigest == "" {
+			r.backgroundDigest, _ = recording.ControllerDigest()
+		}
+		r.state.BackgroundRefresh = ""
+		if r.backgroundDigest != "" && reply.ServiceDigest != r.backgroundDigest {
+			r.state.BackgroundRefresh = "pending"
+		}
 	}
+}
+
+func (r *controller) refreshBackgroundWhenIdle(ctx context.Context) bool {
+	if r.state.BackgroundRefresh != "pending" || r.backgroundDone != nil || r.recordingHold != "" ||
+		r.state.ClipBusy || (r.state.Wanted && r.state.PlaybackKind == "recording") || time.Now().Before(r.backgroundRetryAt) {
+		return false
+	}
+	r.backgroundRetryAt = time.Now().Add(3 * time.Second)
+	background, desired := r.background, r.backgroundDigest
+	finished := make(chan error, 1)
+	r.backgroundDone = finished
+	r.state.BackgroundRefresh = "refreshing"
+	r.state.BackgroundRecording = "changing"
+	go func() { finished <- background.Refresh(ctx, desired) }()
+	return true
 }
 
 func (r *controller) recordingRequest(req recording.Request) error {
@@ -123,6 +148,12 @@ func (r *controller) recordingRequest(req recording.Request) error {
 	}
 	if r.recorder == nil {
 		return errors.New("Recording storage is unavailable.")
+	}
+	if r.state.BackgroundRefresh == "pending" {
+		switch req.Action {
+		case "addClip", "addBookmark", "removeClip", "removeBookmark":
+			return errors.New("Clip Library and bookmarks become available after the background recorder refreshes.")
+		}
 	}
 	_, err := r.recorder.Request(req)
 	return err

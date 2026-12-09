@@ -104,6 +104,7 @@ type Snapshot struct {
 	Schedules              []Schedule     `json:"schedules"`
 	Recordings             []Recording    `json:"recordings"`
 	Clips                  []Clip         `json:"clips,omitempty"`
+	LibraryError           string         `json:"libraryError,omitempty"`
 	Available              bool           `json:"available"`
 	Error                  string         `json:"error"`
 	UsedBytes              int64          `json:"usedBytes"`

@@ -188,6 +188,7 @@ Ui.BarWidget {
         recordingTitle: Radio.RadioService.recordingTitle, duration: Radio.RadioService.duration,
         activeRecordings: Number(Radio.RadioService.recordings.activeCount) || 0,
         backgroundRecording: Radio.RadioService.backgroundRecording,
+        recordingReady: Radio.RadioService.recordings.metadata?.writable === true && !Radio.RadioService.recordings.libraryError,
         recordingError: Radio.RadioService.recordings.error || "",
         ready: Radio.RadioService.ready, opened: root.opened})
     }

@@ -358,6 +358,9 @@ func (m *Manager) refreshMetadataLocked() error {
 }
 
 func (m *Manager) saveMetadataLocked(reason string) error {
+	if m.libraryError != "" {
+		return errors.New(m.libraryError)
+	}
 	if err := validateState(m.state); err != nil {
 		return errors.New("only a valid recording index can be backed up")
 	}
@@ -414,6 +417,9 @@ func (m *Manager) MetadataBackup() error {
 func (m *Manager) MetadataExport(path string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.libraryError != "" {
+		return errors.New(m.libraryError)
+	}
 	if m.closed || m.readOnly || !filepath.IsAbs(path) || !textOK(path, 4096) {
 		return errors.New("export requires a valid recording index and a new local filename")
 	}
@@ -639,10 +645,11 @@ func (m *Manager) MetadataRestore(token string) error {
 	}
 	m.newestMetadataOriginal = name
 	m.restorePlan, m.metadata.Preview = nil, nil
-	if err = m.persist(m.path, plan.state); err != nil {
+	if err = m.restoreIndex(plan.state); err != nil {
 		return m.persistenceFailed(plan.state, err)
 	}
 	m.state, m.readOnly, m.err, m.lastNow = plan.state, false, "", m.config.Now()
+	m.libraryError = ""
 	m.readinessAt = time.Time{}
 	m.metadata.Message = "Metadata restored. Schedules are paused for review. Audio files were not changed; newer indexed recordings were kept."
 	m.automaticMetadataLocked(true)
