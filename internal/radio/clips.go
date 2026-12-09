@@ -214,6 +214,7 @@ func (r *controller) saveClip(ctx context.Context, data map[string]json.RawMessa
 	if !filepath.IsAbs(path) || len(path) > 4096 || strings.ContainsRune(path, 0) || !strings.EqualFold(filepath.Ext(path), ".opus") {
 		return errors.New("Choose a local .opus filename.")
 	}
+	path = filepath.Clean(path)
 	if _, err := os.Lstat(path); err == nil {
 		return errors.New("A file with that name already exists. Choose a new filename.")
 	} else if !os.IsNotExist(err) {
@@ -234,11 +235,41 @@ func (r *controller) saveClip(ctx context.Context, data map[string]json.RawMessa
 	result := make(chan error, 1)
 	r.clipResult = result
 	r.state.ClipBusy = true
+	if r.recorder != nil {
+		clip := r.savedClipInfo(path, selection)
+		r.pendingClip = &clip
+	}
 	go func() {
 		defer cancel()
 		result <- r.writeClip(ctx, encoder, path, selection, audio)
 	}()
 	return nil
+}
+
+func (r *controller) savedClipInfo(path string, selection clipSelection) recording.Clip {
+	title := strings.TrimSpace(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
+	if title == "" {
+		title = "Clip"
+	}
+	clip := recording.Clip{Path: path, Title: title, DurationSeconds: selection.end - selection.start, SourceStart: max(0, selection.start)}
+	if r.playingClip != nil {
+		original := r.playingClip
+		clip.StationName, clip.SourceRecordingID, clip.SourceTitle = original.StationName, original.SourceRecordingID, original.SourceTitle
+		clip.SourceStart += original.SourceStart
+	} else if r.state.PlaybackKind == "recording" {
+		clip.SourceRecordingID, clip.SourceTitle = r.state.RecordingID, r.state.RecordingTitle
+		if r.state.Recordings != nil {
+			for _, rec := range r.state.Recordings.Recordings {
+				if rec.ID == clip.SourceRecordingID {
+					clip.StationName = rec.StationName
+					break
+				}
+			}
+		}
+	} else {
+		clip.StationName, _ = r.state.Station["name"].(string)
+	}
+	return clip
 }
 
 type clipAudio struct {
@@ -254,6 +285,10 @@ func (r *controller) openClipAudio() (clipAudio, error) {
 			return clipAudio{}, errors.New("The rewind player is no longer available.")
 		}
 		return clipAudio{conn: conn}, nil
+	}
+	if r.playingClip != nil {
+		file, err := openLibraryClip(*r.playingClip)
+		return clipAudio{file: file}, err
 	}
 	fd, err := unix.Open(r.recordingPath, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
@@ -414,12 +449,22 @@ func readClipPeaks(ctx context.Context, ffmpeg, input string, offset, duration f
 
 func (r *controller) finishClip(err error) {
 	r.clipResult, r.clipCancel = nil, nil
+	clip := r.pendingClip
+	r.pendingClip = nil
 	r.state.ClipBusy = false
 	if err != nil {
 		r.state.ClipError = head(err.Error(), 240)
 		return
 	}
 	r.state.ClipSaved = true
+	if clip != nil {
+		if err := r.recordingRequest(recording.Request{Action: "addClip", Clip: clip}); err != nil {
+			r.state.ClipError = head("Audio was saved, but the clip could not be added to Library. "+err.Error(), 240)
+		} else {
+			r.state.ClipInLibrary = true
+		}
+		r.refreshRecordings()
+	}
 }
 
 func (r *controller) clipCommand(ctx context.Context, action string, data map[string]json.RawMessage) {
@@ -457,7 +502,7 @@ func (r *controller) clipCommand(ctx context.Context, action string, data map[st
 			return
 		}
 		r.state.ClipSaveSerial = r.state.Serial
-		r.state.ClipError, r.state.ClipSaved = "", false
+		r.state.ClipError, r.state.ClipSaved, r.state.ClipInLibrary = "", false, false
 		if err := r.saveClip(ctx, data); err != nil {
 			r.state.ClipError = head(err.Error(), 240)
 		}

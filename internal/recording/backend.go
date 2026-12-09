@@ -20,12 +20,15 @@ type Request struct {
 	Position  float64
 	Completed bool
 	Enabled   bool
+	Clip      *Clip
+	Bookmark  *Bookmark
 }
 
 type Reply struct {
 	Snapshot  *Snapshot
 	Hold      string
 	Recording Recording
+	Clip      Clip
 	Path      string
 }
 
@@ -84,6 +87,27 @@ func (m *Manager) Request(req Request) (Reply, error) {
 		var err error
 		reply.Recording, reply.Path, err = m.RecordingPath(req.ID)
 		return reply, err
+	case "addClip":
+		if req.Clip == nil {
+			return reply, errors.New("Missing clip metadata")
+		}
+		return reply, m.AddClip(*req.Clip)
+	case "clipPath":
+		var err error
+		reply.Clip, err = m.ClipPath(req.ID)
+		return reply, err
+	case "removeClip":
+		return reply, m.RemoveClip(req.Revision, req.ID)
+	case "addBookmark":
+		if req.Bookmark == nil {
+			return reply, errors.New("Missing bookmark")
+		}
+		return reply, m.AddBookmark(req.ID, *req.Bookmark)
+	case "removeBookmark":
+		if req.Bookmark == nil {
+			return reply, errors.New("Missing bookmark")
+		}
+		return reply, m.RemoveBookmark(req.Revision, req.ID, req.Bookmark.ID)
 	default:
 		return reply, errors.New("Unknown recording command")
 	}

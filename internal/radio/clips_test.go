@@ -100,7 +100,7 @@ func TestRealMPVClipExportsLiveAndSavedAudio(t *testing.T) {
 		return h.wait(func(s Status) bool { return s.ClipSaveSerial == serial && !s.ClipBusy })
 	}
 	livePath := filepath.Join(base, "rewind.opus")
-	if s := export(live, start, start+2, livePath); !s.ClipSaved {
+	if s := export(live, start, start+2, livePath); !s.ClipSaved || !s.ClipInLibrary || len(s.Recordings.Clips) != 1 || s.Recordings.Clips[0].SourceRecordingID != "" {
 		t.Fatal("live clip failed", s.ClipError)
 	}
 	verifyClipTone(t, livePath, 440, 2)
@@ -131,8 +131,18 @@ func TestRealMPVClipExportsLiveAndSavedAudio(t *testing.T) {
 	if s := export(live, 4, 6, savedPath); s.ClipSaved || !strings.Contains(s.ClipError, "source changed") {
 		t.Fatal("stale clip source was accepted", s.ClipError)
 	}
-	if s := export(saved, 4, 6, savedPath); !s.ClipSaved {
-		t.Fatal("saved recording clip failed", s.ClipError)
+	clipStatus := export(saved, 4, 6, savedPath)
+	if !clipStatus.ClipSaved || !clipStatus.ClipInLibrary {
+		t.Fatal("saved recording clip failed", clipStatus.ClipError)
+	}
+	var clip recording.Clip
+	for _, item := range clipStatus.Recordings.Clips {
+		if item.Title == "quote" {
+			clip = item
+		}
+	}
+	if clip.SourceRecordingID != "test-clip" || clip.SourceStart != 4 || clip.SourceTitle != "Two tones" || !clip.Playable || clip.Path != "" {
+		t.Fatalf("wrong clip provenance: %+v", clip)
 	}
 	verifyClipTone(t, savedPath, 880, 2)
 	if s := export(saved, 0, 2, savedPath); s.ClipSaved || !strings.Contains(s.ClipError, "already exists") {
@@ -141,6 +151,20 @@ func TestRealMPVClipExportsLiveAndSavedAudio(t *testing.T) {
 	verifyClipTone(t, savedPath, 880, 2)
 	if after, err := os.ReadFile(source); err != nil || !bytes.Equal(original, after) {
 		t.Fatal("clipping changed the saved recording", err)
+	}
+	serial = h.send("playClip", "id", clip.ID)
+	h.wait(func(s Status) bool {
+		return s.Serial == serial && s.PlayingClip && s.RecordingID == clip.ID && s.State == "playing"
+	})
+	serial = h.send("playRecording", "id", clip.SourceRecordingID, "position", clip.SourceStart)
+	originalStatus := h.wait(func(s Status) bool {
+		return s.Serial == serial && !s.PlayingClip && s.RecordingID == clip.SourceRecordingID && s.State == "playing" && s.Position >= 3.8 && s.Position < 5
+	})
+	serial = h.send("addBookmark", "revision", originalStatus.Recordings.Revision, "id", clip.SourceRecordingID,
+		"bookmark", recording.Bookmark{Name: "Second tone", Position: clip.SourceStart})
+	marked := h.wait(func(s Status) bool { return s.RecordingMutationSerial == serial })
+	if !marked.RecordingMutationOK || len(marked.Recordings.Recordings[0].Bookmarks) != 1 {
+		t.Fatal("bookmark did not save", marked.RecordingError)
 	}
 }
 

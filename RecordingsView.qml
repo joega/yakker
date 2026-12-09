@@ -66,6 +66,7 @@ Column {
   property int pendingSerial: 0
   property int playbackSerial: 0
   property string playbackId: ""
+  property bool playbackShowPlayer: false
   property string pendingKind: ""
   property string localError: ""
   onLocalErrorChanged: if (localError && visible) Qt.callLater(function() { root.ensureVisible(localErrorText) })
@@ -80,6 +81,8 @@ Column {
   property string previewText: ""
   property string previewCaptureText: ""
   property string tab: "library"
+  property string librarySection: "recordings"
+  property int clipsPage: 0
   property bool nowEditing: false
   readonly property string viewMode: settingsTabbed ? "storage" : editing ? "editor" : storageEditing ? "storage" : nowEditing ? "now" : tab
   property string scheduleKind: "weekly"
@@ -98,6 +101,7 @@ Column {
   property int libraryPage: 0
   readonly property int pageSize: 20
   readonly property int libraryPages: Math.max(1, Math.ceil(filteredRecordings.length / pageSize))
+  readonly property int clipsPages: Math.max(1, Math.ceil((snapshot.clips || []).length / pageSize))
   readonly property string formKey: JSON.stringify(scheduleForm())
   readonly property bool pending: pendingSerial !== 0 || metadataSettings.busy
   readonly property var sortedSchedules: (snapshot.schedules || []).slice().sort(function(a, b) {
@@ -120,6 +124,7 @@ Column {
   onSortedSchedulesChanged: syncRows(scheduleRows, sortedSchedules)
   ListModel { id: scheduleRows; dynamicRoles: true }
   ListModel { id: libraryRows; dynamicRoles: true }
+  ListModel { id: clipRows; dynamicRoles: true }
 
   function syncRows(model, rows) {
     for (let i = 0; i < rows.length; i++) {
@@ -136,6 +141,7 @@ Column {
   function refreshRows() {
     syncRows(scheduleRows, sortedSchedules)
     syncRows(libraryRows, filteredRecordings.slice(libraryPage * pageSize, (libraryPage + 1) * pageSize))
+    syncRows(clipRows, (snapshot.clips || []).slice(clipsPage * pageSize, (clipsPage + 1) * pageSize))
   }
   onSnapshotChanged: {
     if (confirmation && confirmRevision !== Number(snapshot.revision)) confirmation = ""
@@ -153,6 +159,8 @@ Column {
     refreshRows()
   }
   onLibraryPageChanged: { confirmation = ""; refreshRows() }
+  onClipsPagesChanged: if (clipsPage >= clipsPages) clipsPage = clipsPages - 1
+  onClipsPageChanged: refreshRows()
   onSearchTextChanged: { confirmation = ""; libraryPage = 0; refreshRows() }
   onStatusFilterChanged: { confirmation = ""; libraryPage = 0; refreshRows() }
   Component.onCompleted: refreshRows()
@@ -244,6 +252,7 @@ Column {
     if (backButton.visible) focusItem(backButton)
     else if (recordingsUnavailable.visible) focusItem(recordingsUnavailable.actionText ? recordingsUnavailable.primaryControl : recordingsUnavailable.secondaryControl)
     else if (tab === "schedules") focusItem(newScheduleButton)
+    else if (librarySection === "clips") focusItem(clipsTab)
     else focusItem(emptyLibrary.visible && !hasLibraryFilters ? emptyLibrary.primaryControl : searchField)
   }
   function clearLibraryFilters() {
@@ -339,10 +348,17 @@ Column {
     submit(radio[kind](revision, id), kind)
   }
   function playItem(id, fromStart) {
+    trackPlayback(id, radio.playRecording(id, fromStart === true), false)
+  }
+  function trackPlayback(id, serial, showPlayer) {
     localError = ""
     playbackId = id
-    playbackSerial = radio.playRecording(id, fromStart === true)
+    playbackShowPlayer = showPlayer
+    playbackSerial = serial
     if (!playbackSerial) localError = "Recording manager is disconnected."
+  }
+  function playAt(id, position) {
+    trackPlayback(id, radio.playRecordingAt(id, position), true)
   }
   function beginStorage() {
     if (pending) return
@@ -567,6 +583,45 @@ Column {
   function statusText(value) {
     return ({recording:"Recording", complete:"Complete", partial:"Partial", error:"Failed", missed:"Missed", missing:"Missing"})[value] || String(value || "")
   }
+  component LibraryAction: Radio.FocusButton {
+    foreground: root.foreground
+    focusable: true
+    fontSize: Style.fontPx(1)
+    horizontalPadding: Style.space(6)
+    onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
+  }
+  component BookmarkList: Column {
+    id: marks
+    required property var recording
+    spacing: Style.space(4)
+    visible: (recording.bookmarks || []).length > 0
+    Ui.PanelSeparator { width: parent.width }
+    FieldLabel { text: "Bookmarks" }
+    Repeater {
+      id: bookmarkRows
+      model: marks.recording.bookmarks || []
+      Flow {
+        required property var modelData
+        width: marks.width
+        spacing: Style.space(6)
+        LibraryAction {
+          id: bookmarkJump
+          text: root.radio.clock(parent.modelData.position) + " · " + parent.modelData.name
+          width: Math.min(implicitWidth, parent.width)
+          tooltipText: "Play from " + parent.modelData.name
+          iconName: "play"
+          enabled: marks.recording.playable && root.radio.ready && !root.pending
+          onClicked: root.playAt(marks.recording.id, parent.modelData.position)
+        }
+        LibraryAction {
+          text: "Remove"
+          Accessible.name: "Remove bookmark " + parent.modelData.name
+          enabled: root.available && !root.pending
+          onClicked: root.submit(root.radio.removeBookmark(root.snapshot.revision, marks.recording.id, parent.modelData.id), "removeBookmark")
+        }
+      }
+    }
+  }
   Connections {
     target: root.radio
     function onSchedulePreviewSerialChanged() {
@@ -591,7 +646,7 @@ Column {
           else { root.storageEditing = false; root.storageClosed() }
         }
         if (kind === "now") { root.nowEditing = false; root.tab = "library" }
-        if (kind === "deleteRecording" && root.visible && root.viewMode === "library") root.activate()
+        if (["deleteRecording", "removeClip", "removeBookmark"].indexOf(kind) >= 0 && root.visible && root.viewMode === "library") root.activate()
       }
     }
     function onStatusReceived(serial) {
@@ -600,7 +655,7 @@ Column {
         root.playbackSerial = 0; root.localError = root.radio.error
       } else if (root.radio.playbackKind === "recording" && root.radio.recordingId === root.playbackId && root.radio.wanted) {
         root.playbackSerial = 0
-        if (!root.embedded) root.back()
+        if (!root.embedded || root.playbackShowPlayer) root.back()
       }
     }
     function onReadyChanged() {
@@ -628,7 +683,7 @@ Column {
   Text {
     width: parent.width
     visible: !root.externalBack
-    text: root.storageEditing ? "Recording storage" : root.nowEditing ? "Record now" : root.editing ? (root.editingId ? "Edit schedule" : "New schedule") : root.tab === "schedules" ? "Upcoming recordings" : "Your recordings"
+    text: root.storageEditing ? "Recording storage" : root.nowEditing ? "Record now" : root.editing ? (root.editingId ? "Edit schedule" : "New schedule") : root.tab === "schedules" ? "Upcoming recordings" : root.librarySection === "clips" ? "Your clips" : "Your recordings"
     textFormat: Text.PlainText
     color: root.foreground
     font.family: root.uiFontFamily
@@ -858,10 +913,32 @@ Column {
     }
     Radio.FocusButton { id: deleteScheduleButton; visible: !!root.editingId; text: root.confirmation === "deleteSchedule:" + root.editingId ? "Confirm delete schedule" : "Delete schedule"; fontSize: Style.fontPx(1); horizontalPadding: Style.space(6); foreground: Commons.Color.urgent; focusable: true; enabled: root.available && !root.pending; onActiveFocusChanged: if (activeFocus) root.ensureVisible(this); onClicked: root.action("deleteSchedule", root.editingId, root.editRevision) }
   }
+  Row {
+    width: parent.width
+    spacing: Style.space(6)
+    visible: root.viewMode === "library"
+    LibraryAction {
+      width: (parent.width - parent.spacing) / 2
+      text: "Recordings"
+      selected: root.librarySection === "recordings"
+      Accessible.role: Accessible.PageTab
+      Accessible.selected: selected
+      onClicked: { root.librarySection = "recordings"; root.localError = "" }
+    }
+    LibraryAction {
+      id: clipsTab
+      width: (parent.width - parent.spacing) / 2
+      text: "Clips"
+      selected: root.librarySection === "clips"
+      Accessible.role: Accessible.PageTab
+      Accessible.selected: selected
+      onClicked: { root.librarySection = "clips"; root.localError = "" }
+    }
+  }
   Column {
     width: parent.width
     spacing: Style.space(12)
-    visible: root.viewMode === "library"
+    visible: root.viewMode === "library" && root.librarySection === "recordings"
     Row {
       width: parent.width
       spacing: Style.space(8)
@@ -1157,6 +1234,7 @@ Column {
                     onClicked: { root.confirmation = ""; root.focusItem(partDelete) }
                   }
                 }
+                BookmarkList { width: parent.width; recording: partRow.modelData }
               }
             }
           }
@@ -1173,6 +1251,7 @@ Column {
               DetailStat { id: detailsDuration; width: (parent.width - parent.spacing * 2) / 3; label: "Duration"; value: recordRow.capturing ? "In progress" : recordRow.durationSeconds > 0 ? root.radio.clock(recordRow.durationSeconds) : "Unknown" }
               DetailStat { width: (parent.width - parent.spacing * 2) / 3; label: "File size"; value: recordRow.rowData.bytes === undefined || recordRow.rowData.bytes === null ? "Unknown" : root.sizeText(recordRow.rowData.bytes) }
             }
+            BookmarkList { id: recordingBookmarks; width: parent.width; recording: recordRow.rowData }
             Ui.PanelSeparator { width: parent.width }
             Column {
               width: parent.width
@@ -1248,6 +1327,70 @@ Column {
       Radio.FocusButton { width: (parent.width-parent.spacing)/2; text: "Next →"; foreground: root.foreground; focusable: true; onActiveFocusChanged: if (activeFocus) root.ensureVisible(this); enabled: root.libraryPage + 1 < root.libraryPages; onClicked: root.libraryPage++ }
     }
     Text { width: parent.width; visible: root.libraryPages > 1; text: "Page " + (root.libraryPage + 1) + " of " + root.libraryPages; textFormat: Text.PlainText; color: root.foreground; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1) }
+  }
+  Column {
+    width: parent.width
+    spacing: Style.space(12)
+    visible: root.viewMode === "library" && root.librarySection === "clips"
+    Hint { visible: !clipRows.count; text: "No clips yet. Save a clip from the player to find it here." }
+    Repeater {
+      id: clipsRepeater
+      model: clipRows
+      Column {
+        id: savedClipRow
+        required property var rowData
+        readonly property var original: root.recordingPart(rowData.sourceRecordingId)
+        readonly property bool playing: root.radio.playingClip && root.radio.wanted && root.radio.recordingId === rowData.id
+        width: root.width
+        spacing: Style.space(6)
+        FieldLabel { text: savedClipRow.rowData.title }
+        Hint {
+          text: [savedClipRow.rowData.stationName, root.shortDateText(savedClipRow.rowData.createdAt), root.radio.clock(Math.round(savedClipRow.rowData.durationSeconds))].filter(Boolean).join(" · ")
+        }
+        Hint {
+          text: savedClipRow.rowData.sourceRecordingId
+            ? "From " + (savedClipRow.rowData.sourceTitle || "source recording") + " · " + root.radio.clock(savedClipRow.rowData.sourceStart)
+            : "From live rewind"
+        }
+        Hint { visible: !savedClipRow.rowData.playable; text: "Clip audio is missing or has changed." }
+        Hint { visible: !!savedClipRow.rowData.sourceRecordingId && !savedClipRow.original.playable; text: "Original recording unavailable." }
+        Flow {
+          width: parent.width
+          spacing: Style.space(6)
+          LibraryAction {
+            id: playSavedClip
+            text: savedClipRow.playing ? (root.radio.paused ? "Resume" : "Pause") : "Play clip"
+            enabled: (savedClipRow.playing || savedClipRow.rowData.playable) && root.radio.ready && !root.pending
+            onClicked: {
+              if (savedClipRow.playing) root.radio.togglePause()
+              else root.trackPlayback(savedClipRow.rowData.id, root.radio.playClip(savedClipRow.rowData.id), false)
+            }
+          }
+          LibraryAction {
+            id: playOriginal
+            text: "Play original here"
+            visible: !!savedClipRow.rowData.sourceRecordingId
+            enabled: !!savedClipRow.original.playable && root.radio.ready && !root.pending
+            onClicked: root.playAt(savedClipRow.rowData.sourceRecordingId, savedClipRow.rowData.sourceStart)
+          }
+          LibraryAction {
+            text: "Remove from Library"
+            tooltipText: "Remove this entry and keep the audio file"
+            enabled: root.available && !root.pending
+            onClicked: root.submit(root.radio.removeClip(root.snapshot.revision, savedClipRow.rowData.id), "removeClip")
+          }
+        }
+        Ui.PanelSeparator { width: parent.width }
+      }
+    }
+    Row {
+      width: parent.width
+      spacing: Style.space(6)
+      visible: root.clipsPages > 1
+      LibraryAction { text: "← Previous"; enabled: root.clipsPage > 0; onClicked: root.clipsPage-- }
+      LibraryAction { text: "Next →"; enabled: root.clipsPage + 1 < root.clipsPages; onClicked: root.clipsPage++ }
+      Hint { width: implicitWidth; text: (root.clipsPage + 1) + " / " + root.clipsPages }
+    }
   }
   Column {
     width: parent.width

@@ -83,6 +83,7 @@ def main():
   property alias testTimeline: timelineSlider
   property alias testFileTimeline: fileTimeline
   property alias testClipEditor: clipEditor
+  property alias testBookmarkName: bookmarkName
   property alias testVolume: volumeSlider
   property alias testVolumeLabel: volumeLabel
   property alias testMute: muteButton
@@ -155,6 +156,8 @@ def main():
   property alias testStatus: statusPicker
   property alias testStationPicker: stationPicker
   property alias testLibrary: libraryRepeater
+  property alias testClips: clipsRepeater
+  property alias testClipsTab: clipsTab
   property alias testLabel: labelField
   property alias testStart: startField
   property alias testEnd: endField
@@ -185,6 +188,7 @@ def main():
         property alias testMissed: libraryMissed
         property alias testPrimary: rowPrimary
         property alias testDetails: rowDetails
+        property alias testBookmarks: recordingBookmarks
         property alias testDelete: rowDelete
         property alias testRestart: rowRestart
         property alias testCancelDelete: rowCancelDelete
@@ -196,6 +200,10 @@ def main():
         property alias testProgress: listeningProgress
         property alias testTitle: recordTitle""", 1))
         view.write_text(view.read_text().replace('        property alias testTitle: recordTitle', '        property alias testTitle: recordTitle\n        property alias testParts: partsRepeater', 1))
+        view.write_text(view.read_text()
+                        .replace('        id: savedClipRow', '        id: savedClipRow\n        property alias testPlay: playSavedClip\n        property alias testOriginal: playOriginal', 1)
+                        .replace('    id: marks', '    id: marks\n    property alias testRows: bookmarkRows', 1)
+                        .replace('        required property var modelData\n        width: marks.width', '        property alias testJump: bookmarkJump\n        required property var modelData\n        width: marks.width', 1))
         view.write_text(view.read_text().replace('                id: partRow', '                id: partRow\n                property alias testPlay: partPlay\n                property alias testDelete: partDelete', 1))
         view.write_text(view.read_text().replace('        id: scheduleRow', '        id: scheduleRow\n        property alias testEdit: scheduleEditButton\n        property alias testTitle: scheduleTitle\n        property alias testMissed: scheduleMissed', 1))
         picker = plugin / "StationPicker.qml"

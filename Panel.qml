@@ -23,6 +23,12 @@ Ui.Panel {
   readonly property bool auxiliaryView: recordingsOpen || settingsOpen || clipOpen
   property bool clipOpen: false
   property int clipReturnCursor: 25
+  property string bookmarkRecording: ""
+  property int bookmarkAnchorSerial: 0
+  property int bookmarkSaveSerial: 0
+  property real bookmarkPosition: -1
+  property string bookmarkStatus: ""
+  readonly property bool bookmarkOpen: bookmarkRecording !== ""
   property bool recordingsOpen: false
   property bool stationEditorOpen: false
   property int pendingStationSerial: 0
@@ -45,6 +51,7 @@ Ui.Panel {
   readonly property bool canClip: seekable && radio.clipSource > 0
     && (radio.playbackKind === "recording" ? radio.duration >= 0.5 : radio.bufferEnd - radio.bufferStart >= 0.5)
   readonly property bool canClipRecent: canClip && radio.position > (radio.playbackKind === "recording" ? 0 : radio.bufferStart)
+  readonly property bool canBookmark: canClip && radio.playbackKind === "recording" && !radio.playingClip && radio.recordings.available === true
   readonly property bool canRewind: seekable && radio.position > (radio.playbackKind === "recording" ? 0 : radio.bufferStart) + 0.5
   readonly property bool canForward: seekable && (radio.playbackKind === "recording" ? radio.duration - radio.position > 0.5 : radio.behindLive > 3)
   readonly property string retryCountdown: Math.max(0, radio.retryDelay) + (radio.retryDelay === 1 ? " second" : " seconds")
@@ -57,6 +64,7 @@ Ui.Panel {
     ? (pausedLive ? "Paused · buffering · " : "") + radio.clock(radio.behindLive) + " behind live"
     : radio.statusText
   readonly property string playbackHint: connectionIssue ? ""
+    : radio.playingClip ? (radio.playbackStopped ? "Play again from Library → Clips" : "Saved clip")
     : radio.playbackStopped || radio.playbackPaused ? radio.playbackDetail
     : radio.playbackKind === "recording" ? "Saved recording · Position saved as you listen"
     : radio.playbackState === "connecting" ? "Connecting to the station"
@@ -196,6 +204,7 @@ Ui.Panel {
     settingsScrollRestore.stop()
     if (settingsOpen) { closeSettings(); return }
     closeClip()
+    closeBookmark(false)
     settingsReturnView = recordingsOpen ? recordingsView.tab : "listen"
     settingsReturnScroll = scroller.contentY
     recordingsOpen = false
@@ -308,6 +317,7 @@ Ui.Panel {
 
   function openClip(recent) {
     if (!canClip || (recent && !canClipRecent)) return
+    closeBookmark(false)
     clipReturnCursor = recent ? 26 : 25
     clipOpen = true
     scroller.contentY = 0
@@ -317,6 +327,34 @@ Ui.Panel {
     if (!clipOpen) return
     clipEditor.finish()
     clipOpen = false
+  }
+
+  function beginBookmark() {
+    if (!canBookmark || bookmarkSaveSerial) return
+    bookmarkRecording = radio.recordingId
+    bookmarkPosition = -1
+    bookmarkStatus = ""
+    bookmarkName.text = ""
+    bookmarkAnchorSerial = radio.readClipPlayhead(radio.clipSource)
+    if (!bookmarkAnchorSerial) bookmarkStatus = "Recording player is disconnected."
+    Qt.callLater(function() { if (root.bookmarkOpen) bookmarkName.forceActiveFocus() })
+  }
+
+  function saveBookmark() {
+    if (!bookmarkOpen || bookmarkPosition < 0 || bookmarkSaveSerial || !bookmarkName.text.trim()) return
+    bookmarkSaveSerial = radio.addBookmark(bookmarkRecording, bookmarkName.text.trim(), bookmarkPosition)
+    if (!bookmarkSaveSerial) bookmarkStatus = "Recording manager is disconnected."
+  }
+
+  function closeBookmark(restoreFocus) {
+    bookmarkRecording = ""
+    bookmarkAnchorSerial = 0
+    bookmarkStatus = ""
+    if (restoreFocus) {
+      cursor = canBookmark ? 27 : 1
+      keyboardNavigation = true
+      keyCatcher.forceActiveFocus()
+    }
   }
 
   function applySleepTimer() {
@@ -394,6 +432,7 @@ Ui.Panel {
       if (fileTimeline.visible && fileTimeline.enabled) order.push(15)
       if (clipButton.visible && clipButton.enabled) order.push(25)
       if (recentClipButton.visible && recentClipButton.enabled) order.push(26)
+      if (bookmarkButton.visible && bookmarkButton.enabled) order.push(27)
       if (backButton.enabled) order.push(7)
       if (playButton.enabled) order.push(1)
       if (forwardButton.enabled) order.push(8)
@@ -412,7 +451,7 @@ Ui.Panel {
   function ensureCursorVisible() {
     const targets = [stationPicker, playButton, volumeSlider, muteButton, root.settingsOpen ? settingsCloseButton : settingsButton,
                      bufferPicker, stopButton, backButton, forwardButton, liveButton,
-                     addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton, clipButton, recentClipButton]
+                     addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton, clipButton, recentClipButton, bookmarkButton]
     ensureItemVisible(cursor >= 44 && cursor <= 46 ? updatesCard.controls[cursor - 44] : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
   }
   Connections {
@@ -472,6 +511,7 @@ Ui.Panel {
     else if (cursor === 24) backFromSettings()
     else if (cursor === 25) openClip()
     else if (cursor === 26) openClip(true)
+    else if (cursor === 27 && canBookmark) beginBookmark()
     else if (cursor === 58 && settingsOpen && captureIndicator.visible) captureIndicator.clicked()
     else if (cursor >= 54 && cursor <= 57 && auxiliaryView) {
       const target = [dockBack, dockPlay, dockForward, dockStop][cursor - 54]
@@ -488,6 +528,7 @@ Ui.Panel {
   function openRecordings(storage, keepTabFocus) {
     if (storage) { openSettingsStorage(); return }
     closeClip()
+    closeBookmark(false)
     settingsOpen = false
     recordingsOpen = true
     recordingsView.editing = false
@@ -528,14 +569,34 @@ Ui.Panel {
     keyCatcher.forceActiveFocus()
   }
   onOpenedChanged: {
-    if (!opened) { closeClip(); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
+    if (!opened) { closeClip(); closeBookmark(false); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
     else if (!radio.hasStation && radio.playbackKind !== "recording") cursor = 0
   }
   Connections {
     target: root.radio
+    function onClipSourceChanged() {
+      if (root.bookmarkOpen) root.closeBookmark(root.opened && !root.auxiliaryView)
+    }
+    function onClipPlayheadChanged() {
+      const reply = root.radio.clipPlayhead
+      if (!root.bookmarkOpen || !reply || reply.serial !== root.bookmarkAnchorSerial) return
+      root.bookmarkAnchorSerial = 0
+      root.bookmarkPosition = reply.error ? -1 : reply.position
+      root.bookmarkStatus = reply.error || ""
+    }
+    function onRecordingMutationSerialChanged() {
+      if (!root.bookmarkSaveSerial || root.radio.recordingMutationSerial !== root.bookmarkSaveSerial) return
+      root.bookmarkSaveSerial = 0
+      if (!root.bookmarkOpen) return
+      if (root.radio.recordingMutationOK) {
+        root.closeBookmark(true)
+        root.bookmarkStatus = "Bookmark saved. Find it in the recording’s Library details."
+      } else root.bookmarkStatus = root.radio.recordingError
+    }
     function onWantedChanged() { if (!root.radio.wanted) sleepPopup.close() }
     function onStationIdChanged() { stationPicker.value = root.radio.stationId; root.confirmStationDelete = false }
     function onReadyChanged() {
+      if (!root.radio.ready) root.bookmarkSaveSerial = 0
       if (!root.radio.ready && root.stationMutationPending) {
         root.pendingStationSerial = 0
         root.stationError = "Station manager disconnected. Please try again."
@@ -1044,6 +1105,10 @@ Ui.Panel {
               foreground: root.barForeground
               ensureVisible: root.ensureItemVisible
               pathFromUrl: recordingsView.pathFromFolderUrl
+              onBrowseClips: {
+                recordingsView.librarySection = "clips"
+                root.openRecordings(false)
+              }
               onChoosingFileChanged: {
                 if ("yielding" in panel) panel.yielding = choosingFile
                 if (!choosingFile && visible) Qt.callLater(function() {
@@ -1260,7 +1325,56 @@ Ui.Panel {
                     onHovered: hovered => { if (hovered) { root.keyboardNavigation = false; root.cursor = 26 } }
                     onClicked: root.openClip(true)
                   }
+                  Radio.FocusButton {
+                    id: bookmarkButton
+                    visible: root.canBookmark
+                    enabled: !root.bookmarkOpen && !root.bookmarkSaveSerial
+                    text: "Bookmark…"
+                    tooltipText: "Name the current position in this recording"
+                    fontSize: Style.fontPx(1)
+                    foreground: root.barForeground
+                    hasCursor: root.virtualFocus && root.cursor === 27
+                    onHovered: hovered => { if (hovered) { root.keyboardNavigation = false; root.cursor = 27 } }
+                    onClicked: root.beginBookmark()
+                  }
                 }
+                Column {
+                  width: parent.width
+                  spacing: Style.space(6)
+                  visible: root.bookmarkOpen
+                  Keys.onEscapePressed: event => { root.closeBookmark(true); event.accepted = true }
+                  SettingLabel {
+                    text: root.bookmarkPosition >= 0 ? "Bookmark at " + root.radio.clock(root.bookmarkPosition) : "New bookmark"
+                  }
+                  Radio.FocusTextField {
+                    id: bookmarkName
+                    width: parent.width
+                    maximumLength: 64
+                    placeholderText: "Bookmark name"
+                    Accessible.name: "Bookmark name"
+                    foreground: root.barForeground
+                    onAccepted: root.saveBookmark()
+                    onActiveFocusChanged: if (activeFocus) root.ensureItemVisible(this)
+                  }
+                  Flow {
+                    width: parent.width
+                    spacing: Style.space(6)
+                    Radio.FocusButton {
+                      text: root.bookmarkSaveSerial ? "Saving…" : "Save bookmark"
+                      foreground: root.barForeground
+                      focusable: true
+                      enabled: root.bookmarkPosition >= 0 && !!bookmarkName.text.trim() && !root.bookmarkSaveSerial
+                      onClicked: root.saveBookmark()
+                    }
+                    Radio.FocusButton {
+                      text: "Cancel"
+                      foreground: root.barForeground
+                      focusable: true
+                      onClicked: root.closeBookmark(true)
+                    }
+                  }
+                }
+                SettingHint { visible: !!root.bookmarkStatus && root.canBookmark; text: root.bookmarkStatus; wrapMode: Text.Wrap }
                 Text { width: parent.width; visible: root.radio.wanted && root.radio.playbackKind === "live" && root.radio.bufferExpired; text: "Older audio expired. Playback moved to the available buffer."; textFormat: Text.PlainText; color: root.barForeground; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
               }
               Radio.StateCard {

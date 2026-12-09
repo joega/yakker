@@ -29,6 +29,7 @@ type diskState struct {
 	Settings   Settings          `json:"settings"`
 	Schedules  []Schedule        `json:"schedules"`
 	Recordings []entry           `json:"recordings"`
+	Clips      []Clip            `json:"clips,omitempty"`
 	Seen       map[string]bool   `json:"seen"`
 	RuleFrom   map[string]string `json:"ruleFrom"`
 	Cursor     string            `json:"cursor"`
@@ -45,6 +46,10 @@ func (s diskState) clone() diskState {
 		n.Schedules[i].Weekdays = append([]int{}, n.Schedules[i].Weekdays...)
 	}
 	n.Recordings = append([]entry{}, s.Recordings...)
+	for i := range n.Recordings {
+		n.Recordings[i].Bookmarks = append([]Bookmark(nil), s.Recordings[i].Bookmarks...)
+	}
+	n.Clips = append([]Clip(nil), s.Clips...)
 	n.Seen = make(map[string]bool, len(s.Seen))
 	for k, v := range s.Seen {
 		n.Seen[k] = v
@@ -57,7 +62,7 @@ func (s diskState) clone() diskState {
 }
 
 func validateState(s diskState) error {
-	if s.Version != 1 || s.Revision < 1 {
+	if (s.Version != 1 && s.Version != libraryIndexVersion) || s.Revision < 1 {
 		return errors.New("unsupported recording index version or revision")
 	}
 	if err := validateSettings(s.Settings); err != nil {
@@ -84,6 +89,9 @@ func validateState(s diskState) error {
 	}
 	ids = map[string]bool{}
 	for _, r := range s.Recordings {
+		if err := validateBookmarks(r.Bookmarks, r.DurationSeconds, s.Version); err != nil {
+			return err
+		}
 		if r.LastPlayedAt != "" && parseTime(r.LastPlayedAt).IsZero() {
 			return errors.New("invalid recording playback bookmark")
 		}
@@ -131,7 +139,7 @@ func validateState(s diskState) error {
 			return errors.New("invalid occurrence ledger")
 		}
 	}
-	return nil
+	return validateClips(s.Clips, s.Version)
 }
 
 func loadState(path string) (diskState, error) {

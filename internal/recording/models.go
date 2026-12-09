@@ -51,10 +51,32 @@ type Recording struct {
 	Filename        string  `json:"filename"`
 	ParentID        string  `json:"parentId,omitempty"`
 	// ShowID is derived for snapshots; the index retains the original occurrence.
-	ShowID            string `json:"showId,omitempty"`
-	LastPlayedAt      string `json:"lastPlayedAt,omitempty"`
-	PlaybackCompleted bool   `json:"playbackCompleted,omitempty"`
-	Playable          bool   `json:"playable"`
+	ShowID            string     `json:"showId,omitempty"`
+	LastPlayedAt      string     `json:"lastPlayedAt,omitempty"`
+	PlaybackCompleted bool       `json:"playbackCompleted,omitempty"`
+	Playable          bool       `json:"playable"`
+	Bookmarks         []Bookmark `json:"bookmarks,omitempty"`
+}
+
+type Bookmark struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Position float64 `json:"position"`
+}
+
+type Clip struct {
+	ID                string  `json:"id"`
+	Title             string  `json:"title"`
+	Path              string  `json:"path"`
+	CreatedAt         string  `json:"createdAt"`
+	DurationSeconds   float64 `json:"durationSeconds"`
+	Bytes             int64   `json:"bytes"`
+	ModifiedAt        string  `json:"modifiedAt"`
+	StationName       string  `json:"stationName"`
+	SourceRecordingID string  `json:"sourceRecordingId,omitempty"`
+	SourceTitle       string  `json:"sourceTitle,omitempty"`
+	SourceStart       float64 `json:"sourceStart"`
+	Playable          bool    `json:"playable,omitempty"`
 }
 
 // Older indexes have only the program interval. Keep their timing unchanged.
@@ -81,6 +103,7 @@ type Snapshot struct {
 	Settings               Settings       `json:"settings"`
 	Schedules              []Schedule     `json:"schedules"`
 	Recordings             []Recording    `json:"recordings"`
+	Clips                  []Clip         `json:"clips,omitempty"`
 	Available              bool           `json:"available"`
 	Error                  string         `json:"error"`
 	UsedBytes              int64          `json:"usedBytes"`

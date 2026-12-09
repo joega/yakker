@@ -204,7 +204,7 @@ func (m *Manager) commit(s diskState) error {
 	if err := m.persist(m.path, s); err != nil {
 		return m.persistenceFailed(s, err)
 	}
-	forceBackup := s.Settings != m.state.Settings || !bytes.Equal(mustMetadataJSON(s.Schedules), mustMetadataJSON(m.state.Schedules)) || len(s.Recordings) != len(m.state.Recordings)
+	forceBackup := s.Version != m.state.Version || s.Settings != m.state.Settings || !bytes.Equal(mustMetadataJSON(s.Schedules), mustMetadataJSON(m.state.Schedules)) || len(s.Recordings) != len(m.state.Recordings) || len(s.Clips) != len(m.state.Clips)
 	if !forceBackup {
 		for i := range s.Recordings {
 			if s.Recordings[i].Status != m.state.Recordings[i].Status {
@@ -264,6 +264,7 @@ func (m *Manager) Snapshot() Snapshot {
 	showIDs := recordingShowIDs(m.state.Recordings)
 	for _, r := range m.state.Recordings {
 		rec := r.Recording
+		rec.Bookmarks = append([]Bookmark(nil), rec.Bookmarks...)
 		rec.ShowID = showIDs[r.ID]
 		rec.Playable = false
 		if info, _, err := managedInfo(r); err == nil {
@@ -283,6 +284,14 @@ func (m *Manager) Snapshot() Snapshot {
 		}
 		s.Recordings = append(s.Recordings, rec)
 	}
+	for _, clip := range m.state.Clips {
+		clip.Playable = clip.audioAvailable()
+		clip.Path, clip.ModifiedAt = "", ""
+		s.Clips = append(s.Clips, clip)
+	}
+	sort.SliceStable(s.Clips, func(i, j int) bool {
+		return parseTime(s.Clips[i].CreatedAt).After(parseTime(s.Clips[j].CreatedAt))
+	})
 	sort.SliceStable(s.Recordings, func(i, j int) bool {
 		a, b := s.Recordings[i], s.Recordings[j]
 		ta, tb := a.StartedAt, b.StartedAt

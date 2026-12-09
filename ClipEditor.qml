@@ -13,6 +13,7 @@ Column {
   property var ensureVisible: function(item) {}
   property var pathFromUrl: function(url) { return "" }
   signal dismissed()
+  signal browseClips()
   property double source: 0
   property bool fromRecording: false
   property real first: 0
@@ -422,7 +423,7 @@ Column {
   }
   Label {
     visible: root.saveSerial !== 0 && root.radio.clipSaveSerial === root.saveSerial && root.radio.clipSaved
-    text: "Clip saved."
+    text: root.radio.clipInLibrary ? "Clip saved to Library." : "Audio file saved."
     color: Commons.Color.accent
   }
   Flow {
@@ -453,6 +454,11 @@ Column {
       id: closeButton
       text: "Close"
       onClicked: root.dismissed()
+    }
+    Action {
+      visible: root.saveSerial !== 0 && root.radio.clipSaveSerial === root.saveSerial && root.radio.clipInLibrary
+      text: "View in Library"
+      onClicked: root.browseClips()
     }
   }
   FileDialog {

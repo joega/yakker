@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/joega/yakker/internal/recording"
+	"golang.org/x/sys/unix"
 )
 
 func decodeRecordingField(data map[string]json.RawMessage, field string, target any) error {
@@ -160,7 +161,7 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 			return err
 		}
 		req.Schedule = &schedule
-	case "deleteSchedule", "stopRecording", "deleteRecording":
+	case "deleteSchedule", "stopRecording", "deleteRecording", "removeClip", "addBookmark", "removeBookmark":
 		var id string
 		if err := decodeRecordingField(data, "id", &id); err != nil {
 			return err
@@ -169,6 +170,13 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 			return errors.New("Stop playback before deleting this recording.")
 		}
 		req.ID = id
+		if action == "addBookmark" || action == "removeBookmark" {
+			var mark recording.Bookmark
+			if err := decodeRecordingField(data, "bookmark", &mark); err != nil {
+				return err
+			}
+			req.Bookmark = &mark
+		}
 	default:
 		return errors.New("Unknown recording command")
 	}
@@ -189,6 +197,16 @@ func (r *controller) playRecordingCommand(data map[string]json.RawMessage) error
 			return err
 		}
 	}
+	var position float64
+	_, atPosition := data["position"]
+	if atPosition {
+		if err := decodeRecordingField(data, "position", &position); err != nil {
+			return err
+		}
+		if position < 0 {
+			return errors.New("Choose a position inside the recording.")
+		}
+	}
 	req := recording.Request{Action: "recordingPath", ID: id}
 	_, err := r.recorder.Request(req)
 	if err != nil {
@@ -201,25 +219,61 @@ func (r *controller) playRecordingCommand(data map[string]json.RawMessage) error
 		return err
 	}
 	item, path := reply.Recording, reply.Path
-	if fromStart {
+	if atPosition {
+		item.ResumePosition = min(position, max(0, item.DurationSeconds-.05))
+	} else if fromStart {
 		if err := r.recordingRequest(recording.Request{Action: "playbackProgress", ID: id}); err != nil {
 			return err
 		}
 		item.ResumePosition = 0
 	}
-	r.state.PlaybackProgressError = ""
-	r.state.PlaybackKind, r.state.RecordingID = "recording", item.ID
-	r.state.RecordingTitle = item.Label
-	if r.state.RecordingTitle == "" {
-		r.state.RecordingTitle = item.StationName
+	title := item.Label
+	if title == "" {
+		title = item.StationName
 	}
-	r.state.Duration, r.recordingPath = item.DurationSeconds, path
-	r.recordingStart = item.ResumePosition
+	r.beginFilePlayback(item.ID, title, path, item.DurationSeconds, item.ResumePosition, nil)
+	return nil
+}
 
+func (r *controller) beginFilePlayback(id, title, path string, duration, position float64, clip *recording.Clip) {
+	r.state.PlaybackProgressError = ""
+	r.state.PlaybackKind, r.state.RecordingID, r.state.RecordingTitle = "recording", id, title
+	r.state.Duration, r.recordingPath, r.recordingStart = duration, path, position
+	r.playingClip, r.state.PlayingClip = clip, clip != nil
 	r.state.PlaybackSpeed = 1
 	r.lastCheckpoint = time.Time{}
 	r.startRecordingPlayback()
+}
+
+func (r *controller) playClipCommand(data map[string]json.RawMessage) error {
+	if r.recorder == nil || r.backgroundDone != nil {
+		return errors.New("Clip Library is unavailable.")
+	}
+	var id string
+	if err := decodeRecordingField(data, "id", &id); err != nil {
+		return err
+	}
+	reply, err := r.recorder.Request(recording.Request{Action: "clipPath", ID: id})
+	if err != nil {
+		return err
+	}
+	clip := reply.Clip
+	r.stop()
+	r.beginFilePlayback(clip.ID, clip.Title, clip.Path, clip.DurationSeconds, 0, &clip)
 	return nil
+}
+
+func openLibraryClip(clip recording.Clip) (*os.File, error) {
+	fd, err := unix.Open(clip.Path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, errors.New("The clip file is missing or has changed.")
+	}
+	file := os.NewFile(uintptr(fd), clip.Path)
+	if stat, err := file.Stat(); err != nil || !clip.InfoMatches(stat) {
+		_ = file.Close()
+		return nil, errors.New("The clip file is missing or has changed.")
+	}
+	return file, nil
 }
 
 func (r *controller) startRecordingPlayback() {
@@ -237,6 +291,7 @@ func (r *controller) startRecordingPlayback() {
 func (r *controller) selectLivePlayback() {
 	r.state.PlaybackProgressError = ""
 	r.state.PlaybackKind = "live"
+	r.playingClip, r.state.PlayingClip = nil, false
 	r.state.RecordingID, r.state.RecordingTitle, r.recordingPath = "", "", ""
 	r.state.Duration = 0
 	r.state.PlaybackSpeed, r.recordingStart = 1, 0
@@ -284,7 +339,7 @@ func (r *controller) fileTicker() {
 
 // Progress belongs to the current player and is written only by the manager.
 func (r *controller) checkpoint(force, completed bool) {
-	if r.recorder == nil || r.player == nil || r.state.PlaybackKind != "recording" || r.state.RecordingID == "" {
+	if r.recorder == nil || r.player == nil || r.state.PlaybackKind != "recording" || r.state.RecordingID == "" || r.playingClip != nil {
 		return
 	}
 	now := time.Now()

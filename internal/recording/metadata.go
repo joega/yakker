@@ -477,6 +477,15 @@ func metadataAudio(state diskState) (int, int, string) {
 			identity.WriteString(r.ID + ":" + path + ":" + info.ModTime().UTC().Format(time.RFC3339Nano) + ":" + strconv.FormatInt(info.Size(), 10) + "\n")
 		}
 	}
+	for _, clip := range state.Clips {
+		if clip.audioAvailable() {
+			available++
+			identity.WriteString(clip.ID + ":" + clip.Path + ":" + clip.ModifiedAt + "\n")
+		} else {
+			missing++
+			identity.WriteString(clip.ID + ":missing\n")
+		}
+	}
 	return available, missing, metadataDigest([]byte(identity.String()))
 }
 
@@ -532,19 +541,36 @@ func (m *Manager) MetadataPreview(path, backupID string) error {
 		ids[row.ID] = true
 	}
 	if !m.readOnly {
+		state.Version = max(state.Version, m.state.Version)
 		for occurrence := range m.state.Seen {
 			state.Seen[occurrence] = true
 		}
 		for _, row := range m.state.Recordings {
 			if ids[row.ID] {
-				for _, restored := range state.Recordings {
-					if restored.ID == row.ID && (restored.Folder != row.Folder || restored.Filename != row.Filename) {
+				for i := range state.Recordings {
+					restored := &state.Recordings[i]
+					if restored.ID != row.ID {
+						continue
+					}
+					if restored.Folder != row.Folder || restored.Filename != row.Filename {
 						return errors.New("recording identifiers refer to different audio files; choose a matching backup")
 					}
+					restored.Bookmarks = mergeBookmarks(restored.Bookmarks, row.Bookmarks, restored.DurationSeconds)
+					break
 				}
 			}
 			if !ids[row.ID] {
 				state.Recordings = append(state.Recordings, row)
+				preview.RetainedNewer++
+			}
+		}
+		clipIDs, clipPaths := map[string]bool{}, map[string]bool{}
+		for _, clip := range state.Clips {
+			clipIDs[clip.ID], clipPaths[clip.Path] = true, true
+		}
+		for _, clip := range m.state.Clips {
+			if !clipIDs[clip.ID] && !clipPaths[clip.Path] {
+				state.Clips = append(state.Clips, clip)
 				preview.RetainedNewer++
 			}
 		}

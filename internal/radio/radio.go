@@ -83,6 +83,8 @@ type Status struct {
 	ClipSaveSerial          int64               `json:"clipSaveSerial"`
 	ClipBusy                bool                `json:"clipBusy"`
 	ClipSaved               bool                `json:"clipSaved"`
+	ClipInLibrary           bool                `json:"clipInLibrary"`
+	PlayingClip             bool                `json:"playingClip"`
 	ClipError               string              `json:"clipError"`
 }
 
@@ -295,6 +297,8 @@ type controller struct {
 	clipDumpMu         sync.Mutex
 	clipResult         chan error
 	clipCancel         context.CancelFunc
+	pendingClip        *recording.Clip
+	playingClip        *recording.Clip
 }
 
 func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Writer) error {
@@ -619,10 +623,12 @@ func (r *controller) command(ctx context.Context, raw []byte) (bool, error) {
 			}
 			r.refreshRecordings()
 		}
-	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording", "metadataBackup", "metadataExport", "metadataPreview", "metadataRestore":
+	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording", "metadataBackup", "metadataExport", "metadataPreview", "metadataRestore", "removeClip", "addBookmark", "removeBookmark":
 		r.recordingCommand(action, data)
 	case "playRecording":
 		return false, r.playRecordingCommand(data)
+	case "playClip":
+		return false, r.playClipCommand(data)
 	case "speed":
 		return false, r.speedCommand(data)
 	case "sleepTimer":
@@ -872,9 +878,21 @@ func (r *controller) start() {
 	cacheSeconds := window.Seconds() + 10
 	backBytes := bytes
 	var input, title string
+	var inputFile *os.File
 	cacheEnabled := "yes"
 	if r.state.PlaybackKind == "recording" {
 		input, title, cacheEnabled = r.recordingPath, r.state.RecordingTitle, "no"
+		if r.playingClip != nil {
+			var err error
+			inputFile, err = openLibraryClip(*r.playingClip)
+			if err != nil {
+				r.state.Wanted, r.state.State, r.state.Error = false, "error", err.Error()
+				return
+			}
+			defer inputFile.Close()
+			input = "/proc/self/fd/3"
+			args = append(args, "--demuxer=lavf", "--demuxer-lavf-format=ogg")
+		}
 		// File decoding still needs a forward packet queue even with cache=no.
 		cacheSeconds, bytes, backBytes = 3, 2*1024*1024, 0
 	} else {
@@ -891,6 +909,9 @@ func (r *controller) start() {
 	}
 	args = append(args, "--", input)
 	cmd := exec.Command(r.cfg.MPV, args...)
+	if inputFile != nil {
+		cmd.ExtraFiles = []*os.File{inputFile}
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	logs := &playerLog{output: r.logs, private: r.state.Station["custom"] == true || r.state.Station["id"] == "cli"}
 	cmd.Stderr = logs

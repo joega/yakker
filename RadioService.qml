@@ -53,6 +53,8 @@ Item {
   property int clipSaveSerial: 0
   property bool clipBusy: false
   property bool clipSaved: false
+  property bool clipInLibrary: false
+  property bool playingClip: false
   property string clipError: ""
   property string latestIssue: "none"
   property double latestIssueAt: 0
@@ -85,6 +87,10 @@ Item {
   // Saved audio can come from a different station than the selected live one.
   readonly property var playbackStation: {
     if (playbackKind !== "recording") return station
+    if (playingClip) {
+      const clip = (recordings.clips || []).find(function(item) { return item.id === root.recordingId })
+      return {name: clip && clip.stationName ? clip.stationName : "Saved clip", icon: "󰲸"}
+    }
     const item = (recordings.recordings || []).find(function(recording) { return recording.id === root.recordingId })
     return stations.find(function(source) { return item && source.id === item.stationId })
       || {name: item ? item.stationName : "Saved recording", icon: "󰲸"}
@@ -114,8 +120,8 @@ Item {
   property int pendingVolume: -1
   readonly property bool playbackPaused: wanted && paused && playbackState === "paused"
   readonly property bool playbackStopped: !wanted && playbackState === "stopped"
-  readonly property string statusText: playbackState === "playing" ? (playbackKind === "recording" ? "Playing recording" : (dvr && behindLive > 3 ? "Delayed · " + clock(behindLive) : "Live"))
-    : playbackPaused ? (playbackKind === "recording" ? "Recording paused" : "Paused · buffering")
+  readonly property string statusText: playbackState === "playing" ? (playbackKind === "recording" ? (playingClip ? "Playing clip" : "Playing recording") : (dvr && behindLive > 3 ? "Delayed · " + clock(behindLive) : "Live"))
+    : playbackPaused ? (playbackKind === "recording" ? (playingClip ? "Clip paused" : "Recording paused") : "Paused · buffering")
     : playbackState === "connecting" ? "Connecting…"
     : playbackState === "retrying" ? "Reconnecting in " + retryDelay + "s · attempt " + retry + "/5"
     : playbackState === "error" ? "Unable to play" : playbackKind === "recording" ? "Recording stopped" : !hasStation ? "Choose a station to start listening" : "Listening stopped"
@@ -180,7 +186,7 @@ Item {
   function send(command) {
     if (!ready || !helper.running) return 0
     command.serial = ++serial
-    if (["play", "stop", "pause", "seek", "skip", "live", "playRecording", "seekRecording", "speed", "sleepTimer"].indexOf(command.action) >= 0) latestIntent = serial
+    if (["play", "stop", "pause", "seek", "skip", "live", "playRecording", "playClip", "seekRecording", "speed", "sleepTimer"].indexOf(command.action) >= 0) latestIntent = serial
     if (command.action === "configure") latestStationIntent = serial
     if (command.action === "volume") latestVolumeIntent = serial
     if (command.action === "mute") latestMuteIntent = serial
@@ -277,8 +283,13 @@ Item {
   function deleteSchedule(revision, id) { return send({action: "deleteSchedule", revision: revision, id: id}) }
   function stopRecording(revision, id) { return send({action: "stopRecording", revision: revision, id: id}) }
   function deleteRecording(revision, id) { return send({action: "deleteRecording", revision: revision, id: id}) }
+  function removeClip(revision, id) { return send({action: "removeClip", revision: revision, id: id}) }
+  function addBookmark(id, name, position) { return send({action: "addBookmark", revision: Number(recordings.revision) || 0, id: id, bookmark: {name: name, position: position}}) }
+  function removeBookmark(revision, id, bookmarkId) { return send({action: "removeBookmark", revision: revision, id: id, bookmark: {id: bookmarkId}}) }
   function startRecording(revision, stationId, durationMinutes) { return send({action: "startRecording", revision: revision, stationId: stationId, durationMinutes: durationMinutes}) }
   function playRecording(id, fromStart) { return send({action: "playRecording", id: id, fromStart: fromStart === true}) }
+  function playRecordingAt(id, position) { return send({action: "playRecording", id: id, position: position}) }
+  function playClip(id) { return send({action: "playClip", id: id}) }
   function seekRecording(value) { return send({action: "seekRecording", value: value}) }
   function previewClip(source, start, end) { return send({action: "previewClip", source: source, start: start, end: end}) }
   function previewClipEdge(source, position) { return send({action: "previewClipEdge", source: source, position: position}) }
@@ -414,6 +425,7 @@ Item {
           root.clipSaveSerial = Number(next.clipSaveSerial) || 0
           root.clipBusy = next.clipBusy === true
           root.clipSaved = next.clipSaved === true
+          root.clipInLibrary = next.clipInLibrary === true
           root.clipError = String(next.clipError || "")
           const previousBackground = root.backgroundRecording
           root.backgroundRecording = String(next.backgroundRecording || "")
@@ -456,6 +468,7 @@ Item {
             root.dvr = next.dvr === true
             root.playbackKind = next.playbackKind || "live"
             root.recordingId = next.recordingId || ""
+            root.playingClip = next.playingClip === true
             root.recordingTitle = next.recordingTitle || ""
             root.duration = Number(next.duration) || 0
             root.playbackSpeed = Number(next.playbackSpeed) || 1

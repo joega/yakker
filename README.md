@@ -259,8 +259,8 @@ are retained, including those newer than the backup, to avoid repeating a
 completed capture when schedules are re-enabled.
 
 Recovery controls remain available when the index is corrupt. If the current
-index is readable, newer indexed recordings are kept. A corrupt index cannot
-identify newer audio absent from the backup: those files stay on disk, but are
+index is readable, restore keeps newer recordings, clips, and bookmarks. A
+corrupt index cannot identify newer audio absent from the backup. Those files stay on disk but are
 not automatically discovered or added to Library. A stale preview, changed audio
 availability or metadata changes require another preview before confirmation.
 
@@ -270,12 +270,10 @@ and three preserved pre-restore/format-change originals; changed or unrecognized
 files are preserved. The current snapshot is protected even if the clock moves
 backward. Files use private permissions and strict size/schema checks. An
 original larger than 16 MiB or one that cannot be preserved safely requires
-manual repair before restore. There is no recording-index schema change in this
-feature; future format changes through the persistence layer preserve the old
-bytes before replacement. Existing manually copied version-1 `recordings.json`
-files can also be imported after strict validation; their preview identifies
-them as older indexes without a backup checksum. Unsupported versions are
-refused without changing the current index.
+manual repair before restore. Saving the first clip or named bookmark upgrades
+the recording index to version 2 and preserves the prior index. Version 1
+indexes still load, and manually copied indexes in either format can be imported
+after validation. The preview identifies raw indexes without a backup checksum.
 
 ## Listen
 
@@ -361,6 +359,19 @@ recording in place and requires FFmpeg with libopus and FFprobe.
 
 For live audio, both markers need to stay inside the rewind buffer. Move an
 expired marker to the current playhead, or reopen **Clip** after a reconnect.
+
+Saved clips appear in **Library → Clips** with their title, station, date, and
+duration. The title comes from the export filename. **Play original here**
+opens the source recording at the clip's start. Clips from live rewind can be
+played from Library as well. **Remove from Library** keeps the exported audio
+file in the folder you chose.
+
+### Bookmark a recording
+
+While a saved recording is open, choose **Bookmark…** to capture the current
+playhead, then name the bookmark and save it. Open that recording's details
+in **Library → Recordings** to jump to or remove the bookmark. For a recording
+with multiple parts, bookmarks are listed under the part you marked.
 
 ## Scheduled recordings
 

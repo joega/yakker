@@ -148,10 +148,10 @@ func TestMetadataCorruptIndexRecoveryAndFormatProtection(t *testing.T) {
 		t.Fatal("damaged original was overwritten without preservation")
 	}
 	// Simulate a future format writer: persistState must protect the old bytes
-	// before the format change even when the running reader only knows v1.
+	// before the format change even when the running reader cannot decode it.
 	prior, _ := os.ReadFile(reopened.path)
 	next := reopened.state.clone()
-	next.Version = 2
+	next.Version = libraryIndexVersion + 1
 	if err = persistState(reopened.path, next); err != nil {
 		t.Fatal(err)
 	}
