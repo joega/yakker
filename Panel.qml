@@ -24,6 +24,9 @@ Ui.Panel {
   readonly property bool auxiliaryView: recordingsOpen || settingsOpen || clipOpen
   property bool clipOpen: false
   property int clipReturnCursor: 25
+  property var activePicker: null
+  property Item pickerReturnFocus: null
+  readonly property bool choosingPath: activePicker !== null && activePicker.visible
   property string bookmarkRecording: ""
   property int bookmarkAnchorSerial: 0
   property int bookmarkSaveSerial: 0
@@ -327,8 +330,42 @@ Ui.Panel {
   function closeClip() {
     if (!clipOpen) return
     clipOpen = false
-    clipSaveDialog.close()
+    if (activePicker === clipSaveDialog) dismissPicker()
     clipEditor.finish()
+  }
+
+  function presentPicker(dialog, control) {
+    if (!opened || activePicker?.visible) return
+    // A portal picker must be parented to the bar window, which stays
+    // mapped while the layer-shell popup releases focus and pointer input.
+    dialog.parentWindow = root.Window.window
+    pickerReturnFocus = control
+    activePicker = dialog
+    dialog.open()
+    if (!dialog.visible) finishPicker()
+  }
+
+  function finishPicker() {
+    const control = pickerReturnFocus
+    const wasClip = activePicker === clipSaveDialog
+    activePicker = null
+    pickerReturnFocus = null
+    Qt.callLater(function() {
+      if (!root.opened || root.activePicker) return
+      if (wasClip && root.clipOpen) clipEditor.focusSave()
+      else if (control && control.visible && control.enabled) {
+        control.forceActiveFocus()
+        root.ensureItemVisible(control)
+      }
+    })
+  }
+
+  function dismissPicker() {
+    if (!activePicker) return
+    const dialog = activePicker
+    activePicker = null
+    pickerReturnFocus = null
+    dialog.reject()
   }
 
   function beginBookmark() {
@@ -571,7 +608,7 @@ Ui.Panel {
     keyCatcher.forceActiveFocus()
   }
   onOpenedChanged: {
-    if (!opened) { closeClip(); closeBookmark(false); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
+    if (!opened) { dismissPicker(); closeClip(); closeBookmark(false); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
     else if (!radio.hasStation && radio.playbackKind !== "recording") cursor = 0
   }
   Connections {
@@ -615,8 +652,6 @@ Ui.Panel {
     }
   }
 
-  // Keep the dialog on the bar's window so it can outlive the unmapped
-  // layer-shell popup. Portal dialogs need the whole picker area for clicks.
   FileDialog {
     id: clipSaveDialog
     title: "Save clip"
@@ -624,14 +659,19 @@ Ui.Panel {
     nameFilters: ["Opus audio (*.opus)"]
     defaultSuffix: "opus"
     onAccepted: if (root.opened && root.clipOpen) clipEditor.saveTo(selectedFile)
-    onVisibleChanged: if (!visible && root.opened && root.clipOpen) Qt.callLater(function() {
-      if (!clipSaveDialog.visible && root.opened && root.clipOpen) clipEditor.focusSave()
-    })
+  }
+
+  Connections {
+    target: root.activePicker
+    function onVisibleChanged() {
+      const picker = root.activePicker
+      if (picker && !picker.visible) root.finishPicker()
+    }
   }
 
   // Suspend the surface without closing the editor or fading over the picker.
   Binding {
-    when: clipSaveDialog.visible
+    when: root.choosingPath
     panel.visible: false
   }
 
@@ -640,7 +680,7 @@ Ui.Panel {
     anchorItem: root.anchorItem
     owner: root.hostWidget || root
     bar: root.bar
-    open: root.opened && !clipSaveDialog.visible
+    open: root.opened && !root.choosingPath
     focusTarget: (stationPicker.popupOpen || speedPicker.popupOpen || sleepPopup.opened || stationEditorOpen || recordingsOpen || clipOpen || settingsStorage || settingsOpen && settingsTab === "stations") ? null : keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(420))
     contentHeight: panel.fittedContentHeight(header.implicitHeight + panelContent.implicitHeight + playbackDock.implicitHeight + Style.space(28))
@@ -823,6 +863,8 @@ Ui.Panel {
               foreground: root.barForeground
               bar: root.bar
               ensureVisible: root.ensureItemVisible
+              presentPicker: root.presentPicker
+              pickerOpen: root.choosingPath
               onBack: root.settingsOpen ? root.closeSettings() : root.showPlayer()
               onPlaybackShortcut: text => root.playbackShortcut(text)
               onStorageClosed: root.finishSettingsStorage()
@@ -1131,7 +1173,7 @@ Ui.Panel {
                 recordingsView.librarySection = "clips"
                 root.openRecordings(false)
               }
-              onChooseFile: clipSaveDialog.open()
+              onChooseFile: root.presentPicker(clipSaveDialog, null)
               onDismissed: {
                 root.closeClip()
                 root.cursor = !root.canClip ? 1 : root.canClipRecent ? root.clipReturnCursor : 25

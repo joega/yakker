@@ -12,6 +12,8 @@ Column {
   property color foreground: Commons.Color.foreground
   property var ensureVisible: function(item) {}
   property var pathFromUrl: function(url) { return "" }
+  required property var presentPicker
+  property bool pickerOpen: false
   property bool expanded: false
   property bool showingPreview: false
   property var result: null
@@ -93,11 +95,13 @@ Column {
     run(true, {path: path, snapshot: snapshot})
   }
 
-  onVisibleChanged: if (!visible) {
-    expanded = false
-    showingPreview = false
-    chosenSnapshot = null
-  }
+  onVisibleChanged: if (!visible) Qt.callLater(function() {
+    // The picker briefly hides the surface without leaving Storage.
+    if (!root.visible && !root.pickerOpen && !saveDialog.visible) {
+      root.expanded = false
+      root.showingPreview = false
+    }
+  })
 
   Process {
     id: worker
@@ -241,7 +245,7 @@ Column {
         enabled: !worker.running
         onClicked: {
           root.chosenSnapshot = root.result.snapshot
-          saveDialog.open()
+          root.presentPicker(saveDialog, saveButton)
         }
       }
       Hint {

@@ -264,10 +264,12 @@ ShellRoot {
           const expected = card.result.report
           capture("support-report-preview")
           const file = "__SUPPORT_EXPORT_URL__"
-          card.chosenSnapshot = card.result.snapshot
+          card.testSave.clicked()
+          checkStoragePicker(card.testSaveDialog)
+          verify(card.chosenSnapshot !== null, "The support preview snapshot was lost when the panel hid")
           const oldState = panel.radio.playbackState
           panel.radio.playbackState = "error"
-          try { card.saveFile(file) }
+          try { acceptFilePicker(card.testSaveDialog, file) }
           finally { panel.radio.playbackState = oldState }
           tryCompare(card, "feedback", "Support report saved.", 5000)
           const request = new XMLHttpRequest()
@@ -276,6 +278,21 @@ ShellRoot {
         } finally {
           panel.showPlayer()
         }
+      }
+      function checkStoragePicker(dialog) {
+        tryVerify(function() { return dialog.visible && !panel.testPanelSurface.visible && !panel.testPanelSurface.open }, 2000)
+        verify(panel.opened && panel.settingsStorage)
+      }
+      function checkPickerClosed(dialog) {
+        tryVerify(function() { return !dialog.visible && !panel.activePicker && panel.testPanelSurface.visible && panel.testPanelSurface.open }, 2000)
+        window.requestActivate()
+        tryVerify(function() { return window.active }, 2000)
+      }
+      function acceptFilePicker(dialog, file) {
+        dialog.selectedFile = file
+        dialog.accepted()
+        dialog.close()
+        checkPickerClosed(dialog)
       }
       function checkMetadataBackups() {
         console.log("QA: recording metadata backup, export, preview and restore")
@@ -287,11 +304,16 @@ ShellRoot {
           compare(card.error,"")
           verify(card.metadata.backups.length>0)
           const file="__METADATA_EXPORT_URL__"
-          card.exportFile(file)
+          card.testExport.clicked()
+          checkStoragePicker(card.testExportDialog)
+          acceptFilePicker(card.testExportDialog, file)
           tryVerify(function() { return !card.busy },5000)
           compare(card.error,"")
           verify(card.metadata.message.indexOf("Metadata exported")===0)
-          card.importFile(file)
+          card.testExpand.clicked()
+          card.testImport.clicked()
+          checkStoragePicker(card.testImportDialog)
+          acceptFilePicker(card.testImportDialog, file)
           tryVerify(function() { return !card.busy && card.preview!==null },5000)
           compare(card.error,"")
           compare(card.preview.recordings,1)
@@ -1515,15 +1537,13 @@ ShellRoot {
           tryVerify(function() { return clipSaveDialog.visible && !panel.testPanelSurface.visible && !panel.testPanelSurface.open }, 2000)
           verify(panel.opened && panel.clipOpen)
           clipSaveDialog.reject()
-          tryVerify(function() { return !clipSaveDialog.visible && panel.testPanelSurface.visible && panel.testPanelSurface.open }, 2000)
+          checkPickerClosed(clipSaveDialog)
           verify(clipEditor.visible)
           compare(clipEditor.start, clipStart)
           compare(clipEditor.end, clipEnd)
           clipEditor.testSave.clicked()
           tryVerify(function() { return clipSaveDialog.visible && !panel.testPanelSurface.visible }, 2000)
-          clipSaveDialog.selectedFile = "__CLIP_EXPORT_URL__"
-          clipSaveDialog.close()
-          clipSaveDialog.accepted()
+          acceptFilePicker(clipSaveDialog, "__CLIP_EXPORT_URL__")
           tryVerify(function() {
             return !panel.radio.clipBusy && panel.radio.clipSaveSerial === clipEditor.saveSerial
           }, 6000)
@@ -1751,6 +1771,21 @@ ShellRoot {
           panel.radio.recordings = Object.assign({}, storageSnapshot, {usedBytes:-1})
           compare(panel.testView.testStorageUsage.visualPosition, 0)
           panel.radio.recordings = storageSnapshot
+          const folderPicker = panel.testView.testFolderDialog
+          const originalFolder = panel.testView.testFolder.text
+          panel.testView.testChooseFolder.clicked()
+          checkStoragePicker(folderPicker)
+          folderPicker.reject()
+          checkPickerClosed(folderPicker)
+          compare(panel.testView.testFolder.text, originalFolder)
+          panel.testView.testChooseFolder.clicked()
+          checkStoragePicker(folderPicker)
+          folderPicker.selectedFolder = "__PICKED_FOLDER_URL__"
+          folderPicker.accepted()
+          folderPicker.close()
+          checkPickerClosed(folderPicker)
+          verify(panel.testView.testFolder.text.endsWith("/picked recordings"))
+          compare(panel.radio.recordings.settings.folder, originalFolder)
           panel.testView.testFolder.text = "relative-folder"; panel.testView.testOpenFolder.clicked()
           verify(panel.testView.localError.indexOf("absolute folder") >= 0)
           panel.testView.testFolder.text = storedFolder; panel.testView.localError = ""

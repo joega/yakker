@@ -180,6 +180,8 @@ def main():
   property alias testBackgroundRecording: backgroundRecordingButton
   property alias testOpenFolder: openFolderButton
   property alias testFolder: folderField
+  property alias testChooseFolder: chooseFolderButton
+  property alias testFolderDialog: folderDialog
   property alias testRefreshDraft: refreshDraftButton
   property bool testInterceptPlayback: false
   property string testPlayedId: ""
@@ -217,6 +219,9 @@ def main():
         metadata = plugin / "MetadataCard.qml"
         metadata.write_text(metadata.read_text().replace('  required property var radio', '''  property alias testBackup: backupButton
   property alias testExport: exportButton
+  property alias testImport: importButton
+  property alias testExportDialog: exportDialog
+  property alias testImportDialog: importDialog
   property alias testExpand: expandButton
   property alias testRestore: restoreButton
   property alias testHistory: history
@@ -226,6 +231,7 @@ def main():
   property alias testPreview: previewButton
   property alias testPreviewStart: previewStart
   property alias testSave: saveButton
+  property alias testSaveDialog: saveDialog
   required property var radio''', 1))
         clips = plugin / "ClipEditor.qml"
         clips.write_text(clips.read_text().replace('  required property var radio', '''  property alias testStart: startSlider
@@ -275,6 +281,8 @@ def main():
         qml = (SMOKE / ("metadata-recovery.qml" if args.metadata_recovery else "compact.qml" if args.compact else "recordings.qml")).read_text().replace('"__OUTPUT__/"', json.dumps(str(output) + "/"))
         qml = qml.replace('"__METADATA_EXPORT_URL__"', json.dumps((base / "metadata-export.json").as_uri()))
         qml = qml.replace('"__SUPPORT_EXPORT_URL__"', json.dumps((base / "support.txt").as_uri()))
+        qml = qml.replace('"__PICKED_FOLDER_URL__"', json.dumps((base / "picked recordings").as_uri()))
+        (base / "picked recordings").mkdir()
         qml = qml.replace('"__CLIP_EXPORT_URL__"', json.dumps((output / "fixture-clip.opus").as_uri()))
         (base / "shell.qml").write_text(qml)
         try:

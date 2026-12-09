@@ -21,6 +21,8 @@ Column {
   readonly property bool storageDirty: folderField.text !== storageDraftFolder || capField.text !== storageDraftCap
   readonly property string uiFontFamily: "Adwaita Sans"
   property var ensureVisible: function(item) {}
+  required property var presentPicker
+  property bool pickerOpen: false
   signal back()
   signal playbackShortcut(string text)
   signal storageClosed()
@@ -1482,7 +1484,11 @@ Column {
           foreground: Qt.alpha(root.foreground, 0.8)
           focusable: true
           onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
-          onClicked: { const url = root.folderUrl(folderField.text); if (url) folderDialog.currentFolder = url; folderDialog.open() }
+          onClicked: {
+            const url = root.folderUrl(folderField.text)
+            if (url) folderDialog.currentFolder = url
+            root.presentPicker(folderDialog, chooseFolderButton)
+          }
         }
         Radio.FocusButton {
           id: openFolderButton
@@ -1566,6 +1572,8 @@ Column {
       foreground: root.foreground
       ensureVisible: root.ensureVisible
       pathFromUrl: root.pathFromFolderUrl
+      presentPicker: root.presentPicker
+      pickerOpen: root.pickerOpen
     }
     Column {
       width: parent.width
@@ -1634,6 +1642,7 @@ Column {
       foreground: root.foreground
       ensureVisible: root.ensureVisible
       pathFromUrl: root.pathFromFolderUrl
+      presentPicker: root.presentPicker
     }
     Radio.BackupCard {
       id: backupSettings

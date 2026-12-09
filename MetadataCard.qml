@@ -10,6 +10,7 @@ Column {
   property color foreground: Commons.Color.foreground
   property var ensureVisible: function(item) {}
   property var pathFromUrl: function(url) { return "" }
+  required property var presentPicker
   readonly property var metadata: (radio.recordings || {}).metadata || ({backups:[],keep:8})
   readonly property var preview: metadata.preview || null
   property bool expanded: false
@@ -98,7 +99,7 @@ Column {
       id: exportButton
       text: "Export…"
       enabled: backupButton.enabled
-      onClicked: exportDialog.open()
+      onClicked: root.presentPicker(exportDialog, exportButton)
     }
     Action {
       id: expandButton
@@ -137,7 +138,7 @@ Column {
       id: importButton
       text: "Import metadata file…"
       enabled: root.canRestore && !root.busy
-      onClicked: importDialog.open()
+      onClicked: root.presentPicker(importDialog, importButton)
     }
     Column {
       width: parent.width
