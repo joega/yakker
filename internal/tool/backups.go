@@ -472,7 +472,7 @@ func (u *updater) startupBackups(ctx context.Context) BackupSummary {
 	// QML also waits for readiness, but the helper independently verifies that
 	// the running controller matches the installed version before deleting files.
 	readyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	err = u.desktop.Ready(readyCtx, base.Installed)
+	err = u.desktop.Ready(readyCtx, base.Installed, false)
 	cancel()
 	if err != nil {
 		result.Retry = true

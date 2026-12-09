@@ -43,6 +43,7 @@ type supportSnapshot struct {
 	Player     string `json:"player"`
 	Encoder    string `json:"encoder"`
 	Recorder   string `json:"recorder"`
+	Background string `json:"background"`
 	Storage    string `json:"storage"`
 	Update     string `json:"update"`
 	Recovery   string `json:"recovery"`
@@ -65,7 +66,7 @@ var supportVersion = regexp.MustCompile(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$`)
 // Both preview and export render the same frozen snapshot. Treat even a saved
 // snapshot as untrusted: only known codes and a numeric version can be rendered.
 func renderSupport(s *supportSnapshot) ([]supportCheck, string) {
-	checks := make([]supportCheck, 0, 10)
+	checks := make([]supportCheck, 0, 11)
 	add := func(label string, code *string, choices map[string]supportAdvice) {
 		advice, ok := choices[*code]
 		if !ok {
@@ -105,6 +106,18 @@ func renderSupport(s *supportSnapshot) ([]supportCheck, string) {
 		"index":       {"Index needs attention", "Review Recording metadata in Settings → Storage. Preview a known-good backup before restoring."},
 		"backup":      {"Backup needs attention", "Check write access and free space for Yakker’s data directory. Try Back up now again."},
 		"issue":       {"Recorder reported an issue", "Review the affected entry in Library and check recording tools and storage below."},
+	})
+	add("Background recording", &s.Background, map[string]supportAdvice{
+		"off":          {"Off", ""},
+		"running":      {"Service running", ""},
+		"starting":     {"Service starting", "Wait for the recorder to reconnect, then refresh."},
+		"stopped":      {"Service stopped", "Choose Retry background service in Settings → Storage."},
+		"failed":       {"Service failed", "Choose Retry background service. If it fails again, save a support report."},
+		"missing":      {"Service missing", "Choose Retry background service to register and start it again."},
+		"unreachable":  {"Service unreachable", "Check that your systemd user session is available, then choose Retry background service."},
+		"masked":       {"Service masked", "Unmask the Yakker user service before retrying, or disable background recording in Storage."},
+		"incompatible": {"Incompatible recorder version", "Use a widget compatible with the installed recorder. To replace the recorder, disable and re-enable it while idle."},
+		"settings":     {"Service settings unreadable", "Check access to Yakker’s data directory before retrying."},
 	})
 	add("Recording storage", &s.Storage, map[string]supportAdvice{
 		"ready":        {"Folder accessible and above the free-space reserve", ""},
@@ -202,7 +215,8 @@ func collectSupport(ctx context.Context, root string, in supportInput) (supportS
 	result := supportSnapshot{
 		Version: u.base().Installed, Controller: "disconnected", Playback: in.Playback,
 		Player: "found", Encoder: "ready", Recorder: in.Recorder, Storage: supportStorage(in),
-		Update: in.Update, Recovery: supportRecovery(u, in.RecoveryNeeded), Recent: in.RecentFailure,
+		Background: u.background.Diagnostic(ctx),
+		Update:     in.Update, Recovery: supportRecovery(u, in.RecoveryNeeded), Recent: in.RecentFailure,
 	}
 	if in.ControllerReady {
 		result.Controller = "ready"

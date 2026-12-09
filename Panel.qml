@@ -250,7 +250,7 @@ Ui.Panel {
       Qt.callLater(function() { addStationButton.forceActiveFocus() })
     } else closeSettings()
   }
-  function selectSettingsTab(section, keepTabFocus) {
+  function selectSettingsTab(section, keepTabFocus, storageFocus) {
     if (stationMutationPending || recordingsView.pending) return
     settingsTab = section
     cursor = section === "listening" ? 30 : -1
@@ -266,15 +266,15 @@ Ui.Panel {
         root.cursor = 30 + ["listening", "storage", "alerts", "stations"].indexOf(section)
         settingsTabs.itemAt(root.cursor - 30).forceActiveFocus()
       }
-      else if (section === "storage") recordingsView.focusStorage()
+      else if (section === "storage") recordingsView.focusStorage(storageFocus)
       else if (section === "alerts") recordingsView.focusNotifications()
       else if (section === "stations") (stationEditorOpen ? stationName : addStationButton).forceActiveFocus()
       else { cursor = 30; keyCatcher.forceActiveFocus() }
     })
   }
-  function openSettingsStorage() {
+  function openSettingsStorage(section) {
     if (!settingsOpen) openSettings()
-    selectSettingsTab("storage")
+    selectSettingsTab("storage", false, section)
   }
   function finishSettingsStorage() {
     // Standalone library storage returns to its library; tabbed settings stay put.
@@ -716,7 +716,7 @@ Ui.Panel {
               onBack: root.settingsOpen ? root.closeSettings() : root.showPlayer()
               onPlaybackShortcut: text => root.playbackShortcut(text)
               onStorageClosed: root.finishSettingsStorage()
-              onRequestStorage: root.openSettingsStorage()
+              onRequestStorage: section => root.openSettingsStorage(section)
             }
             Column {
               id: settingsView

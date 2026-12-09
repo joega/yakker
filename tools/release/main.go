@@ -26,6 +26,7 @@ import (
 )
 
 var bundleFiles = []string{
+	"recording-protocol.json",
 	"DiagnosticsCard.qml",
 	"MetadataCard.qml",
 	"tools/native-ui-ci.md",

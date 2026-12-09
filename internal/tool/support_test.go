@@ -15,11 +15,66 @@ func supportFixture(t *testing.T) string {
 	root := t.TempDir()
 	t.Setenv("HOME", root)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "state"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(root, "runtime"))
 	t.Setenv("PATH", root)
 	if err := os.WriteFile(filepath.Join(root, "manifest.json"), []byte(`{"id":"io.github.joega.yakker","version":"1.10.0"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	return root
+}
+
+func TestSupportRedactsBackgroundUnitDiagnostics(t *testing.T) {
+	root := supportFixture(t)
+	prefs := filepath.Join(root, "data/yakker/background/preferences.json")
+	if err := os.MkdirAll(filepath.Dir(prefs), 0700); err != nil {
+		t.Fatal(err)
+	}
+	manager := filepath.Join(root, "systemctl")
+	private := "https://tester:private-unit-credential@example.invalid/stream"
+	for _, test := range []struct {
+		name, health, active, result, prefs, report string
+	}{
+		{"stopped", "stopped", "inactive", "success", `{"enabled":true,"protocol":1}`, "Service stopped"},
+		{"failed", "failed", "failed", "exit-code", `{"enabled":true,"protocol":1}`, "Service failed"},
+		{"start limit", "failed", "failed", "start-limit-hit", `{"enabled":true,"protocol":1}`, "Service failed"},
+		{"starting", "starting", "activating", "signal", `{"enabled":true,"protocol":1}`, "Service starting"},
+		{"mismatch", "incompatible", "active", "success", `{"enabled":true,"protocol":999}`, "Incompatible recorder version"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := os.WriteFile(prefs, []byte(test.prefs), 0600); err != nil {
+				t.Fatal(err)
+			}
+			script := "#!/bin/sh\nprintf '%s\\n' 'LoadState=loaded' 'ActiveState=" + test.active +
+				"' 'Result=" + test.result + "' 'Ignored=" + private + "'\nprintf '%s\\n' '" + private + "' >&2\n"
+			if err := os.WriteFile(manager, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			var preview bytes.Buffer
+			if err := Support(t.Context(), root, []string{"--preview"}, strings.NewReader(`{"controllerReady":true}`), &preview); err != nil {
+				t.Fatal(err)
+			}
+			var response struct {
+				Snapshot supportSnapshot
+				Report   string
+			}
+			if err := json.Unmarshal(preview.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if response.Snapshot.Background != test.health || !strings.Contains(response.Report, "Background recording: "+test.report) {
+				t.Fatalf("incorrect background diagnosis: %+v", response)
+			}
+			next := filepath.Join(t.TempDir(), "report.txt")
+			req := jsonBytes(t, map[string]any{"path": next, "snapshot": response.Snapshot})
+			if err := Support(t.Context(), root, []string{"--save"}, bytes.NewReader(req), &bytes.Buffer{}); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := os.ReadFile(next)
+			if err != nil || string(saved) != response.Report || strings.Contains(preview.String(), "private-unit-credential") || strings.Contains(string(saved), private) {
+				t.Fatal("support export did not preserve redaction and the preview", err)
+			}
+		})
+	}
 }
 
 func TestSupportActionsForMissingDependenciesAndFailedRecovery(t *testing.T) {
@@ -115,7 +170,7 @@ func TestSupportRejectsUnrecognizedSnapshotTextAndOversizedInput(t *testing.T) {
 		t.Fatal("preview leaked unrecognized values")
 	}
 	snapshot := supportSnapshot{Version: private, Controller: private, Playback: private, Player: private,
-		Encoder: private, Recorder: private, Storage: private, Update: private, Recovery: private, Recent: private}
+		Encoder: private, Recorder: private, Background: private, Storage: private, Update: private, Recovery: private, Recent: private}
 	_, report := renderSupport(&snapshot)
 	if strings.Contains(report, "sensitive") {
 		t.Fatal("renderer leaked unrecognized values")

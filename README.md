@@ -174,12 +174,17 @@ Restoring an older index hides recordings added since that backup.
 
 Open **Settings → Listening → App updates** to see the installed version, check
 for a release, or choose **Update and restart**. The bar tooltip also announces
-an available update. Updates restart the Omarchy shell; finish active recordings
-and stop listening first. A capture due within three minutes, including pre-roll,
-also postpones installation. The update controls show the reason and disable
-installation while a hold applies. The helper asks the controller for a fresh
-hold check before downloading and reserves an idle window again before replacing
-files, so a schedule that becomes due during a download remains protected.
+an available update. Stop listening before updating because updates restart the
+Omarchy shell. Shell-owned recordings hold updates while a capture is active or
+due within three minutes, including pre-roll. The helper checks before
+downloading and reserves an idle window before replacing files. The update
+controls show the reason while a hold applies.
+
+With [background recording](#background-recording) running, compatible widget
+updates and rollbacks leave the recorder and its captures running. The updater
+checks both versions against the installed service's recording protocol before
+activation. To restore an incompatible version, finish any active recordings
+and disable background recording first.
 
 Daily checks are on by default while the widget runs. Turn **Daily checks**
 off in the same section to check only when asked. Checks read the official GitHub
@@ -354,12 +359,49 @@ such as unavailable recording tools, a storage limit, or a pending update.
 Readiness reflects current conditions. Station availability and overlapping
 captures may change before the next recording starts.
 
+If the latest attempt for a schedule was missed, **Schedules** shows the
+capture date and reason. **Library** keeps that reason with the missed recording.
+Common causes link to the relevant storage controls or diagnostics. When the
+background service is unreachable, use **Retry background service**.
+
 Turn on **Settings → Storage → Prevent sleep while recording** to request sleep
 protection during scheduled and manual captures. It is off by default. Yakker
 shows whether protection is active or unavailable and releases it after the
 last capture ends. Keep the computer awake until a capture starts. Sleep
 protection uses systemd-logind and can be bypassed by system policy or a forced
 suspend.
+
+### Background recording
+
+Enable **Settings → Storage → Background recording** to keep scheduled and
+manual captures running when you close Yakker, restart the Omarchy shell, or
+remove the widget. Yakker reconnects to the same recordings when it opens again.
+The service starts with your systemd user session and uses your existing
+schedules, storage settings, and sleep protection preference. Keep the
+computer awake until a scheduled capture starts.
+
+If the recorder crashes, systemd restarts it. Yakker keeps any playable audio
+and continues with a linked recording part when there is time left in the
+original capture window.
+
+Switch recording modes after active captures and any imminent recording
+windows finish. To switch sooner, use **Stop capture** to retain the current
+audio and pause any upcoming schedules. If the service is unreachable, use
+**Retry background service** in Storage. Yakker waits for the selected recorder
+to reconnect before running schedules.
+
+Use `yakker background status` or `yakker background disable` to manage the
+service from a terminal. The service keeps a copy of the controller so you can
+check its status or disable it after removing the widget.
+
+```sh
+"${XDG_DATA_HOME:-$HOME/.local/share}/yakker/background/yakker-controller" --background status
+"${XDG_DATA_HOME:-$HOME/.local/share}/yakker/background/yakker-controller" --background disable
+```
+
+Disable background recording before downgrading to a Yakker version without
+service support. Disabling and then enabling it while idle installs the
+controller from the current widget version.
 
 ### Library and recovered shows
 
@@ -488,9 +530,13 @@ catalogue. See `./yakker tui --help` or `./yakker listen --help` for all options
 Open **Settings → Storage → Diagnostics** and choose **Check app health** for
 controller, playback, recording tools, storage, and update recovery checks.
 Each problem includes a suggested next step. **Refresh** takes a new snapshot.
+Background recording diagnostics distinguish a stopped or failed service from
+an incompatible recorder version. **Retry background service** is available
+for restartable failures.
 **Preview report** shows the text you can save with **Save report…**. The report
 uses fixed status descriptions and leaves out private paths, station names,
-stream URLs and raw logs. The latest issue reflects the current Yakker session.
+stream URLs and raw logs, including the systemd journal. The latest issue
+reflects the current Yakker session.
 
 - **No sound:** check Yakker's volume/mute and your system output. Playback status
   does not guarantee sound is reaching the speakers.
@@ -513,9 +559,10 @@ omarchy plugin disable io.github.joega.yakker
 omarchy plugin remove io.github.joega.yakker --yes
 ```
 
-Disabling the last widget stops listening and interrupts captures. Removal also
-deletes the installed plugin; audio files, schedules, custom stations, and the
-source checkout remain.
+Disabling the last widget stops listening and interrupts shell-owned captures.
+An enabled [background recording service](#background-recording) keeps running
+after widget removal. Removal deletes the installed plugin and preserves audio
+files, schedules, custom stations, and the source checkout.
 
 ## Build checks
 
@@ -537,9 +584,11 @@ and [native UI / screenshot guide](docs/screenshots.md).
 
 CI also runs the full and compact native UI suites plus corrupt-index recovery
 on a pinned Omarchy 4.6.0 / Qt 6.12.1 / Quickshell runtime, with isolated HOME/XDG,
-local audio and silent playback. Recording-recovery acceptance uses isolated
-controllers and local streams. Logs, screenshots and reports are retained for
-failed runs. See [the native CI guide](tools/native-ui-ci.md).
+local audio and silent playback. Upgrade acceptance exercises compatible
+updates and rollbacks while a separate recorder captures a local stream.
+Recording recovery and background recording also run against isolated data
+and local streams. CI retains logs,
+screenshots, and reports for failed runs. See [the native CI guide](tools/native-ui-ci.md).
 
 ## Privacy and licensing
 

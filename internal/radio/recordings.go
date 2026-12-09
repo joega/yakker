@@ -11,27 +11,6 @@ import (
 	"github.com/joega/yakker/internal/recording"
 )
 
-func (r *controller) openRecorder() {
-	cfg := recording.Config{}
-	if r.cfg.RecordingConfig != nil {
-		cfg = *r.cfg.RecordingConfig
-	}
-	manager, err := recording.Open(cfg)
-	if err != nil {
-		r.state.Recordings = &recording.Snapshot{Error: "Recording storage could not be opened. Check the data folder and restart Yakker.", Schedules: []recording.Schedule{}, Recordings: []recording.Recording{}}
-		return
-	}
-	r.recorder = manager
-	r.refreshRecordings()
-}
-
-func (r *controller) refreshRecordings() {
-	if r.recorder != nil {
-		snapshot := r.recorder.Snapshot()
-		r.state.Recordings = &snapshot
-	}
-}
-
 func decodeRecordingField(data map[string]json.RawMessage, field string, target any) error {
 	raw := data[field]
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
@@ -68,8 +47,8 @@ func (r *controller) resolveRecordingStation(schedule *recording.Schedule, refre
 			}
 		}
 	}
-	if r.recorder != nil {
-		for _, saved := range r.recorder.Snapshot().Schedules {
+	if r.state.Recordings != nil {
+		for _, saved := range r.state.Recordings.Schedules {
 			if saved.ID == schedule.ID && saved.StationID == schedule.StationID {
 				schedule.StationName, schedule.StreamURL = saved.StationName, saved.StreamURL
 				return nil
@@ -116,28 +95,20 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 	if err := decodeRecordingField(data, "revision", &revision); err != nil {
 		return err
 	}
+	req := recording.Request{Action: action, Revision: revision}
 	switch action {
 	case "metadataBackup":
-		return r.recorder.MetadataBackup()
 	case "metadataExport", "metadataPreview", "metadataRestore":
 		if (action == "metadataPreview" || action == "metadataRestore") && r.state.Wanted {
 			return errors.New("Stop listening before restoring recording metadata.")
 		}
-		var path, id, token string
-		for key, destination := range map[string]*string{"path": &path, "backupId": &id, "token": &token} {
+		for key, destination := range map[string]*string{"path": &req.Path, "backupId": &req.BackupID, "token": &req.Token} {
 			if _, present := data[key]; present {
 				if err := decodeRecordingField(data, key, destination); err != nil {
 					return err
 				}
 			}
 		}
-		if action == "metadataExport" {
-			return r.recorder.MetadataExport(path)
-		}
-		if action == "metadataPreview" {
-			return r.recorder.MetadataPreview(path, id)
-		}
-		return r.recorder.MetadataRestore(token)
 	case "startRecording":
 		var stationID string
 		var minutes int
@@ -154,13 +125,13 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 		if err := r.resolveRecordingStation(&schedule, true); err != nil {
 			return err
 		}
-		return r.recorder.StartNow(revision, schedule, time.Duration(minutes)*time.Minute)
+		req.Schedule, req.Minutes = &schedule, minutes
 	case "recordingSettings":
 		var settings recording.Settings
 		if err := decodeRecordingField(data, "settings", &settings); err != nil {
 			return err
 		}
-		return r.recorder.SetSettings(revision, settings)
+		req.Settings = &settings
 	case "upsertSchedule":
 		var schedule recording.Schedule
 		if err := decodeRecordingField(data, "schedule", &schedule); err != nil {
@@ -168,7 +139,7 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 		}
 		if schedule.ID != "" {
 			found := false
-			for _, saved := range r.recorder.Snapshot().Schedules {
+			for _, saved := range r.state.Recordings.Schedules {
 				if saved.ID == schedule.ID {
 					found = true
 					break
@@ -188,24 +159,20 @@ func (r *controller) applyRecordingCommand(action string, data map[string]json.R
 		if err := r.resolveRecordingStation(&schedule, refresh); err != nil {
 			return err
 		}
-		return r.recorder.UpsertSchedule(revision, schedule)
+		req.Schedule = &schedule
 	case "deleteSchedule", "stopRecording", "deleteRecording":
 		var id string
 		if err := decodeRecordingField(data, "id", &id); err != nil {
 			return err
 		}
-		if action == "deleteSchedule" {
-			return r.recorder.DeleteSchedule(revision, id)
-		}
-		if action == "stopRecording" {
-			return r.recorder.StopRecording(revision, id)
-		}
-		if r.state.Wanted && r.state.PlaybackKind == "recording" && r.state.RecordingID == id {
+		if action == "deleteRecording" && r.state.Wanted && r.state.PlaybackKind == "recording" && r.state.RecordingID == id {
 			return errors.New("Stop playback before deleting this recording.")
 		}
-		return r.recorder.DeleteRecording(revision, id)
+		req.ID = id
+	default:
+		return errors.New("Unknown recording command")
 	}
-	return errors.New("Unknown recording command")
+	return r.recordingRequest(req)
 }
 
 func (r *controller) playRecordingCommand(data map[string]json.RawMessage) error {
@@ -222,18 +189,20 @@ func (r *controller) playRecordingCommand(data map[string]json.RawMessage) error
 			return err
 		}
 	}
-	item, path, err := r.recorder.RecordingPath(id)
+	req := recording.Request{Action: "recordingPath", ID: id}
+	_, err := r.recorder.Request(req)
 	if err != nil {
 		return err
 	}
 	r.stop()
 	// Stopping may have just checkpointed this same recording.
-	item, path, err = r.recorder.RecordingPath(id)
+	reply, err := r.recorder.Request(req)
 	if err != nil {
 		return err
 	}
+	item, path := reply.Recording, reply.Path
 	if fromStart {
-		if err := r.recorder.SetPlaybackPosition(id, 0); err != nil {
+		if err := r.recordingRequest(recording.Request{Action: "playbackProgress", ID: id}); err != nil {
 			return err
 		}
 		item.ResumePosition = 0
@@ -330,7 +299,7 @@ func (r *controller) checkpoint(force, completed bool) {
 		completed = true
 		position = 0
 	}
-	if err := r.recorder.SetPlaybackProgress(r.state.RecordingID, position, completed); err != nil {
+	if err := r.recordingRequest(recording.Request{Action: "playbackProgress", ID: r.state.RecordingID, Position: position, Completed: completed}); err != nil {
 		r.state.PlaybackProgressError = head("Unable to save playback position: "+err.Error(), 240)
 		return
 	}

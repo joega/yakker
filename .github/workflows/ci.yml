@@ -35,7 +35,7 @@ jobs:
       - name: Check local recording-audit helpers
         run: |
           python3 tools/test-scheduled-recordings-unit.py
-          python3 -m py_compile tools/test-scheduled-recordings.py tools/test-recording-recovery.py
+          python3 -m py_compile tools/test-scheduled-recordings.py tools/test-recording-recovery.py tools/test-background-recording.py
       - name: Format, vet, module verification, race and real-player tests
         env:
           YAKKER_TEST_REAL_MPV: '1'
@@ -54,6 +54,9 @@ jobs:
       - name: Recording recovery acceptance with isolated data
         if: matrix.go == '1.27.x'
         run: python3 -u tools/test-recording-recovery.py --output build/recording-recovery-ci
+      - name: Background capture across controller restarts
+        if: matrix.go == '1.27.x'
+        run: python3 -u tools/test-background-recording.py --output build/background-recording-ci
       - name: Retain recording recovery evidence
         if: always() && matrix.go == '1.27.x'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -62,6 +65,7 @@ jobs:
           path: |
             build/recording-recovery-ci/
             build/upgrade-acceptance-ci/
+            build/background-recording-ci/
           retention-days: 7
           if-no-files-found: warn
       - name: Build release archives for Linux

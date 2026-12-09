@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/joega/yakker/internal/recording"
 )
 
 type updateTransport func(*http.Request) (*http.Response, error)
@@ -102,7 +104,7 @@ func (d *fakeUpdateDesktop) Restart(context.Context) error {
 	}
 	return nil
 }
-func (d *fakeUpdateDesktop) Ready(_ context.Context, version string) error {
+func (d *fakeUpdateDesktop) Ready(_ context.Context, version string, _ bool) error {
 	if d.readyError && version == "1.9.0" {
 		return errors.New("new player did not start")
 	}
@@ -137,7 +139,8 @@ func newUpdateFixture(t *testing.T) *updateFixture {
 		t.Fatal(err)
 	}
 	f := &updateFixture{desktop: &fakeUpdateDesktop{root: target}}
-	f.u = &updater{root: target, target: target, stateDir: filepath.Join(t.TempDir(), "updates"), now: time.Now, desktop: f.desktop, validate: noValidation}
+	f.u = &updater{root: target, target: target, stateDir: filepath.Join(t.TempDir(), "updates"), now: time.Now, desktop: f.desktop, validate: noValidation,
+		background: recording.Background{DataDir: filepath.Join(t.TempDir(), "data")}}
 	f.payload = testUpdateArchive(t, testRuntime(t, updateArchitecture()))
 	f.pin = ReleasePin{SchemaVersion: 1, Tag: "v1.9.0", SourceCommit: strings.Repeat("a", 40), Archives: map[string]UpdateArchive{"amd64": {hashBytes(f.payload), int64(len(f.payload))}, "arm64": {hashBytes(f.payload), int64(len(f.payload))}}}
 	name := archiveName(f.pin.Tag, updateArchitecture())
@@ -238,6 +241,53 @@ func TestUpdateInstallsVerifiedBundleAndRetainsOriginal(t *testing.T) {
 		t.Fatal("source checkout changed", err)
 	}
 }
+func TestUpdateRejectsIncompatibleBackgroundWidget(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.check(t)
+	// The candidate fixture predates recording protocol support.
+	acceptanceWrite(t, filepath.Join(f.u.background.DataDir, "background", "preferences.json"), []byte(`{"enabled":true,"protocol":1}`), 0600)
+	original, err := digest(filepath.Join(f.u.target, ".local-source.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.u.apply(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "cannot use the enabled background recorder") {
+		t.Fatal("candidate without recorder support was accepted", err)
+	}
+	if current, err := digest(filepath.Join(f.u.target, ".local-source.json")); err != nil || current != original {
+		t.Fatal("incompatible archive replaced the installation", current, err)
+	}
+	if f.desktop.reserved != 0 || f.desktop.restarted != 0 {
+		t.Fatal("incompatible archive reached desktop activation", f.desktop)
+	}
+}
+
+func TestRecoveryRefusesLegacyRollbackWhileBackgroundRecordingIsEnabled(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.check(t)
+	if err := f.u.apply(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var tx updateTransaction
+	if err := f.u.readState("transaction.json", &tx); err != nil {
+		t.Fatal(err)
+	}
+	tx.Phase = "activated"
+	if err := f.u.writeState("transaction.json", tx); err != nil {
+		t.Fatal(err)
+	}
+	acceptanceWrite(t, filepath.Join(f.u.background.DataDir, "background", "preferences.json"), []byte(`{"enabled":true,"protocol":1}`), 0600)
+	err := f.u.recover(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "cannot use the enabled background recorder") {
+		t.Fatal("recovery tried to start an incompatible widget", err)
+	}
+	active, _ := digest(filepath.Join(f.u.target, ".local-source.json"))
+	backup, _ := digest(filepath.Join(tx.Backup, ".local-source.json"))
+	if active != tx.NewMarker || backup != tx.OldMarker || f.desktop.restarted != 1 || !f.u.pendingRecovery() {
+		t.Fatal("incompatible rollback touched the app, its backup, or the journal")
+	}
+}
+
 func TestUpdateRejectsUnsafeInputsBeforeReplacement(t *testing.T) {
 	for _, test := range []string{"checksum", "changed-pin", "edited", "extra", "symlink", "busy-recording", "dirty-build"} {
 		t.Run(test, func(t *testing.T) {

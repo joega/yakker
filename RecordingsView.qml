@@ -24,16 +24,17 @@ Column {
   signal back()
   signal playbackShortcut(string text)
   signal storageClosed()
-  signal requestStorage()
+  signal requestStorage(string section)
   spacing: Style.space(8)
   readonly property var snapshot: radio.recordings || ({})
   readonly property bool available: radio.ready && snapshot.available === true
   readonly property string readiness: !radio.ready ? "unavailable" : snapshot.schedulerReadiness || "checking"
+  readonly property string backgroundMode: radio.backgroundRecording
   readonly property string sleepProtection: !radio.recordingSleepProtection ? "off"
     : !radio.ready ? "unavailable" : snapshot.sleepProtection === "off" ? "starting" : snapshot.sleepProtection || "starting"
   readonly property var schedulerStatus: ({
     checking: ["Checking scheduler…", ""],
-    ready: ["Ready to record", "Keep Yakker running and the computer awake until capture starts."],
+    ready: ["Ready to record", backgroundMode === "running" ? "Keep the computer awake until capture starts. The shell can restart during a recording." : "Keep Yakker running and the computer awake until capture starts."],
     idle: ["No upcoming recordings", "Create or enable a schedule to queue a capture."],
     updating: ["Scheduler paused for update", "Wait for Yakker to finish restarting."],
     busy: ["All recording slots are in use", "Upcoming captures can start when a slot frees up."],
@@ -108,6 +109,14 @@ Column {
     return String(a.label || a.stationName).localeCompare(String(b.label || b.stationName))
   })
   readonly property int upcomingCount: sortedSchedules.filter(function(s) { return s.enabled && !!s.nextStart }).length
+  readonly property var latestAttempts: {
+    const bySchedule = Object.create(null)
+    for (const row of snapshot.recordings || []) {
+      const prior = bySchedule[row.scheduleId]
+      if (!prior || row.plannedStart > prior.plannedStart) bySchedule[row.scheduleId] = row
+    }
+    return bySchedule
+  }
   onSortedSchedulesChanged: syncRows(scheduleRows, sortedSchedules)
   ListModel { id: scheduleRows; dynamicRoles: true }
   ListModel { id: libraryRows; dynamicRoles: true }
@@ -203,6 +212,32 @@ Column {
     Accessible.checkable: true
     Accessible.checked: checked
     onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
+  }
+  component MissedRecordingNote: Column {
+    required property var recording
+    property bool inSchedules: false
+    readonly property var guidance: root.missedGuidance(recording)
+    width: parent.width
+    spacing: Style.space(4)
+    visible: !!guidance
+    FieldLabel {
+      text: parent.guidance ? (parent.inSchedules ? "Last missed · " + root.shortDateText(parent.recording.plannedStart) + "\n" : "") + parent.guidance.title : ""
+      color: Commons.Color.urgent
+    }
+    Hint { text: parent.guidance ? parent.guidance.detail : "" }
+    Radio.FocusButton {
+      objectName: "missedRecordingAction"
+      visible: !!text
+      width: Math.min(implicitWidth, parent.width)
+      text: parent.guidance ? root.missedActionLabel(parent.guidance.action, parent.inSchedules) : ""
+      enabled: !root.pending && root.radio.ready
+      fontSize: Style.fontPx(1)
+      horizontalPadding: Style.space(6)
+      foreground: root.foreground
+      focusable: true
+      onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
+      onClicked: root.followMissedAction(parent.guidance.action, parent.recording)
+    }
   }
 
   function activate() {
@@ -320,7 +355,52 @@ Column {
     storageFeedback = ""
     storageEditing = true; localError = ""; focusItem(storageSection === "alerts" ? recordingAlertsToggle : folderField)
   }
-  function focusStorage() { focusItem(folderField) }
+  function focusStorage(section) {
+    if (section === "diagnostics") diagnosticsSettings.focusCheck()
+    else if (section === "background") focusItem(backgroundRetryButton.visible ? backgroundRetryButton : backgroundRecordingButton)
+    else focusItem(folderField)
+  }
+  function openStorage(section) {
+    if (embedded) requestStorage(section || "")
+    else { beginStorage(); focusStorage(section) }
+  }
+  function missedGuidance(recording) {
+    if (!recording || recording.status !== "missed") return null
+    const reason = String(recording.reason || "")
+    if (reason === "library storage cap reached")
+      return {title: "Recording library limit reached", detail: "Free space in the Library or raise its limit before the next capture.", action: "storage"}
+    if (reason === "free-space reserve reached")
+      return {title: "Recording drive was low on space", detail: "Free disk space or choose a folder on a drive with more space.", action: "storage"}
+    if (reason === "recording folder is unavailable or unwritable" || reason === "cannot inspect recording free space")
+      return {title: "Recording folder was unavailable", detail: "Check that the drive is mounted and writable, or choose another folder.", action: "storage"}
+    if (reason === "scheduled interval elapsed while plugin was unavailable" || reason.startsWith("plugin unavailable for more than"))
+      return {title: "Recorder unavailable during the capture window", detail: "Keep the computer awake when a capture is due. Background recording can keep capturing through shell restarts.", action: "background"}
+    if (reason === "simultaneous recording limit reached")
+      return {title: "All recording slots were in use", detail: "Check for overlapping shows and adjust their start, end, or padding times.", action: "schedule"}
+    if (reason.startsWith("recording encoder unavailable") || reason.startsWith("recording probe unavailable"))
+      return {title: "Recording tools were unavailable", detail: "Check FFmpeg, libopus, and FFprobe before the next capture.", action: "diagnostics"}
+    if (reason === "start time does not exist because of a timezone transition" || reason === "end time does not exist or is not after start")
+      return {title: "The scheduled time was unavailable", detail: "Check the saved timezone and choose times outside the clock change.", action: "schedule"}
+    return {title: "Recording missed", detail: reason || "No reason was saved for this capture.", action: ""}
+  }
+  function missedActionLabel(action, inSchedules) {
+    if (action === "storage") return "Open recording storage"
+    if (action === "diagnostics") return "Check recording tools"
+    if (action === "background") return backgroundMode === "unavailable" ? "Retry background service" : "Background recording settings"
+    if (action === "schedule" && available && !inSchedules) return "Review schedules"
+    return ""
+  }
+  function followMissedAction(action, recording) {
+    if (action === "background" && backgroundMode === "unavailable") {
+      radio.changeBackgroundRecording("retry")
+    } else if (action === "schedule") {
+      const rule = sortedSchedules.find(function(s) { return s.id === recording.scheduleId })
+      if (rule) beginEdit(rule)
+      else { tab = "schedules"; activate() }
+    } else {
+      openStorage(action)
+    }
+  }
   function focusNotifications() { focusItem(recordingAlertsToggle) }
   function beginNow() {
     if (pending || !available) return
@@ -560,17 +640,17 @@ Column {
     width: parent.width
     visible: !root.available || !!root.snapshot.error
     title: root.available ? "Recording needs attention" : "Recordings unavailable"
-    description: root.available ? "Check the details, then review your recording storage settings." : "Yakker can’t load the recording library right now. Return to the player and try again later."
+    description: root.backgroundMode === "unavailable" ? "Scheduled captures need the background service to reconnect." : root.available ? "Check the details, then review your recording storage settings." : "Yakker can’t load the recording library right now. Return to the player and try again later."
     iconName: "folder"
     iconColor: Commons.Color.urgent
     foreground: root.foreground
-    actionText: root.available && root.viewMode !== "storage" ? "Storage settings" : ""
-    actionEnabled: !root.pending
+    actionText: root.backgroundMode === "unavailable" ? "Retry background service" : root.available && root.viewMode !== "storage" ? "Storage settings" : ""
+    actionEnabled: !root.pending && root.radio.ready
     secondaryText: "Return to player"
     secondaryEnabled: !root.pending
-    detailText: root.snapshot.error || (!root.radio.ready ? "Recording manager disconnected." : "Recording manager unavailable.")
+    detailText: root.radio.backgroundError || root.snapshot.error || (!root.radio.ready ? "Recording manager disconnected." : "Recording manager unavailable.")
     ensureVisible: root.ensureVisible
-    onAction: root.embedded ? root.requestStorage() : root.beginStorage()
+    onAction: root.backgroundMode === "unavailable" ? root.radio.changeBackgroundRecording("retry") : root.openStorage()
     onSecondary: root.back()
   }
   Text { id: localErrorText; width: parent.width; visible: root.localError.length > 0; text: root.localError; textFormat: Text.PlainText; color: Commons.Color.urgent; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
@@ -663,6 +743,11 @@ Column {
         }
         Hint { text: root.repeatText(scheduleRow.rowData) + (scheduleRow.upcoming ? "" : " · " + root.scheduleTimeText(scheduleRow.rowData.startTime) + "–" + root.scheduleTimeText(scheduleRow.rowData.endTime)) + " · " + scheduleRow.rowData.timezone }
         Hint { visible: scheduleRow.upcoming && !!(scheduleRow.rowData.preRollSeconds || scheduleRow.rowData.postRollSeconds); text: "Captures " + root.occurrenceText(scheduleRow.rowData.nextCaptureStart, scheduleRow.rowData.nextCaptureEnd, true); font.pixelSize: Style.fontPx(0.917) }
+        MissedRecordingNote {
+          id: scheduleMissed
+          recording: root.latestAttempts[scheduleRow.rowData.id] || null
+          inSchedules: true
+        }
         Radio.FocusButton {
           id: scheduleEditButton
           text: "Edit schedule"
@@ -805,7 +890,7 @@ Column {
         focusable: true
         onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
         enabled: root.available && !root.pending
-        onClicked: root.embedded ? root.requestStorage() : root.beginStorage()
+        onClicked: root.openStorage()
       }
     }
     Grid {
@@ -947,7 +1032,8 @@ Column {
             background: Rectangle { radius: height / 2; color: Qt.alpha(root.foreground, 0.14) }
             contentItem: Item { Rectangle { width: parent.width * listeningProgress.visualPosition; height: parent.height; radius: height / 2; color: Commons.Color.accent } }
           }
-          Text { width: parent.width; text: recordRow.progressLabel; textFormat: Text.PlainText; color: recordRow.capturing ? Commons.Color.urgent : recordRow.playingHere ? Commons.Color.accent : root.foreground; opacity: recordRow.playingHere || recordRow.capturing ? 1 : 0.8; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
+          Text { width: parent.width; visible: !libraryMissed.visible; text: recordRow.progressLabel; textFormat: Text.PlainText; color: recordRow.capturing ? Commons.Color.urgent : recordRow.playingHere ? Commons.Color.accent : root.foreground; opacity: recordRow.playingHere || recordRow.capturing ? 1 : 0.8; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
+          MissedRecordingNote { id: libraryMissed; recording: recordRow.grouped ? null : recordRow.rowData }
         }
         Flow {
           width: parent.width
@@ -1018,7 +1104,8 @@ Column {
                 FieldLabel { text: "Part " + (partRow.index + 1) + " · " + root.statusText(partRow.modelData.status) }
                 Hint { text: root.recordingRangeText(partRow.modelData.startedAt, partRow.modelData.endedAt, partRow.active); font.pixelSize: Style.fontPx(0.917) }
                 Hint { text: partRow.active ? "Recording live audio" : !partRow.modelData.playable ? "Audio unavailable" : root.partProgress(partRow.modelData) }
-                Hint { visible: !!partRow.modelData.reason; text: partRow.modelData.reason || ""; font.pixelSize: Style.fontPx(0.917) }
+                MissedRecordingNote { recording: partRow.modelData }
+                Hint { visible: !!partRow.modelData.reason && partRow.modelData.status !== "missed"; text: partRow.modelData.reason || ""; font.pixelSize: Style.fontPx(0.917) }
                 Hint { visible: root.confirmation === partRow.deleteKey; text: "Delete part " + (partRow.index + 1) + " and its audio file? Other parts are kept."; color: Commons.Color.urgent }
                 Flow {
                   width: parent.width
@@ -1098,7 +1185,7 @@ Column {
             Column {
               width: parent.width
               spacing: Style.space(4)
-              visible: !!recordRow.rowData.reason
+              visible: !!recordRow.rowData.reason && recordRow.rowData.status !== "missed"
               FieldLabel { text: "Recording note" }
               Hint { id: detailsReason; text: recordRow.rowData.reason || ""; color: Qt.alpha(root.foreground, 0.8) }
             }
@@ -1342,10 +1429,53 @@ Column {
         label: "Prevent sleep while recording"
         description: root.sleepStatus
         checked: root.radio.recordingSleepProtection
-        enabled: root.radio.ready
+        enabled: root.radio.ready && (root.backgroundMode === "off" || root.backgroundMode === "running")
         onClicked: root.radio.setRecordingSleepProtection(!checked)
       }
       Hint { text: "Applies to active captures. Scheduled recordings cannot wake this computer." }
+    }
+    Column {
+      width: parent.width
+      spacing: Style.space(6)
+      visible: root.backgroundMode !== ""
+      FieldLabel { text: "Background recording" }
+      Hint {
+        visible: root.backgroundMode !== "changing"
+        text: ({
+          off: "Keep scheduled and manual captures running through shell restarts while signed in.",
+          running: "Service running. Captures continue through shell restarts.",
+          unavailable: "The service is enabled but unreachable. Retry it or switch back to shell recording."
+        })[root.backgroundMode] || ""
+      }
+      Hint {
+        visible: Number(root.snapshot.activeCount) > 0 && root.backgroundMode !== "unavailable"
+        text: "Finish or stop active captures before switching modes."
+      }
+      Hint { visible: !!root.radio.backgroundError; text: root.radio.backgroundError }
+      Radio.FocusButton {
+        id: backgroundRecordingButton
+        width: Math.min(implicitWidth, parent.width)
+        text: root.backgroundMode === "changing" ? "Switching…" : root.backgroundMode === "off" ? "Enable background recording" : "Disable background recording"
+        enabled: root.radio.ready && root.backgroundMode !== "changing" && (root.backgroundMode === "unavailable" || Number(root.snapshot.activeCount) === 0)
+        foreground: root.foreground
+        fontFamily: root.uiFontFamily
+        focusable: true
+        opacity: enabled ? 1 : 0.45
+        onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
+        onClicked: root.radio.changeBackgroundRecording(root.backgroundMode === "off" ? "enable" : "disable")
+      }
+      Radio.FocusButton {
+        id: backgroundRetryButton
+        width: Math.min(implicitWidth, parent.width)
+        text: "Retry background service"
+        visible: root.backgroundMode === "unavailable"
+        enabled: root.radio.ready
+        foreground: root.foreground
+        fontFamily: root.uiFontFamily
+        focusable: true
+        onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
+        onClicked: root.radio.changeBackgroundRecording("retry")
+      }
     }
     Radio.MetadataCard {
       id: metadataSettings

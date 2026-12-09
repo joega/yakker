@@ -28,19 +28,25 @@ Keep the current shell-owned recorder available when the service is disabled.
 ## User controls and upgrades
 
 **Stop capture** stops one recording and retains playable partial audio.
-Pausing a schedule affects future runs. **Disable background recording** stops
-the service after explicit confirmation if captures are active and finalizes
-in-progress files without retrying those occurrences. With the widget available,
-hand future schedules back to the shell-owned recorder. **Remove widget**
-leaves an opted-in service running and exposes a separate way to manage it.
+Pausing a schedule affects future runs. **Disable background recording** waits
+for an idle handoff. If a capture is active, let it finish or use **Stop capture**
+before disabling. With the widget available, hand future schedules back to the
+shell-owned recorder. **Remove widget** leaves an opted-in service running.
+The installed service controller offers a terminal command to check or disable
+the service after widget removal.
 
 Enable and disable by handing off ownership while idle. If the service fails
 to start, report the failure and leave ownership unambiguous before offering
 a fallback. Keep the service executable under a stable, service-owned install
-path so replacing the plugin cannot interrupt a running recorder. Before
-defining an update protocol, test side-by-side compatible versions, upgrades
-with an active capture, and rollback when a new service cannot start. Any
-incompatible data migration needs a verified backup and an idle handoff.
+path so replacing the plugin cannot interrupt a running recorder. Managed
+widget bundles advertise their recording protocol in the verified inventory.
+While background recording is enabled, the updater verifies that both the new
+widget and its rollback target can use the configured service. Recovery checks
+the target again before restoring a backup. The updater reserves the widget
+without pausing the background scheduler, and waits for the restarted widget
+to reconnect. Replacing the service itself requires disabling and enabling it
+while idle. Any incompatible data migration needs a verified backup and an
+idle handoff.
 
 ## Acceptance before rollout
 
@@ -56,3 +62,15 @@ incompatible data migration needs a verified backup and an idle handoff.
 The first service iteration should start on login and stop with the user
 manager. Automatic wake and running after logout need separate design and
 acceptance checks.
+
+On an Omarchy desktop, the isolated test can use the real user manager.
+
+```sh
+python3 tools/test-background-recording.py --transient-systemd \
+  --controller ./yakker-controller --output /tmp/yakker-background-recording-qa
+```
+
+The test uses a uniquely named temporary unit, loopback audio, and private data.
+It kills the test recorder mid-capture and checks automatic restart, partial
+audio, and the occurrence ledger. The live shell and installed Yakker stay up.
+Login startup and a live shell restart are separate checks.

@@ -23,17 +23,18 @@ type updateDesktop interface {
 	Reserve(context.Context) error
 	Release(context.Context)
 	Restart(context.Context) error
-	Ready(context.Context, string) error
+	Ready(context.Context, string, bool) error
 }
 type shellUpdateDesktop struct{}
 type desktopUpdateStatus struct {
-	Ready, Wanted    bool
-	ActiveRecordings int
-	Version          string
-	ControllerSerial int64
-	UpdateHold       *string
-	UpdateReady      bool
-	UpdateError      string
+	Ready, Wanted       bool
+	ActiveRecordings    int
+	BackgroundRecording string
+	Version             string
+	ControllerSerial    int64
+	UpdateHold          *string
+	UpdateReady         bool
+	UpdateError         string
 }
 
 func updateCommand(ctx context.Context, name string, args ...string) (string, error) {
@@ -93,7 +94,7 @@ func (shellUpdateDesktop) Hold(ctx context.Context) error {
 			if s.UpdateHold == nil {
 				return errors.New("restart Yakker to load the update hold check before updating")
 			}
-			if s.Wanted || s.ActiveRecordings > 0 {
+			if s.Wanted || s.BackgroundRecording != "running" && s.ActiveRecordings > 0 {
 				return errors.New("stop listening and finish active recordings before updating")
 			}
 			if *s.UpdateHold != "" {
@@ -113,7 +114,7 @@ func (shellUpdateDesktop) Reserve(ctx context.Context) error {
 	if err != nil || !s.Ready {
 		return errors.New("open the installed widget before updating")
 	}
-	if s.Wanted || s.ActiveRecordings > 0 {
+	if s.Wanted || s.BackgroundRecording != "running" && s.ActiveRecordings > 0 {
 		return errors.New("stop listening and finish active recordings before updating")
 	}
 	if _, err = updateCommand(ctx, "omarchy-shell", "io.github.joega.yakker", "prepareUpdate"); err != nil {
@@ -142,11 +143,11 @@ func (shellUpdateDesktop) Restart(ctx context.Context) error {
 	_, err := updateCommand(ctx, "omarchy", "restart", "shell")
 	return err
 }
-func (shellUpdateDesktop) Ready(ctx context.Context, version string) error {
+func (shellUpdateDesktop) Ready(ctx context.Context, version string, background bool) error {
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		s, err := desktopStatus(ctx)
-		if err == nil && s.Ready && s.Version == version {
+		if err == nil && s.Ready && s.Version == version && (!background || s.BackgroundRecording == "running") {
 			return nil
 		}
 		if err = updateWait(ctx, 100*time.Millisecond); err != nil {
@@ -323,11 +324,16 @@ func (u *updater) apply(ctx context.Context) (err error) {
 	t := updateTransaction{Phase: "prepared", Owner: owner.Source, OldVersion: s.Installed, NewVersion: strings.TrimPrefix(pin.Tag, "v")}
 	t.OldMarker = originalMarker
 	reserved := false
+	var recorderLock *os.File
+	var recorderProtocol int
 	defer func() {
 		if reserved {
 			recovery, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			u.desktop.Release(recovery)
+		}
+		if recorderLock != nil {
+			_ = recorderLock.Close()
 		}
 	}()
 	_, err = stageUpdateInstall(bundle, u.target, owner.Source, files, func(stage string) error {
@@ -345,12 +351,22 @@ func (u *updater) apply(ctx context.Context) (err error) {
 		}
 		return err
 	}, func(backup string) error {
+		recorderLock, recorderProtocol, err = lockRecorderConfiguration(u.background)
+		if err != nil {
+			return err
+		}
 		marker, err := digest(filepath.Join(u.target, ".local-source.json"))
 		if err != nil || marker != t.OldMarker {
 			return errors.New("installed plugin changed during preparation; check for updates again")
 		}
 		if err := validateCompleteOwned(u.target, owner.Source); err != nil {
 			return err
+		}
+		if err := compatibleRecorder(bundle, recorderProtocol); err != nil {
+			return fmt.Errorf("the update is incompatible: %w", err)
+		}
+		if err := compatibleRecorder(u.target, recorderProtocol); err != nil {
+			return fmt.Errorf("the previous version must support safe rollback: %w", err)
 		}
 		if err := u.desktop.Reserve(ctx); err != nil {
 			return err
@@ -364,20 +380,20 @@ func (u *updater) apply(ctx context.Context) (err error) {
 	}
 	t.Phase = "activated"
 	if err = u.writeState("transaction.json", t); err != nil {
-		return u.rollback(t, err)
+		return u.rollback(t, err, recorderProtocol)
 	}
 	if err = u.progress(&s, "restarting"); err != nil {
-		return u.rollback(t, err)
+		return u.rollback(t, err, recorderProtocol)
 	}
 	if err = u.desktop.Restart(ctx); err == nil {
-		err = u.desktop.Ready(ctx, t.NewVersion)
+		err = u.desktop.Ready(ctx, t.NewVersion, recorderProtocol != 0)
 	}
 	if err != nil {
-		return u.rollback(t, err)
+		return u.rollback(t, err, recorderProtocol)
 	}
 	t.Phase = "complete"
 	if err = u.writeState("transaction.json", t); err != nil {
-		return u.rollback(t, err)
+		return u.rollback(t, err, recorderProtocol)
 	}
 	reserved = false
 	s.Installed = t.NewVersion
@@ -415,7 +431,7 @@ func (u *updater) validateTransaction(t updateTransaction) error {
 	}
 	return nil
 }
-func (u *updater) rollback(t updateTransaction, cause error) error {
+func (u *updater) rollback(t updateTransaction, cause error, recorderProtocol int) error {
 	if err := u.validateTransaction(t); err != nil {
 		return errors.Join(cause, err)
 	}
@@ -424,12 +440,18 @@ func (u *updater) rollback(t updateTransaction, cause error) error {
 		if err = validateCompleteOwned(u.target, t.Owner); err != nil {
 			return errors.Join(cause, err)
 		}
+		if err = compatibleRecorder(u.target, recorderProtocol); err != nil {
+			return errors.Join(cause, err)
+		}
 	} else {
 		backupHash, e := digest(filepath.Join(t.Backup, ".local-source.json"))
 		if e != nil || backupHash != t.OldMarker {
 			return errors.Join(cause, errors.New("previous installation is unavailable; preserve the update backup"))
 		}
 		if e = validateCompleteOwned(t.Backup, t.Owner); e != nil {
+			return errors.Join(cause, e)
+		}
+		if e = compatibleRecorder(t.Backup, recorderProtocol); e != nil {
 			return errors.Join(cause, e)
 		}
 		if _, e = os.Lstat(u.target); e == nil {
@@ -452,7 +474,7 @@ func (u *updater) rollback(t updateTransaction, cause error) error {
 	progress := u.status()
 	_ = u.progress(&progress, "restarting")
 	if err = u.desktop.Restart(ctx); err == nil {
-		err = u.desktop.Ready(ctx, t.OldVersion)
+		err = u.desktop.Ready(ctx, t.OldVersion, recorderProtocol != 0)
 	}
 	if err != nil {
 		return errors.Join(cause, err)
@@ -483,7 +505,12 @@ func (u *updater) recover(ctx context.Context) error {
 	if t.Phase != "prepared" && t.Phase != "activated" {
 		return errors.New("invalid update transaction phase")
 	}
-	return u.rollback(t, errors.New("the previous update was interrupted; it has been recovered"))
+	lock, protocol, err := lockRecorderConfiguration(u.background)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	return u.rollback(t, errors.New("the previous update was interrupted"), protocol)
 }
 
 func (u *updater) pendingRecovery() bool {

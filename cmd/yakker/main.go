@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/joega/yakker/internal/radio"
+	"github.com/joega/yakker/internal/recording"
 	"github.com/joega/yakker/internal/tool"
 )
 
@@ -22,6 +23,7 @@ const usage = `Usage: yakker <command>
   install           Install the built widget locally
   update [options]  Check for or install a verified widget update
   support [options] Generate or save a redacted diagnostics report
+  background <status|disable>  Manage background recording
 
 Try: yakker tui --volume 60
      yakker listen --list-stations
@@ -42,6 +44,13 @@ func run(ctx context.Context, args []string, input io.Reader, output, logs io.Wr
 	}
 	if args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
 		fmt.Fprint(output, usage)
+		return 0
+	}
+	if args[0] == "background" {
+		if err := recording.ManageBackground(ctx, args[1:], output); err != nil {
+			fmt.Fprintln(logs, "yakker:", err)
+			return 1
+		}
 		return 0
 	}
 	if args[0] != "listen" && args[0] != "tui" && args[0] != "update" && args[0] != "support" && len(args) != 1 {

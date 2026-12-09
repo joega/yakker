@@ -17,7 +17,7 @@ func (m *Manager) readinessLocked(now time.Time) string {
 		return "index"
 	case m.dependencyError != "":
 		return "tools"
-	case now.Before(m.updateUntil):
+	case m.schedulerReserved(now):
 		return "updating"
 	}
 	upcoming := false

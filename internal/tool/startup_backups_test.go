@@ -16,7 +16,7 @@ type startupDesktop struct {
 	ready   bool
 }
 
-func (d *startupDesktop) Ready(_ context.Context, version string) error {
+func (d *startupDesktop) Ready(_ context.Context, version string, _ bool) error {
 	if !d.ready || d.version != version {
 		return errors.New("installed controller has not started")
 	}

@@ -187,6 +187,7 @@ Ui.BarWidget {
         playbackKind: Radio.RadioService.playbackKind, recordingId: Radio.RadioService.recordingId,
         recordingTitle: Radio.RadioService.recordingTitle, duration: Radio.RadioService.duration,
         activeRecordings: Number(Radio.RadioService.recordings.activeCount) || 0,
+        backgroundRecording: Radio.RadioService.backgroundRecording,
         recordingError: Radio.RadioService.recordings.error || "",
         ready: Radio.RadioService.ready, opened: root.opened})
     }

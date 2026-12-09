@@ -1,6 +1,7 @@
 package radio
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"io"
@@ -27,7 +28,7 @@ func TestDVRDefaultsAndInputValidation(t *testing.T) {
 	}
 	r := &controller{cfg: cfg, stations: []Station{{"id": "fixture"}}, state: Status{Station: Station{"id": "fixture"}}}
 	for _, raw := range []string{`{"action":"configure","bufferMinutes":null}`, `{"action":"configure","bufferMinutes":-1}`, `{"action":"configure","bufferMinutes":60}`, `{"action":"configure","bufferMinutes":5.5}`, `{"action":"seek","value":null}`, `{"action":"skip","value":"NaN"}`} {
-		if _, err := r.command([]byte(raw)); err == nil {
+		if _, err := r.command(context.Background(), []byte(raw)); err == nil {
 			t.Fatal("accepted invalid DVR input", raw)
 		}
 		if r.cfg.DVRWindow != 0 || r.state.Wanted {
@@ -46,7 +47,7 @@ func TestDVRPreferenceChangesDoNotAutoplay(t *testing.T) {
 	r := &controller{cfg: cfg, stations: []Station{{"id": "fixture"}}, state: Status{State: "stopped", Station: Station{"id": "fixture"}}}
 	for _, minutes := range []int{5, 15, 30, 0} {
 		raw, _ := json.Marshal(map[string]any{"action": "configure", "stationId": "fixture", "bufferMinutes": minutes})
-		if _, err := r.command(raw); err != nil {
+		if _, err := r.command(context.Background(), raw); err != nil {
 			t.Fatal(err)
 		}
 		if r.state.Wanted || r.player != nil || r.state.DVR || r.state.BufferMinutes != minutes || r.cfg.DVRBytes != dvrByteLimit(time.Duration(minutes)*time.Minute) {

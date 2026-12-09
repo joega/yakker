@@ -1,0 +1,91 @@
+package recording
+
+import (
+	"errors"
+	"time"
+)
+
+// Request is shared by the local recorder and the background service. The
+// widget's controller still resolves station IDs and owns playback.
+type Request struct {
+	Action    string
+	Revision  int64
+	ID        string
+	Settings  *Settings
+	Schedule  *Schedule
+	Minutes   int
+	Path      string
+	BackupID  string
+	Token     string
+	Position  float64
+	Completed bool
+	Enabled   bool
+}
+
+type Reply struct {
+	Snapshot  *Snapshot
+	Hold      string
+	Recording Recording
+	Path      string
+}
+
+type Backend interface {
+	Request(Request) (Reply, error)
+}
+
+func (m *Manager) Request(req Request) (Reply, error) {
+	var reply Reply
+	switch req.Action {
+	case "snapshot":
+		snapshot := m.Snapshot()
+		reply.Snapshot, reply.Hold = &snapshot, m.UpdateHold()
+	case "recordingSleepProtection":
+		m.SetSleepProtection(req.Enabled)
+	case "reserveUpdate":
+		return reply, m.ReserveUpdate()
+	case "reserveHandoff":
+		return reply, m.reserveHandoff()
+	case "releaseHandoff":
+		m.releaseHandoff()
+	case "releaseUpdate":
+		m.ReleaseUpdate()
+	case "startRecording":
+		if req.Schedule != nil {
+			return reply, m.StartNow(req.Revision, *req.Schedule, time.Duration(req.Minutes)*time.Minute)
+		}
+		return reply, errors.New("Missing recording station")
+	case "recordingSettings":
+		if req.Settings != nil {
+			return reply, m.SetSettings(req.Revision, *req.Settings)
+		}
+		return reply, errors.New("Missing recording settings")
+	case "upsertSchedule":
+		if req.Schedule != nil {
+			return reply, m.UpsertSchedule(req.Revision, *req.Schedule)
+		}
+		return reply, errors.New("Missing recording schedule")
+	case "deleteSchedule":
+		return reply, m.DeleteSchedule(req.Revision, req.ID)
+	case "stopRecording":
+		return reply, m.StopRecording(req.Revision, req.ID)
+	case "deleteRecording":
+		return reply, m.DeleteRecording(req.Revision, req.ID)
+	case "metadataBackup":
+		return reply, m.MetadataBackup()
+	case "metadataExport":
+		return reply, m.MetadataExport(req.Path)
+	case "metadataPreview":
+		return reply, m.MetadataPreview(req.Path, req.BackupID)
+	case "metadataRestore":
+		return reply, m.MetadataRestore(req.Token)
+	case "playbackProgress":
+		return reply, m.SetPlaybackProgress(req.ID, req.Position, req.Completed)
+	case "recordingPath":
+		var err error
+		reply.Recording, reply.Path, err = m.RecordingPath(req.ID)
+		return reply, err
+	default:
+		return reply, errors.New("Unknown recording command")
+	}
+	return reply, nil
+}

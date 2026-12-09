@@ -1,6 +1,7 @@
 package radio
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -111,7 +112,7 @@ func TestStationSelectionStartsEmptyAndConfigurePreservesOrClears(t *testing.T) 
 
 func TestSelectingStationFromStoppedRecordingDoesNotPlay(t *testing.T) {
 	r := &controller{stations: []Station{{"id": "one", "name": "One", "streamUrl": "https://example.test"}}, state: Status{State: "stopped", PlaybackKind: "recording", Station: Station{}, RecordingID: "recording"}}
-	if _, err := r.command([]byte(`{"action":"configure","stationId":"one"}`)); err != nil {
+	if _, err := r.command(context.Background(), []byte(`{"action":"configure","stationId":"one"}`)); err != nil {
 		t.Fatal(err)
 	}
 	if r.state.PlaybackKind != "live" || r.state.Station["id"] != "one" || r.state.Wanted || r.player != nil || r.state.State != "stopped" {

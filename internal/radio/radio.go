@@ -58,6 +58,8 @@ type Status struct {
 	BufferEnd               float64             `json:"bufferEnd"`
 	BufferExpired           bool                `json:"bufferExpired"`
 	Recordings              *recording.Snapshot `json:"recordings,omitempty"`
+	BackgroundRecording     string              `json:"backgroundRecording"`
+	BackgroundError         string              `json:"backgroundError"`
 	RecordingMutationSerial int64               `json:"recordingMutationSerial"`
 	RecordingMutationOK     bool                `json:"recordingMutationOK"`
 	RecordingError          string              `json:"recordingError"`
@@ -241,30 +243,36 @@ type inputLine struct {
 }
 
 type controller struct {
-	cfg            Config
-	state          Status
-	stations       []Station
-	bundled        []Station
-	custom         []CustomStation
-	customPath     string
-	customLoadErr  error
-	socket         string
-	mpris          string
-	player         *player
-	events         chan playerEvent
-	timer          *time.Timer
-	timerKind      string
-	output         *json.Encoder
-	logs           io.Writer
-	writeErr       error
-	dvrTicker      *time.Ticker
-	recorder       *recording.Manager
-	recordingPath  string
-	recordingStart float64
-	lastCheckpoint time.Time
-	sleepDeadline  time.Time
-	sleepTicker    *time.Ticker
-	updateUntil    time.Time
+	cfg                Config
+	state              Status
+	stations           []Station
+	bundled            []Station
+	custom             []CustomStation
+	customPath         string
+	customLoadErr      error
+	socket             string
+	mpris              string
+	player             *player
+	events             chan playerEvent
+	timer              *time.Timer
+	timerKind          string
+	output             *json.Encoder
+	logs               io.Writer
+	writeErr           error
+	dvrTicker          *time.Ticker
+	recorder           recording.Backend
+	localRecorder      *recording.Manager
+	recordingHold      string
+	background         recording.Background
+	backgroundOn       bool
+	retryLocalRecorder bool
+	backgroundDone     chan error
+	recordingPath      string
+	recordingStart     float64
+	lastCheckpoint     time.Time
+	sleepDeadline      time.Time
+	sleepTicker        *time.Ticker
+	updateUntil        time.Time
 }
 
 func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Writer) error {
@@ -315,10 +323,13 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 	defer r.cancelSleep()
 	defer r.clearTimer()
 	if useRecordings {
-		r.openRecorder()
-		if r.recorder != nil {
-			defer func() { r.stop(); _ = r.recorder.Close() }()
-		}
+		r.initRecordings()
+		defer func() {
+			r.stop()
+			if r.localRecorder != nil {
+				_ = r.localRecorder.Close()
+			}
+		}()
 	}
 	lines := make(chan inputLine)
 	done := make(chan struct{})
@@ -346,7 +357,7 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 	// Idle scheduling changes must reach the UI when the hold threshold is
 	// crossed, even if no playback or recording event happens at that instant.
 	var holdTick <-chan time.Time
-	if r.recorder != nil {
+	if useRecordings {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		holdTick = ticker.C
@@ -368,8 +379,8 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 			sleepTick = r.sleepTicker.C
 		}
 		var recordingUpdates <-chan struct{}
-		if r.recorder != nil {
-			recordingUpdates = r.recorder.Updates()
+		if r.localRecorder != nil {
+			recordingUpdates = r.localRecorder.Updates()
 		}
 		var exited <-chan struct{}
 		if r.player != nil && r.player.conn == nil {
@@ -384,7 +395,7 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 			if !ok || line.eof {
 				return line.err
 			}
-			quit, err := r.command(line.data)
+			quit, err := r.command(ctx, line.data)
 			if err != nil {
 				r.state.Error = head(err.Error(), 240)
 			}
@@ -395,9 +406,17 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 				return nil
 			}
 		case <-holdTick:
-			if r.state.UpdateHold != r.updateHold() {
+			if r.pollRecorder() || r.state.UpdateHold != r.updateHold() {
 				_ = r.publish()
 			}
+		case err := <-r.backgroundDone:
+			r.backgroundDone = nil
+			r.state.BackgroundError = ""
+			if err != nil {
+				r.state.BackgroundError = head(err.Error(), 240)
+			}
+			r.syncRecordingOwner()
+			_ = r.publish()
 		case <-sleepTick:
 			r.updateSleep()
 			_ = r.publish()
@@ -446,10 +465,35 @@ func (r *controller) updateHold() string {
 	if r.state.Wanted {
 		return "Stop listening before updating."
 	}
-	if r.recorder == nil {
+	if r.recorder == nil || r.backgroundDone != nil {
 		return "Recording status is unavailable. Restart Yakker before updating."
 	}
-	return r.recorder.UpdateHold()
+	if r.localRecorder != nil {
+		return r.localRecorder.UpdateHold()
+	}
+	if r.state.BackgroundRecording == "running" {
+		return ""
+	}
+	return r.recordingHold
+}
+
+func (r *controller) reserveUpdate() string {
+	// Recheck service availability at the update boundary. The background
+	// scheduler owns its own lifetime and must never be paused for a client
+	// update. The local recorder still needs an atomic idle reservation.
+	if r.backgroundOn {
+		r.refreshRecordings()
+	}
+	if hold := r.updateHold(); hold != "" {
+		return hold
+	}
+	if r.localRecorder != nil {
+		if err := r.localRecorder.ReserveUpdate(); err != nil {
+			return err.Error()
+		}
+	}
+	r.updateUntil = time.Now().Add(30 * time.Second)
+	return ""
 }
 func (r *controller) publish() error {
 	r.state.UpdateHold = r.updateHold()
@@ -478,7 +522,7 @@ func (r *controller) after(kind string, delay time.Duration) {
 	r.timerKind = kind
 }
 
-func (r *controller) command(raw []byte) (bool, error) {
+func (r *controller) command(ctx context.Context, raw []byte) (bool, error) {
 	var data map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return false, err
@@ -501,30 +545,28 @@ func (r *controller) command(raw []byte) (bool, error) {
 	switch action {
 	case "prepareUpdate":
 		r.state.UpdateError = ""
-		if r.state.Wanted {
-			r.state.UpdateError = "Stop listening before updating."
-		} else if r.recorder == nil {
-			r.state.UpdateError = "Recording status is unavailable. Restart Yakker before updating."
-		} else if err := r.recorder.ReserveUpdate(); err != nil {
-			r.state.UpdateError = err.Error()
-		} else {
-			r.updateUntil = time.Now().Add(30 * time.Second)
-		}
+		r.state.UpdateError = r.reserveUpdate()
 	case "cancelUpdate":
 		r.updateUntil = time.Time{}
 		r.state.UpdateError = ""
-		if r.recorder != nil {
-			r.recorder.ReleaseUpdate()
+		if r.localRecorder != nil {
+			r.localRecorder.ReleaseUpdate()
 		}
 	case "previewSchedule":
 		r.previewScheduleCommand(data)
-	case "recordingSleepProtection":
+	case "backgroundRecording":
+		r.changeBackground(ctx, data)
+	case "recordingSleepProtection", "initialRecordingSleepProtection":
 		var enabled bool
 		if err := decodeRecordingField(data, "enabled", &enabled); err != nil {
 			return false, err
 		}
-		if r.recorder != nil {
-			r.recorder.SetSleepProtection(enabled)
+		if r.recorder != nil && (action != "initialRecordingSleepProtection" || !r.backgroundOn) {
+			if err := r.recordingRequest(recording.Request{Action: "recordingSleepProtection", Enabled: enabled}); err != nil {
+				r.state.BackgroundError = head(err.Error(), 240)
+			} else {
+				r.state.BackgroundError = ""
+			}
 			r.refreshRecordings()
 		}
 	case "startRecording", "recordingSettings", "upsertSchedule", "deleteSchedule", "stopRecording", "deleteRecording", "metadataBackup", "metadataExport", "metadataPreview", "metadataRestore":

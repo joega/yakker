@@ -2,11 +2,11 @@
 
 // Pure transition detection. The singleton owns one tracker for all monitors.
 // Baseline historic rows without announcing them when the helper first connects.
-function update(previous, snapshot, enabled, includeStarts) {
+function update(previous, snapshot, enabled, includeStarts, disconnected) {
   const old = previous || {initialized: false, rows: {}, error: ""}
-  const rows = Object.create(null), notices = []
+  const rows = disconnected ? old.rows : Object.create(null), notices = []
   let failed = false
-  const items = Array.isArray(snapshot.recordings) ? snapshot.recordings.slice(0, 4096) : []
+  const items = !disconnected && Array.isArray(snapshot.recordings) ? snapshot.recordings.slice(0, 4096) : []
   for (const item of items) {
     const id = String(item.id || "")
     if (!id) continue
@@ -35,7 +35,7 @@ function update(previous, snapshot, enabled, includeStarts) {
   const bounded = notices.length > 5 ? notices.slice(0, 4).concat([
     {title: "More recording updates", body: String(notices.length - 4) + " additional updates. Open Recordings for details."}
   ]) : notices
-  return {state: {initialized: true, rows: rows, error: error}, notices: bounded, failed: failed}
+  return {state: {initialized: old.initialized || !disconnected, rows: rows, error: error}, notices: bounded, failed: failed}
 }
 
 function escapeMarkup(value) {

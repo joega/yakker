@@ -21,9 +21,25 @@ Column {
   property string reply: ""
   property string request: ""
   property bool saving: false
+  property bool retryingBackground: false
   readonly property bool hasPreview: showingPreview && result !== null
   readonly property string executable: decodeURIComponent(Qt.resolvedUrl("yakker").toString().replace(/^file:\/\//, ""))
   spacing: Style.space(8)
+
+  function focusCheck() {
+    toggle.forceActiveFocus()
+    ensureVisible(toggle)
+  }
+
+  Connections {
+    target: root.radio
+    function onBackgroundRecordingChanged() {
+      if (root.retryingBackground && root.radio.backgroundRecording !== "changing") {
+        root.retryingBackground = false
+        if (root.expanded) root.refresh()
+      }
+    }
+  }
 
   function readHealth() {
     const recordings = radio.recordings || {}
@@ -31,7 +47,8 @@ Column {
     const metadata = recordings.metadata || {}
     const update = updater.status || {}
     let recorder = "unknown"
-    if (metadata.writable === false) recorder = "index"
+    if (radio.backgroundRecording === "unavailable") recorder = "unavailable"
+    else if (metadata.writable === false) recorder = "index"
     else if (metadata.error) recorder = "backup"
     else if (recordings.error) recorder = recordings.available === true ? "issue" : "unavailable"
     else if (recordings.available === true) recorder = "ready"
@@ -42,7 +59,7 @@ Column {
       folder: String(settings.folder || "").slice(0, 4097), usedBytes: Number(recordings.usedBytes) || 0,
       capBytes: Number(settings.storageCapBytes) || 0, reserveBytes: Number(settings.freeSpaceReserveBytes) || 0,
       update: updater.updating ? "restarting" : update.state || "idle",
-      updateHeld: !!radio.updateHold || radio.wanted || Number(recordings.activeCount) > 0,
+      updateHeld: !!radio.updateHold || radio.wanted || radio.backgroundRecording !== "running" && Number(recordings.activeCount) > 0,
       recoveryNeeded: update.recoveryNeeded === true, recentFailure: updateIsLatest ? "update" : radio.latestIssue || "none"}
   }
 
@@ -172,6 +189,16 @@ Column {
         spacing: Style.space(2)
         Hint { text: modelData.label + " · " + modelData.status; color: root.foreground }
         Hint { visible: !!text; text: modelData.action || "" }
+        Action {
+          text: root.retryingBackground ? "Retrying…" : "Retry background service"
+          visible: modelData.label === "Background recording" && root.result
+            && ["stopped", "failed", "missing", "unreachable"].indexOf(root.result.snapshot.background) >= 0
+          enabled: root.radio.ready && root.radio.backgroundRecording === "unavailable" && !root.retryingBackground
+          onClicked: {
+            root.retryingBackground = true
+            root.radio.changeBackgroundRecording("retry")
+          }
+        }
       }
     }
     Flow {

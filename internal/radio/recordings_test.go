@@ -1,6 +1,7 @@
 package radio
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"io"
@@ -465,7 +466,7 @@ func TestRealRecordingLifecycleAndForegroundIndependence(t *testing.T) {
 func TestSleepAndSpeedCommands(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	r := &controller{cfg: Config{Now: func() time.Time { return now }}, state: Status{PlaybackKind: "live", PlaybackSpeed: 1}}
-	command := func(s string) error { _, err := r.command([]byte(s)); return err }
+	command := func(s string) error { _, err := r.command(context.Background(), []byte(s)); return err }
 	for _, s := range []string{`{"action":"sleepTimer","minutes":-1}`, `{"action":"sleepTimer","minutes":241}`, `{"action":"sleepTimer","minutes":1.5}`, `{"action":"sleepTimer","minutes":null}`, `{"action":"speed","value":1.5}`} {
 		if command(s) == nil {
 			t.Fatalf("accepted %s", s)

@@ -58,6 +58,8 @@ Item {
   property bool recordingNotifications: true
   property bool recordingStartNotifications: false
   property bool recordingSleepProtection: false
+  property string backgroundRecording: ""
+  property string backgroundError: ""
   property var noticeState: ({initialized: false, rows: {}, error: ""})
   property var noticeQueue: []
   property string customStationError: ""
@@ -176,9 +178,9 @@ Item {
   }
   function configureSettings(settings) {
     const protect = settings.recordingSleepProtection === true
-    if (recordingSleepProtection !== protect) {
+    if ((backgroundRecording === "" || backgroundRecording === "off") && recordingSleepProtection !== protect) {
       recordingSleepProtection = protect
-      send({action: "recordingSleepProtection", enabled: protect})
+      send({action: "initialRecordingSleepProtection", enabled: protect})
     }
     favoriteIds = normalizeFavorites(settings.favorites)
     recordingNotifications = settings.recordingNotifications !== false
@@ -280,12 +282,17 @@ Item {
     preferencesChanged(volume, muted, stationId, bufferMinutes)
   }
   function setRecordingSleepProtection(value) {
-    recordingSleepProtection = value === true
-    send({action: "recordingSleepProtection", enabled: recordingSleepProtection})
-    preferencesChanged(volume, muted, stationId, bufferMinutes)
+    if (backgroundRecording === "off") {
+      recordingSleepProtection = value === true
+      preferencesChanged(volume, muted, stationId, bufferMinutes)
+    }
+    send({action: "recordingSleepProtection", enabled: value === true})
+  }
+  function changeBackgroundRecording(operation) {
+    send({action: "backgroundRecording", operation: operation})
   }
   function observeRecordings(snapshot) {
-    const result = RecordingNotices.update(noticeState, snapshot, recordingNotifications, recordingStartNotifications)
+    const result = RecordingNotices.update(noticeState, snapshot, recordingNotifications, recordingStartNotifications, backgroundRecording === "unavailable")
     if (result.failed) noteIssue("recording")
     noticeState = result.state
     noticeQueue = noticeQueue.concat(result.notices).slice(-20)
@@ -366,7 +373,7 @@ Item {
       root.ready = true
       root.customCatalogError = ""
       root.configure()
-      if (root.recordingSleepProtection) root.send({action: "recordingSleepProtection", enabled: true})
+      if (root.recordingSleepProtection) root.send({action: "initialRecordingSleepProtection", enabled: true})
       root.send({action: "volume", value: root.volume})
       root.send({action: "mute", value: root.muted})
       if (root.pendingPlay) { root.pendingPlay = false; root.send({action: "play"}) }
@@ -380,8 +387,18 @@ Item {
           root.updateHold = String(next.updateHold || "")
           root.updateReady = next.updateReady === true
           root.updateError = String(next.updateError || "")
+          const previousBackground = root.backgroundRecording
+          root.backgroundRecording = String(next.backgroundRecording || "")
+          root.backgroundError = String(next.backgroundError || "")
           if (next.recordings && typeof next.recordings === "object") {
             root.recordings = next.recordings
+            if (root.backgroundRecording === "running" || root.backgroundRecording === "off" && previousBackground && previousBackground !== "off") {
+              const protect = next.recordings.sleepProtectionEnabled === true
+              if (protect !== root.recordingSleepProtection) {
+                root.recordingSleepProtection = protect
+                root.preferencesChanged(root.volume, root.muted, root.stationId, root.bufferMinutes)
+              }
+            }
             root.observeRecordings(next.recordings)
           }
           if (typeof next.schedulePreviewSerial === "number" && next.schedulePreviewSerial > root.schedulePreviewSerial) {

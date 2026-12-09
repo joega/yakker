@@ -34,6 +34,7 @@ type Manager struct {
 	config                 Config
 	state                  diskState
 	path                   string
+	indexLock              *os.File
 	readOnly, closed       bool
 	err                    string
 	dependencyError        string
@@ -44,6 +45,7 @@ type Manager struct {
 	jobs                   map[string]*activeJob
 	lastNow                time.Time
 	updateUntil            time.Time
+	handoffUntil           time.Time
 	startCapture           func(context.Context, CaptureOptions) (captureJob, error)
 	freeBytes              func(string) (int64, error)
 	persist                func(string, diskState) error
@@ -75,18 +77,12 @@ func Open(config Config) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	if config.DataDir == "" {
-		base := os.Getenv("XDG_DATA_HOME")
-		if !filepath.IsAbs(base) {
-			base = filepath.Join(home, ".local", "share")
-		}
-		config.DataDir = filepath.Join(base, "yakker")
+	config.DataDir, err = DataDirectory(config.DataDir)
+	if err != nil {
+		return nil, err
 	}
 	if config.DefaultFolder == "" {
 		config.DefaultFolder = filepath.Join(home, "Music", "Yakker")
-	}
-	if !filepath.IsAbs(config.DataDir) {
-		return nil, errors.New("recording data directory must be absolute")
 	}
 	if config.FFmpeg == "" {
 		config.FFmpeg = "ffmpeg"
@@ -109,6 +105,16 @@ func Open(config Config) (*Manager, error) {
 	if err = validateSettings(m.state.Settings); err != nil {
 		return nil, err
 	}
+	m.indexLock, err = lockFile(config.DataDir, "recordings.lock")
+	if err != nil {
+		return nil, err
+	}
+	if config.CheckOwnership != nil {
+		if err = config.CheckOwnership(); err != nil {
+			_ = m.indexLock.Close()
+			return nil, err
+		}
+	}
 	loaded, loadErr := loadState(m.path)
 	if loadErr == nil {
 		m.state = loaded
@@ -116,9 +122,7 @@ func Open(config Config) (*Manager, error) {
 		m.readOnly = true
 		m.err = indexError(loadErr)
 	} else {
-		if err = os.MkdirAll(config.DataDir, 0700); err == nil {
-			err = persistState(m.path, m.state)
-		}
+		err = persistState(m.path, m.state)
 		if err != nil {
 			m.readOnly = true
 			m.err = indexError(err)
@@ -218,6 +222,9 @@ func (m *Manager) commit(s diskState) error {
 	return nil
 }
 func (m *Manager) writable(revision int64) error {
+	if m.config.Now().Before(m.handoffUntil) {
+		return errors.New("Recording mode is changing. Try again shortly.")
+	}
 	if m.config.Now().Before(m.updateUntil) {
 		return errors.New("Yakker is restarting for an update; try again shortly")
 	}
@@ -239,6 +246,7 @@ func (m *Manager) Snapshot() Snapshot {
 	s := Snapshot{Revision: m.state.Revision, Settings: m.state.Settings, Schedules: []Schedule{}, Recordings: []Recording{}, Available: !m.readOnly && !m.closed && m.dependencyError == "", Error: m.err, ActiveCount: len(m.jobs), LocalTimezone: machineTimezone()}
 	m.refreshReadinessLocked(m.config.Now())
 	s.SchedulerReadiness, s.SleepProtection = m.schedulerReadiness, m.sleepStatusLocked()
+	s.SleepProtectionEnabled = m.sleepEnabled
 	s.Metadata = m.metadata
 	s.Metadata.Writable = !m.readOnly && !m.closed
 	s.Metadata.Backups = append([]MetadataBackup{}, m.metadata.Backups...)
@@ -544,6 +552,7 @@ func (m *Manager) run() {
 
 func (m *Manager) Close() error {
 	m.closeOnce.Do(func() {
+		defer m.indexLock.Close()
 		m.mu.Lock()
 		m.closed = true
 		close(m.stop)
@@ -603,7 +612,7 @@ func (m *Manager) usedLocked() int64 {
 }
 
 func (m *Manager) tickLocked() {
-	if m.config.Now().Before(m.updateUntil) {
+	if m.schedulerReserved(m.config.Now()) {
 		m.lastNow = m.config.Now()
 		return
 	}

@@ -1,6 +1,7 @@
 # Isolated upgrade acceptance
 
-Run from a Git checkout with Go 1.26+ and the v1.9.0 history available:
+Run from a Git checkout with Go 1.26+, FFmpeg with libopus, and the v1.9.0 and
+v1.9.4 source commits available.
 
 ```sh
 make acceptance
@@ -16,13 +17,13 @@ go test -race ./internal/tool -run '^TestUpgradeAcceptance$' -count=1 -v
 
 Report files are created exclusively, so choose a new path for each run. Ordinary
 `make check` compiles the harness but skips this slower acceptance test. CI uses
-`fetch-depth: 0` and runs it on Go 1.27. Shallow local checkouts need the v1.9.0
-source commit before running; the test never fetches history itself.
+`fetch-depth: 0` and runs it on Go 1.27. The test uses the local Git history.
 
 ## What runs
 
-- Build the real legacy helper and controller from pinned v1.9.0 source commit
-  `133211645a407b1cf8a1c11dc8b06d06445dc906`.
+- Build the legacy helper and controller from pinned v1.9.0 source commit
+  `133211645a407b1cf8a1c11dc8b06d06445dc906` and v1.9.4 source commit
+  `4a10ccb59e9313f77458d9683ef2e146e88cc521`.
 - Snapshot the current working tree, including uncommitted files, into a clean
   temporary Git repository. Build both Linux archives and verify their pin and
   complete runtime inventories. These are synthetic fixture builds, not release
@@ -42,6 +43,10 @@ source commit before running; the test never fetches history itself.
   cleanup must leave the unfinished journal and all backups intact. The real
   `--automatic` startup check must request recovery with daily checks disabled;
   `--recover` must restore the exact original runtime and ready controller.
+- Upgrade from v1.9.4 with a playable Opus recording. Compare the audio byte
+  for byte, verify Library can still resolve it, and decode it after the upgrade.
+- Keep a loopback capture running during both a compatible widget upgrade
+  and a rollback after simulated startup failure.
 - Check preferences, recording metadata, custom stations and recording storage
   for changes, along with controller readiness, version, volume and mute state.
   Saved schedules and recording history are nonempty; scheduler cursor/revision
@@ -67,9 +72,6 @@ Omarchy IPC, shell restart, user configuration or audible playback is used.
 Release traffic stays on loopback; normal Go dependency downloads may occur
 during the build if modules are not cached. Fixtures and processes are cleaned
 up after each run, including failure.
-
-Recording storage is checked with a sentinel file; this test does not capture
-or decode audio. Those checks remain in the real-player and native UI suites.
 
 The adapter supplies desktop restart/IPC and manifest validation; it does not
 validate QML rendering or the compositor. Run

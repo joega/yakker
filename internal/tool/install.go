@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"github.com/joega/yakker/internal/radio"
+	"github.com/joega/yakker/internal/recording"
 	"golang.org/x/sys/unix"
 )
 
 var installFiles = []string{
+	"recording-protocol.json",
 	"DiagnosticsCard.qml",
 	"MetadataCard.qml",
 	"tools/native-ui-ci.md",
@@ -235,6 +237,18 @@ func Install(root string) error {
 		return err
 	}
 	target := filepath.Join(home, ".config/omarchy/plugins", radio.PluginID)
+	data, err := recording.DataDirectory("")
+	if err != nil {
+		return err
+	}
+	lock, protocol, err := lockRecorderConfiguration(recording.Background{DataDir: data})
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := compatibleRecorder(root, protocol); err != nil {
+		return err
+	}
 	backup, err := stageInstall(root, target, func(stage string) error { _, err := command("omarchy", "plugin", "validate", stage); return err })
 	if err != nil {
 		return err

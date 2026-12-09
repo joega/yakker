@@ -4,13 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/joega/yakker/internal/recording"
+	"github.com/joega/yakker/internal/updatestate"
 )
 
 type UpdateStatus struct {
@@ -29,6 +31,7 @@ type updater struct {
 	now                    func() time.Time
 	desktop                updateDesktop
 	validate               func(string) error
+	background             recording.Background
 }
 
 func newUpdater(root string) (*updater, error) {
@@ -36,11 +39,12 @@ func newUpdater(root string) (*updater, error) {
 	if err != nil {
 		return nil, err
 	}
-	state := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(state) {
-		state = filepath.Join(home, ".local/state")
+	state := updatestate.Directory(home)
+	data, err := recording.DataDirectory("")
+	if err != nil {
+		return nil, err
 	}
-	return &updater{root: root, target: filepath.Join(home, ".config/omarchy/plugins/io.github.joega.yakker"), stateDir: filepath.Join(state, "yakker/updates"), now: time.Now, desktop: shellUpdateDesktop{}}, nil
+	return &updater{root: root, target: filepath.Join(home, ".config/omarchy/plugins/io.github.joega.yakker"), stateDir: state, now: time.Now, desktop: shellUpdateDesktop{}, background: recording.Background{DataDir: data}}, nil
 }
 func readRegular(path string, limit int64) ([]byte, error) {
 	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
@@ -63,21 +67,7 @@ func readRegular(path string, limit int64) ([]byte, error) {
 	return raw, err
 }
 func (u *updater) stateRoot() (*os.Root, error) {
-	if err := os.MkdirAll(u.stateDir, 0700); err != nil {
-		return nil, err
-	}
-	info, err := os.Lstat(u.stateDir)
-	if err != nil {
-		return nil, err
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.IsDir() || stat.Uid != uint32(os.Getuid()) || info.Mode()&os.ModeSymlink != 0 {
-		return nil, errors.New("update state directory must be owned by you")
-	}
-	if err = os.Chmod(u.stateDir, 0700); err != nil {
-		return nil, err
-	}
-	return os.OpenRoot(u.stateDir)
+	return updatestate.Open(u.stateDir)
 }
 func (u *updater) readState(name string, object any) error {
 	dir, err := u.stateRoot()
@@ -85,27 +75,7 @@ func (u *updater) readState(name string, object any) error {
 		return err
 	}
 	defer dir.Close()
-	f, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	s, ok := st.Sys().(*syscall.Stat_t)
-	if !ok || !st.Mode().IsRegular() || s.Uid != uint32(os.Getuid()) || s.Nlink != 1 || st.Size() > 32768 {
-		return errors.New("invalid update state file")
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, 32769))
-	if err != nil {
-		return err
-	}
-	if len(raw) > 32768 {
-		return errors.New("update state exceeds bound")
-	}
-	return json.Unmarshal(raw, object)
+	return updatestate.ReadFile(dir, name, object)
 }
 func (u *updater) writeState(name string, object any) error {
 	dir, err := u.stateRoot()
@@ -147,20 +117,7 @@ func (u *updater) lock() (*os.File, error) {
 		return nil, err
 	}
 	defer dir.Close()
-	f, err := dir.OpenFile("worker.lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
-	if err != nil {
-		return nil, err
-	}
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		f.Close()
-		return nil, errors.New("invalid update lock")
-	}
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
-		return nil, fmt.Errorf("update worker busy: %w", err)
-	}
-	return f, nil
+	return updatestate.Lock(dir)
 }
 func (u *updater) base() UpdateStatus {
 	s := UpdateStatus{State: "idle", Automatic: true}

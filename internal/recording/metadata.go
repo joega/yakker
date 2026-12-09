@@ -442,7 +442,7 @@ func (m *Manager) MetadataExport(path string) error {
 }
 
 func (m *Manager) metadataIdleLocked() error {
-	if m.closed || m.config.Now().Before(m.updateUntil) || len(m.jobs) != 0 {
+	if m.closed || m.schedulerReserved(m.config.Now()) || len(m.jobs) != 0 {
 		return errors.New("finish recordings and updates before restoring metadata")
 	}
 	for _, r := range m.state.Recordings {

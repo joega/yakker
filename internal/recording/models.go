@@ -72,22 +72,25 @@ func (r Recording) captureEnd() time.Time {
 }
 
 type Snapshot struct {
-	SchedulerReadiness string         `json:"schedulerReadiness"`
-	SleepProtection    string         `json:"sleepProtection"`
-	Metadata           MetadataStatus `json:"metadata"`
-	LocalTimezone      string         `json:"localTimezone"`
-	Revision           int64          `json:"revision"`
-	Settings           Settings       `json:"settings"`
-	Schedules          []Schedule     `json:"schedules"`
-	Recordings         []Recording    `json:"recordings"`
-	Available          bool           `json:"available"`
-	Error              string         `json:"error"`
-	UsedBytes          int64          `json:"usedBytes"`
-	ActiveCount        int            `json:"activeCount"`
+	SchedulerReadiness     string         `json:"schedulerReadiness"`
+	SleepProtection        string         `json:"sleepProtection"`
+	SleepProtectionEnabled bool           `json:"sleepProtectionEnabled"`
+	Metadata               MetadataStatus `json:"metadata"`
+	LocalTimezone          string         `json:"localTimezone"`
+	Revision               int64          `json:"revision"`
+	Settings               Settings       `json:"settings"`
+	Schedules              []Schedule     `json:"schedules"`
+	Recordings             []Recording    `json:"recordings"`
+	Available              bool           `json:"available"`
+	Error                  string         `json:"error"`
+	UsedBytes              int64          `json:"usedBytes"`
+	ActiveCount            int            `json:"activeCount"`
 }
 
 type Config struct {
 	DataDir, DefaultFolder, FFmpeg, FFprobe string
 	PollInterval, StopGrace                 time.Duration
 	Now                                     func() time.Time
+	// CheckOwnership runs under the index lock, before reading the index.
+	CheckOwnership func() error
 }

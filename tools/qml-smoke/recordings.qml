@@ -106,6 +106,7 @@ ShellRoot {
         const hold = panel.radio.updateHold
         const wanted = panel.radio.wanted
         const recordings = panel.radio.recordings
+        const background = panel.radio.backgroundRecording
         try {
           panel.testUpdates.updater = updateFixture
           panel.openSettings()
@@ -123,6 +124,9 @@ ShellRoot {
           panel.radio.wanted = true; verify(!panel.testUpdates.installControl.enabled)
           panel.radio.wanted = false; panel.radio.recordings = Object.assign({},recordings,{activeCount:1})
           verify(!panel.testUpdates.installControl.enabled)
+          panel.radio.backgroundRecording = "running"
+          verify(panel.testUpdates.installControl.enabled, "Service-owned capture held a widget update")
+          panel.radio.backgroundRecording = background
           panel.radio.recordings = Object.assign({},recordings,{activeCount:0})
           panel.radio.updateHold = "A recording starts within three minutes. Update after it finishes."
           verify(!panel.testUpdates.installControl.enabled,"Upcoming capture did not hold update")
@@ -141,6 +145,7 @@ ShellRoot {
           updateFixture.updating=false
           panel.testUpdates.updater=saved
           panel.radio.updateHold=hold
+          panel.radio.backgroundRecording=background
           panel.radio.wanted=wanted;panel.radio.recordings=recordings
           window.width=420;window.height=650
           panel.showPlayer()
@@ -247,6 +252,7 @@ ShellRoot {
           tryVerify(function() { return card.result !== null }, 10000)
           verify(card.result.report.indexOf("Controller: Ready") >= 0)
           verify(card.result.report.indexOf("FFmpeg with libopus and FFprobe found") >= 0)
+          verify(card.result.report.indexOf("Background recording: Off") >= 0)
           verify(card.result.report.indexOf(panel.radio.recordings.settings.folder) < 0)
           verify(!card.testSave.visible, "Save must follow the report preview")
 
@@ -313,6 +319,47 @@ ShellRoot {
           capture("metadata-backups")
           card.expanded=false
         } finally { panel.showPlayer() }
+      }
+      function checkMissedRecordingGuidance() {
+        console.log("QA: missed recording guidance in Schedules and Library")
+        const radio = panel.radio, view = panel.testView
+        const previous = radio.recordings
+        const schedule = {id:"missed-rule",label:"Evening show",stationId:"wbz-fm",stationName:"Station",kind:"once",
+                          enabled:true,date:"2026-11-20",startTime:"19:00",endTime:"20:00",timezone:"UTC"}
+        const missed = {id:"missed-audio",scheduleId:schedule.id,label:schedule.label,stationId:schedule.stationId,
+                        stationName:schedule.stationName,plannedStart:"2026-11-20T19:00:00Z",plannedEnd:"2026-11-20T20:00:00Z",
+                        status:"missed",reason:"free-space reserve reached",playable:false}
+        try {
+          radio.recordings = Object.assign({}, previous, {recordings:[missed],schedules:[schedule]})
+          panel.openSchedules()
+          const note = view.testSchedules.itemAt(0).testMissed
+          verify(note.visible)
+          compare(note.guidance.title, "Recording drive was low on space")
+          const recovery = findChild(note, "missedRecordingAction")
+          verify(recovery.visible && recovery.enabled)
+          recovery.forceActiveFocus(); keyClick(Qt.Key_Return)
+          tryVerify(function() { return panel.settingsStorage && view.testFolder.activeFocus }, 2000)
+          keyClick(Qt.Key_Escape)
+          tryVerify(function() { return panel.recordingsOpen && view.tab === "schedules" && note.visible }, 2000)
+          panel.openRecordings(false)
+          const libraryNote = view.testLibrary.itemAt(0).testMissed
+          verify(libraryNote.visible)
+          compare(libraryNote.guidance.title, note.guidance.title)
+          const alternate = Object.assign({}, missed, {reason:"recording probe unavailable: install FFprobe"})
+          radio.recordings = Object.assign({}, radio.recordings, {recordings:[alternate]})
+          const tools = findChild(libraryNote, "missedRecordingAction")
+          compare(tools.text, "Check recording tools")
+          tools.forceActiveFocus(); keyClick(Qt.Key_Return)
+          tryVerify(function() { return panel.settingsStorage && view.testDiagnostics.testToggle.activeFocus }, 2000)
+          keyClick(Qt.Key_Escape)
+          panel.openSchedules()
+          const later = Object.assign({}, missed, {id:"later-success",plannedStart:"2026-11-27T19:00:00Z",status:"complete",reason:""})
+          radio.recordings = Object.assign({}, radio.recordings, {recordings:[later,missed]})
+          verify(!view.testSchedules.itemAt(0).testMissed.visible, "A newer successful capture left an outdated warning")
+        } finally {
+          radio.recordings = previous
+          panel.showPlayer()
+        }
       }
       function checkBackupStorage() {
         console.log("QA: backup storage and confirmed cleanup")
@@ -879,6 +926,9 @@ ShellRoot {
           verify(!marqueeFixture.motionAllowed, "A hidden title kept animating")
           let state = Notices.update(null, {recordings:[{id:"old",status:"complete"}]}, true, false)
           compare(state.notices.length, 0, "Historic recording triggered a notification")
+          const disconnected = Notices.update(null, {recordings:[],error:"Service unreachable"}, true, true, true)
+          const attached = Notices.update(disconnected.state, {recordings:[{id:"old",status:"complete"},{id:"active",status:"recording"}]}, true, true)
+          compare(attached.notices.length, 0, "First background connection replayed old notices")
           state = Notices.update(state.state, {recordings:[{id:"new",status:"recording"}]}, true, false)
           compare(state.notices.length, 0)
           state = Notices.update(state.state, {recordings:[{id:"new",status:"complete",label:"<img src='remote'>"}]}, true, false)
@@ -909,6 +959,7 @@ ShellRoot {
           checkStartupBackupCleanup()
           checkMetadataBackups()
           checkRecordingReadiness()
+          checkMissedRecordingGuidance()
           checkSupportExport()
           compare(panel.testView.dateText(new Date(2026, 10, 20, 14, 30).toISOString()), "Fri Nov 20 2026 02:30PM")
           compare(panel.testView.dateText("2026-11-20T14:30:00+09:00", true), "Fri Nov 20 2026 02:30PM")
@@ -1531,6 +1582,16 @@ ShellRoot {
           verify(panel.settingsStorage && !panel.recordingsOpen && panel.testView.testStorageContent.visible)
           verify(!panel.testView.testAlertsContent.visible && panel.testView.testStorageSave.visible)
           verify(panel.testDock.visible && !panel.testView.testStorageSave.enabled)
+          compare(panel.radio.backgroundRecording, "off")
+          const background = panel.testView.testBackgroundRecording
+          compare(background.text, "Enable background recording")
+          verify(background.visible && background.enabled)
+          background.forceActiveFocus()
+          tryVerify(function() {
+            const y = background.mapToItem(panel, 0, 0).y
+            return background.activeFocus && y >= 0 && y + background.height <= panel.testDock.mapToItem(panel, 0, 0).y
+          }, 2000)
+          panel.testView.testFolder.forceActiveFocus()
           console.log("QA: separate settings tabs and drafts")
           const storedFolder = panel.testView.testFolder.text, storedCap = panel.testView.testCap.text
           const storedAlerts = panel.radio.recordingNotifications, storedStarts = panel.radio.recordingStartNotifications

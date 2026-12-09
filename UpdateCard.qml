@@ -14,7 +14,7 @@ Column {
   readonly property var controls: [checkButton, installButton, automaticButton]
   readonly property alias installControl: installButton
   readonly property string hold: radio.wanted ? "Stop listening before updating."
-    : Number(radio.recordings.activeCount || 0) > 0 ? "Finish active recordings before updating."
+    : radio.backgroundRecording !== "running" && Number(radio.recordings.activeCount || 0) > 0 ? "Finish active recordings before updating."
     : String(radio.updateHold || "")
   readonly property bool idle: !hold
   readonly property bool supported: ["development", "unsupported"].indexOf(root.updater.status.state) < 0
@@ -75,7 +75,7 @@ Column {
       objectName: "installUpdate"
       visible: root.updater.available || root.updater.updating
       text: root.updater.updating ? "Updating…" : "Update and restart"
-      tooltipText: "Restarts the Omarchy shell. Schedules and saved recordings are kept."
+      tooltipText: root.radio.backgroundRecording === "running" ? "Restarts the Omarchy shell. Background captures keep running through compatible updates." : "Restarts the Omarchy shell. Schedules and saved recordings are kept."
       Accessible.name: "Update and restart"
       enabled: root.updater.available && !root.updater.updating && !root.updater.checking && root.idle
       onClicked: root.updater.install()
