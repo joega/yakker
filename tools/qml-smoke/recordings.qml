@@ -330,7 +330,9 @@ ShellRoot {
                         stationName:schedule.stationName,plannedStart:"2026-11-20T19:00:00Z",plannedEnd:"2026-11-20T20:00:00Z",
                         status:"missed",reason:"free-space reserve reached",playable:false}
         try {
-          radio.recordings = Object.assign({}, previous, {recordings:[missed],schedules:[schedule]})
+          // Keep the missed-attempt fixture in the view while real controller
+          // updates continue arriving, including during the Settings round trip.
+          view.testSnapshot = Object.assign({}, previous, {recordings:[missed],schedules:[schedule]})
           panel.openSchedules()
           const note = view.testSchedules.itemAt(0).testMissed
           verify(note.visible)
@@ -346,7 +348,7 @@ ShellRoot {
           verify(libraryNote.visible)
           compare(libraryNote.guidance.title, note.guidance.title)
           const alternate = Object.assign({}, missed, {reason:"recording probe unavailable: install FFprobe"})
-          radio.recordings = Object.assign({}, radio.recordings, {recordings:[alternate]})
+          view.testSnapshot = Object.assign({}, view.testSnapshot, {recordings:[alternate]})
           const tools = findChild(libraryNote, "missedRecordingAction")
           compare(tools.text, "Check recording tools")
           tools.forceActiveFocus(); keyClick(Qt.Key_Return)
@@ -354,10 +356,10 @@ ShellRoot {
           keyClick(Qt.Key_Escape)
           panel.openSchedules()
           const later = Object.assign({}, missed, {id:"later-success",plannedStart:"2026-11-27T19:00:00Z",status:"complete",reason:""})
-          radio.recordings = Object.assign({}, radio.recordings, {recordings:[later,missed]})
+          view.testSnapshot = Object.assign({}, view.testSnapshot, {recordings:[later,missed]})
           verify(!view.testSchedules.itemAt(0).testMissed.visible, "A newer successful capture left an outdated warning")
         } finally {
-          radio.recordings = previous
+          view.testSnapshot = null
           panel.showPlayer()
         }
       }

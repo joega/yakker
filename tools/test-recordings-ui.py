@@ -134,6 +134,10 @@ def main():
   property var anchorItem: null''', 1))
         panel.write_text(panel.read_text().replace('                    id: customStationRow', '                    id: customStationRow\n                    property alias testTitle: customStationTitle\n                    property alias testEdit: customStationEdit', 1))
         view = plugin / "RecordingsView.qml"
+        view.write_text(view.read_text().replace(
+            '  readonly property var snapshot: radio.recordings || ({})',
+            '  property var testSnapshot: null\n  readonly property var snapshot: testSnapshot || radio.recordings || ({})',
+            1))
         view.write_text(view.read_text().replace('  required property var radio', '''  property alias testEmptyLibrary: emptyLibrary
   property alias testUnavailable: recordingsUnavailable
   property alias testSchedules: scheduleRepeater
