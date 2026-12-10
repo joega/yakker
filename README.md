@@ -470,8 +470,9 @@ Playback position is saved between sessions; deletion requires confirmation.
 Recovered parts from one scheduled occurrence share a show row. Expand **Parts**
 for individual captures, recovery notes, and interruption markers. **Resume**
 opens the last-played unfinished part, or selects the next part after completion.
-Parts play separately: there is no automatic advance or seamless joining.
-Gaps remain explicit, and missing audio cannot be reconstructed.
+When a part finishes, Yakker continues to the next available part of that show
+at the same playback speed. Each part has its own timeline. **Parts** still
+shows unavailable audio and marks capture interruptions.
 
 <table>
   <thead>

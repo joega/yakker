@@ -66,6 +66,7 @@ Item {
   property string playbackKind: "live"
   property string recordingId: ""
   property string recordingTitle: ""
+  property bool continuedRecording: false
   property real duration: 0
   property real playbackSpeed: 1
   property string playbackProgressError: ""
@@ -478,6 +479,7 @@ Item {
             root.recordingId = next.recordingId || ""
             root.playingClip = next.playingClip === true
             root.recordingTitle = next.recordingTitle || ""
+            root.continuedRecording = next.continuedRecording === true
             root.duration = Number(next.duration) || 0
             root.playbackSpeed = Number(next.playbackSpeed) || 1
             root.playbackProgressError = String(next.playbackProgressError || "")
@@ -509,6 +511,7 @@ Item {
       helperStable.stop()
       root.ready = false
       root.wanted = false
+      root.continuedRecording = false
       root.paused = false
       root.temporaryBuffer = false
       root.dvr = false

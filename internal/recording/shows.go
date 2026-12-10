@@ -1,8 +1,11 @@
 package recording
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
+	"slices"
+	"time"
 )
 
 // Show identity belongs to a frozen occurrence, never to a label or station
@@ -50,4 +53,34 @@ func recordingShowIDs(records []entry) map[string]string {
 		ids[r.ID] = fmt.Sprintf("show-%x", sha256.Sum256([]byte(key)))
 	}
 	return ids
+}
+
+// PlayablePartsAfter returns later, available parts of the same recovered show.
+func PlayablePartsAfter(recordings []Recording, id string) []Recording {
+	at := slices.IndexFunc(recordings, func(part Recording) bool { return part.ID == id })
+	if at < 0 || recordings[at].ShowID == "" {
+		return nil
+	}
+	current := recordings[at]
+	var next []Recording
+	for _, part := range recordings {
+		if part.ShowID == current.ShowID && part.Playable && compareParts(current, part) < 0 {
+			next = append(next, part)
+		}
+	}
+	slices.SortFunc(next, compareParts)
+	return next
+}
+
+func compareParts(a, b Recording) int {
+	start := func(part Recording) time.Time {
+		if part.StartedAt != "" {
+			return parseTime(part.StartedAt)
+		}
+		return parseTime(part.PlannedStart)
+	}
+	if order := start(a).Compare(start(b)); order != 0 {
+		return order
+	}
+	return cmp.Compare(a.ID, b.ID)
 }

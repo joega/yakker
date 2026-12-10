@@ -888,6 +888,13 @@ ShellRoot {
           row = view.testLibrary.itemAt(0)
           verify(!row.testPrimary.visible)
           verify(row.progressLabel.indexOf("unavailable") >= 0)
+          const missing = Object.assign({},second,{status:"missing",playable:false,lastPlayedAt:""})
+          const third = Object.assign({},second,{id:"group-third",startedAt:"2030-01-02T08:18:00Z",resumePosition:42,lastPlayedAt:""})
+          radio.recordings = Object.assign({},saved,{recordings:[third,missing,
+            Object.assign({},first,{lastPlayedAt:"2030-01-04T08:00:00Z",playbackCompleted:true})]})
+          tryCompare(row,"partNumber",3)
+          compare(row.primaryLabel,"Resume · Part 3")
+          row.testPrimary.clicked(); compare(view.testPlayedId,third.id); compare(view.testFromStart,false)
           // A finished part can point to an unfinished capture without offering playback.
           setParts(Object.assign({},first,{lastPlayedAt:"2030-01-04T08:00:00Z",playbackCompleted:true}),Object.assign({},second,{status:"recording",playable:false,lastPlayedAt:""}))
           row = view.testLibrary.itemAt(0)

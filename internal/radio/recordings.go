@@ -239,12 +239,17 @@ func (r *controller) playRecordingCommand(data map[string]json.RawMessage) error
 		}
 		item.ResumePosition = 0
 	}
+	r.state.PlaybackSpeed = 1
+	r.playSavedRecording(item, path, item.ResumePosition)
+	return nil
+}
+
+func (r *controller) playSavedRecording(item recording.Recording, path string, position float64) {
 	title := item.Label
 	if title == "" {
 		title = item.StationName
 	}
-	r.beginFilePlayback(item.ID, title, path, item.DurationSeconds, item.ResumePosition, nil)
-	return nil
+	r.beginFilePlayback(item.ID, title, path, item.DurationSeconds, position, nil)
 }
 
 func (r *controller) beginFilePlayback(id, title, path string, duration, position float64, clip *recording.Clip) {
@@ -252,9 +257,41 @@ func (r *controller) beginFilePlayback(id, title, path string, duration, positio
 	r.state.PlaybackKind, r.state.RecordingID, r.state.RecordingTitle = "recording", id, title
 	r.state.Duration, r.recordingPath, r.recordingStart = duration, path, position
 	r.playingClip, r.state.PlayingClip = clip, clip != nil
-	r.state.PlaybackSpeed = 1
 	r.lastCheckpoint = time.Time{}
 	r.startRecordingPlayback()
+}
+
+func (r *controller) finishRecording() {
+	id := r.state.RecordingID
+	preview := r.state.ClipPreview
+	advance := r.state.Wanted && !r.state.Paused && r.playingClip == nil && !preview
+	r.stopWithCompletion(!preview)
+	if r.sleepExpired() {
+		r.cancelSleep()
+		return
+	}
+	if !advance || r.recorder == nil || r.backgroundDone != nil || r.state.Recordings == nil {
+		return
+	}
+	for _, next := range recording.PlayablePartsAfter(r.state.Recordings.Recordings, id) {
+		reply, err := r.recorder.Request(recording.Request{Action: "recordingPath", ID: next.ID})
+		if err != nil {
+			continue
+		}
+		// Resolving a recording path or retiring mpv can outlast the timer.
+		if r.sleepExpired() {
+			r.cancelSleep()
+			return
+		}
+		r.playSavedRecording(reply.Recording, reply.Path, 0)
+		if r.state.Wanted {
+			r.state.ContinuedRecording = true
+			// Make the new part the resume target even if the widget closes
+			// before the first periodic checkpoint.
+			r.checkpoint(true, false)
+		}
+		return
+	}
 }
 
 func (r *controller) libraryClip(data map[string]json.RawMessage) (recording.Clip, error) {
@@ -275,6 +312,7 @@ func (r *controller) playClipCommand(data map[string]json.RawMessage) error {
 		return err
 	}
 	r.stop()
+	r.state.PlaybackSpeed = 1
 	r.beginFilePlayback(clip.ID, clip.Title, clip.Path, clip.DurationSeconds, 0, &clip)
 	return nil
 }
@@ -358,16 +396,12 @@ func (r *controller) checkpoint(force, completed bool) {
 	if r.recorder == nil || r.player == nil || r.state.PlaybackKind != "recording" || r.state.RecordingID == "" || r.playingClip != nil {
 		return
 	}
-	now := time.Now()
-	if r.cfg.Now != nil {
-		now = r.cfg.Now()
-	}
+	now := r.playbackNow()
 	if !force && !r.lastCheckpoint.IsZero() && now.Sub(r.lastCheckpoint) < 10*time.Second {
 		return
 	}
 	position := r.currentPosition()
-	if completed || (r.state.Duration > 0 && position >= math.Max(0, r.state.Duration-2)) {
-		completed = true
+	if completed {
 		position = 0
 	}
 	if err := r.recordingRequest(recording.Request{Action: "playbackProgress", ID: r.state.RecordingID, Position: position, Completed: completed}); err != nil {
@@ -410,11 +444,7 @@ func (r *controller) sleepCommand(data map[string]json.RawMessage) error {
 	if minutes == 0 {
 		return nil
 	}
-	now := time.Now()
-	if r.cfg.Now != nil {
-		now = r.cfg.Now()
-	}
-	r.sleepDeadline = now.Add(time.Duration(minutes) * time.Minute)
+	r.sleepDeadline = r.playbackNow().Add(time.Duration(minutes) * time.Minute)
 	r.state.SleepRemaining = minutes * 60
 	r.sleepTicker = time.NewTicker(time.Second)
 	return nil
@@ -429,15 +459,22 @@ func (r *controller) cancelSleep() {
 	r.state.SleepRemaining = 0
 }
 
+func (r *controller) playbackNow() time.Time {
+	if r.cfg.Now != nil {
+		return r.cfg.Now()
+	}
+	return time.Now()
+}
+
+func (r *controller) sleepExpired() bool {
+	return !r.sleepDeadline.IsZero() && !r.playbackNow().Before(r.sleepDeadline)
+}
+
 func (r *controller) updateSleep() {
 	if r.sleepDeadline.IsZero() {
 		return
 	}
-	now := time.Now()
-	if r.cfg.Now != nil {
-		now = r.cfg.Now()
-	}
-	remaining := r.sleepDeadline.Sub(now)
+	remaining := r.sleepDeadline.Sub(r.playbackNow())
 	if remaining <= 0 {
 		r.cancelSleep()
 		r.stop()

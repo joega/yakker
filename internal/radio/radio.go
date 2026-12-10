@@ -71,6 +71,7 @@ type Status struct {
 	PlaybackKind            string              `json:"playbackKind"`
 	RecordingID             string              `json:"recordingId"`
 	RecordingTitle          string              `json:"recordingTitle"`
+	ContinuedRecording      bool                `json:"continuedRecording,omitempty"`
 	Duration                float64             `json:"duration"`
 	PlaybackSpeed           float64             `json:"playbackSpeed"`
 	SleepRemaining          int                 `json:"sleepRemaining"`
@@ -851,6 +852,7 @@ func (r *controller) cleanup() {
 		r.dvrTicker = nil
 	}
 	r.state.DVR = false
+	r.state.ContinuedRecording = false
 	r.state.Position, r.state.BufferStart, r.state.BufferEnd = 0, 0, 0
 	r.state.BufferExpired = false
 	r.state.ClipSource, r.state.ClipPreview = 0, false
@@ -1121,7 +1123,11 @@ func (r *controller) event(event mpvEvent) {
 	if kind == "end-file" {
 		reason := event.Reason
 		if reason == "stop" || (r.state.PlaybackKind == "recording" && reason == "eof") {
-			r.stopWithCompletion(reason == "eof")
+			if reason == "eof" {
+				r.finishRecording()
+			} else {
+				r.stop()
+			}
 			_ = r.publish()
 			return
 		}

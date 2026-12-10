@@ -559,9 +559,12 @@ Column {
       })
       // Older indexes have positions but no last-played/completion metadata.
       if (!latest) playable.forEach(function(p) { if (root.seconds(p.resumePosition) > 0) latest = p })
-      let target = latest && !latest.playbackCompleted ? latest : null
-      const next = latest && latest.playbackCompleted ? parts[parts.indexOf(latest) + 1] : null
-      if (!target) target = next || playable[0] || parts[0]
+      let next = null
+      if (latest && (latest.playbackCompleted || !latest.playable)) {
+        const later = parts.slice(parts.indexOf(latest) + 1)
+        next = later.find(function(p) { return p.playable === true }) || (latest.playbackCompleted ? later[0] : null)
+      }
+      const target = next || (latest && !latest.playbackCompleted ? latest : null) || playable[0] || parts[0]
       return Object.assign({}, parts[0], {
         id: key, parts: parts, resumeId: target.id, resumeNext: !!next,
         playable: playable.length > 0,
@@ -1249,7 +1252,7 @@ Column {
             width: parent.width - Style.space(24)
             spacing: Style.space(12)
             DetailLine { label: "Scheduled"; value: root.recordingRangeText(recordRow.rowData.plannedStart, recordRow.rowData.plannedEnd, false) }
-            Hint { text: "Choose a part to play. Playback stops at the end of each part." }
+            Hint { text: "Playback continues to the next available part. Each part has its own timeline." }
             Repeater {
               id: partsRepeater
               model: partRows

@@ -70,6 +70,7 @@ Ui.Panel {
   readonly property string playbackHint: connectionIssue ? ""
     : radio.playingClip ? (radio.playbackStopped ? "Play again from Library → Clips" : "Saved clip")
     : radio.playbackStopped || radio.playbackPaused ? radio.playbackDetail
+    : radio.continuedRecording ? "Continued to the next available part after a capture interruption"
     : radio.playbackKind === "recording" ? "Saved recording · Position saved as you listen"
     : radio.playbackState === "connecting" ? "Connecting to the station"
     : radio.temporaryBuffer ? "Temporary 15 min replay · In memory"
