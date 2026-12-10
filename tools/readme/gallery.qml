@@ -136,11 +136,24 @@ ShellRoot {
           capture("schedules")
 
           selectExample("wzgc-fm")
-          radio.recordings = snapshot([], [], 0)
+          const overlap = Object.assign({}, schedule, {
+            id: "football-live", label: "Live football", stationId: "talksport-2", stationName: "talkSPORT 2",
+            kind: "once", date: "2026-11-23", startTime: "14:10", endTime: "15:00", preRollSeconds: 0, postRollSeconds: 0,
+            nextStart: "2026-11-23T14:10:00-05:00", nextEnd: "2026-11-23T15:00:00-05:00",
+            nextCaptureStart: "2026-11-23T14:10:00-05:00", nextCaptureEnd: "2026-11-23T15:00:00-05:00"
+          })
+          const schedulePreview = snapshot([overlap], [], 0)
+          schedulePreview.settings.concurrency = 1
+          radio.recordings = schedulePreview
           panel.screenshotView.beginEdit(Object.assign({}, schedule, {id: "", kind: "once", date: "2026-11-23"}))
           panel.screenshotView.screenshotPreviewDelay.stop()
           panel.screenshotView.previewText = "Mon Nov 23 · 02:00PM–02:20PM · America/New_York"
           panel.screenshotView.previewCaptureText = "Captures Mon Nov 23 · 01:59:30PM–02:21:00PM"
+          panel.screenshotView.preflight = {
+            estimatedBytes: 3870000, libraryBytes: schedulePreview.settings.storageCapBytes,
+            diskBytes: 24 * 1024 * 1024 * 1024, diskChecked: true, concurrency: schedulePreview.settings.concurrency,
+            conflict: {at: overlap.nextCaptureStart, shows: [overlap.label]}
+          }
           capture("schedule")
           panel.screenshotView.editing = false
 

@@ -412,6 +412,8 @@ The preview estimates audio size for the next capture and compares it with
 current space under the Library cap and above the recording disk’s reserve.
 Encoded sizes and free space can change before capture.
 
+<a href="docs/yakker-schedule.png"><img src="docs/yakker-schedule.png" alt="Schedule editor showing a recording conflict, estimated audio size, and available storage" width="300"></a>
+
 **Schedules** shows whether local checks are clear and explains any blocker,
 such as unavailable recording tools, a storage limit, or a pending update.
 Readiness reflects current conditions. Station availability and overlapping
@@ -483,7 +485,7 @@ shows unavailable audio and marks capture interruptions.
   </thead>
   <tbody>
     <tr>
-      <td valign="top" align="center"><a href="docs/yakker-recording-parts.png?v=1.8.0"><img src="docs/yakker-recording-parts.png?v=1.8.0" alt="One recovered show with chronological parts, interruption markers, and Resume for part two" width="300"></a></td>
+      <td valign="top" align="center"><a href="docs/yakker-recording-parts.png"><img src="docs/yakker-recording-parts.png" alt="Recovered show with an explanation of continuous playback, interruption markers, and Resume for part two" width="300"></a></td>
       <td valign="top" align="center"><a href="docs/yakker-recording-player.png?v=1.8.0"><img src="docs/yakker-recording-player.png?v=1.8.0" alt="Saved recording with resume, playback speed, sleep timer, and seek controls" width="300"></a></td>
     </tr>
   </tbody>
