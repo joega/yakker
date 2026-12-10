@@ -869,6 +869,7 @@ Ui.Panel {
               onPlaybackShortcut: text => root.playbackShortcut(text)
               onStorageClosed: root.finishSettingsStorage()
               onRequestStorage: section => root.openSettingsStorage(section)
+              onClipRevealed: if (root.opened && root.recordingsOpen) root.close()
             }
             Column {
               id: settingsView

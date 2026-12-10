@@ -1591,12 +1591,35 @@ ShellRoot {
           keyClick(Qt.Key_Escape)
           tryVerify(function() { return panel.opened && !panel.clipOpen && panel.testPlayerView.visible }, 2000)
           tryVerify(function() { return !panel.radio.clipPreview && panel.radio.paused }, 3500)
-          console.log("QA: locate moved clip audio, play it, jump to its source, and save a named bookmark")
+          console.log("QA: search clip titles, stations and sources, including across pages")
           verify(panel.radio.clipInLibrary, panel.radio.clipError)
           panel.openRecordings(false)
           panel.testView.testClipsTab.clicked()
           tryCompare(panel.testView.testClips, "count", 1)
-          const savedClip = panel.testView.testClips.itemAt(0)
+          const clipsView = panel.testView
+          const actualClip = Object.assign({}, clipsView.testClips.itemAt(0).rowData)
+          const extraClips = Array.from({length: clipsView.pageSize}, (_, i) => ({
+            id: "extra-" + i, title: "Unrelated clip " + i, stationName: "Unrelated radio",
+            sourceRecordingId: "", durationSeconds: 2, playable: true
+          }))
+          clipsView.testSnapshot = Object.assign({}, clipsView.snapshot, {clips: [...extraClips, actualClip]})
+          tryCompare(clipsView, "clipsPages", 2)
+          clipsView.clipsPage = 1
+          compare(clipsView.testClips.itemAt(0).rowData.id, actualClip.id)
+          const clipSearch = clipsView.testClipSearch
+          for (const query of ["  SAMPLE QUOTE ", "sTaTiOn", "fIxTuRe"]) {
+            clipSearch.text = query
+            tryCompare(clipsView, "clipsPage", 0)
+            tryCompare(clipsView.testClips, "count", 1)
+            compare(clipsView.testClips.itemAt(0).rowData.id, actualClip.id)
+          }
+          clipsView.testSnapshot = null
+          clipSearch.text = "not a saved clip"
+          tryCompare(clipsView.testClips, "count", 0)
+          clipSearch.testClear.clicked()
+          tryCompare(clipsView.testClips, "count", 1)
+          console.log("QA: locate and reveal moved clip audio, play it, and jump to its source")
+          let savedClip = clipsView.testClips.itemAt(0)
           compare(savedClip.rowData.sourceRecordingId, "test-recording")
           verify(savedClip.testOriginal.enabled)
           capture("library-clips")
@@ -1604,6 +1627,9 @@ ShellRoot {
           const movedClip = "__CLIP_MOVED_URL__"
           Quickshell.execDetached(["mv", "--", panel.testView.pathFromFolderUrl("__CLIP_EXPORT_URL__"), panel.testView.pathFromFolderUrl(movedClip)])
           tryVerify(function() { return savedClip.testLocate.visible && savedClip.testLocate.enabled && !savedClip.testPlay.enabled }, 4000)
+          verify(!savedClip.testReveal.visible)
+          const missingReveal = panel.radio.revealClip(clipId)
+          tryVerify(function() { return panel.radio.clipReveal?.serial === missingReveal && !!panel.radio.clipReveal.error }, 2000)
           const locateDialog = panel.testView.testLocateClipDialog
           savedClip.testLocate.clicked()
           tryVerify(function() { return locateDialog.visible && !panel.testPanelSurface.visible && !panel.testPanelSurface.open }, 2000)
@@ -1621,6 +1647,13 @@ ShellRoot {
           tryVerify(function() { return savedClip.testPlay.enabled && !savedClip.testLocate.visible }, 4000)
           compare(savedClip.rowData.id, clipId)
           compare(savedClip.rowData.sourceStart, sourceStart)
+          verify(savedClip.testReveal.visible && savedClip.testReveal.enabled)
+          savedClip.testReveal.clicked()
+          tryVerify(function() { return !panel.opened && !clipsView.revealSerial }, 4000)
+          verify(panel.radio.paused && panel.radio.recordingId === "test-recording", "Revealing a clip changed playback")
+          panel.open()
+          panel.openRecordings(false)
+          savedClip = clipsView.testClips.itemAt(0)
           savedClip.testPlay.clicked()
           tryVerify(function() { return panel.radio.playingClip && panel.radio.playbackState === "playing" }, 3500)
           savedClip.testOriginal.clicked()

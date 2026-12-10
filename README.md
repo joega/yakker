@@ -375,7 +375,9 @@ For live audio, both markers need to stay inside the rewind buffer. Move an
 expired marker to the current playhead, or reopen **Clip** after a reconnect.
 
 Saved clips appear in **Library → Clips** with their title, station, date, and
-duration. The title comes from the export filename. **Play original here**
+duration. Search by clip title, station, or source recording. The title comes
+from the export filename. **Reveal in folder** opens the file manager and
+selects the clip when the file manager supports selection. **Play original here**
 opens the source recording at the clip's start. Clips from live rewind can be
 played from Library as well. **Remove from Library** keeps the exported audio
 file in the folder you chose.

@@ -48,6 +48,7 @@ Item {
   property bool clipEdgePreview: false
   property string clipPreviewError: ""
   property var clipPlayhead: null
+  property var clipReveal: null
   property var clipWaveform: null
   property bool clipWaveBusy: false
   property int clipSaveSerial: 0
@@ -293,6 +294,7 @@ Item {
   function playRecording(id, fromStart) { return send({action: "playRecording", id: id, fromStart: fromStart === true}) }
   function playRecordingAt(id, position) { return send({action: "playRecording", id: id, position: position}) }
   function playClip(id) { return send({action: "playClip", id: id}) }
+  function revealClip(id) { return send({action: "revealClip", id: id}) }
   function seekRecording(value) { return send({action: "seekRecording", value: value}) }
   function previewClip(source, start, end) { return send({action: "previewClip", source: source, start: start, end: end}) }
   function previewClipEdge(source, position) { return send({action: "previewClipEdge", source: source, position: position}) }
@@ -423,6 +425,7 @@ Item {
           root.clipEdgePreview = next.clipEdgePreview === true
           root.clipPreviewError = String(next.clipPreviewError || "")
           if (next.clipPlayhead?.serial !== root.clipPlayhead?.serial) root.clipPlayhead = next.clipPlayhead || null
+          if (next.clipReveal?.serial !== root.clipReveal?.serial) root.clipReveal = next.clipReveal || null
           if (next.clipWaveform?.serial !== root.clipWaveform?.serial) root.clipWaveform = next.clipWaveform || null
           root.clipWaveBusy = next.clipWaveBusy === true
           root.clipSaveSerial = Number(next.clipSaveSerial) || 0
@@ -513,6 +516,7 @@ Item {
       root.clipPreview = false
       root.clipEdgePreview = false
       root.clipPlayhead = null
+      root.clipReveal = null
       root.clipWaveform = null
       root.clipWaveBusy = false
       root.clipBusy = false

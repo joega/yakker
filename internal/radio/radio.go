@@ -87,6 +87,7 @@ type Status struct {
 	ClipInLibrary           bool                `json:"clipInLibrary"`
 	PlayingClip             bool                `json:"playingClip"`
 	ClipError               string              `json:"clipError"`
+	ClipReveal              *clipReveal         `json:"clipReveal,omitempty"`
 
 	SchedulePreflight *recording.SchedulePreflight `json:"schedulePreflight,omitempty"`
 }
@@ -302,6 +303,7 @@ type controller struct {
 	clipWaveCancel     context.CancelFunc
 	clipDumpMu         sync.Mutex
 	clipResult         chan error
+	clipRevealDone     chan clipReveal
 	clipCancel         context.CancelFunc
 	pendingClip        *recording.Clip
 	playingClip        *recording.Clip
@@ -472,6 +474,10 @@ func Run(ctx context.Context, cfg Config, input io.Reader, output, logs io.Write
 		case err := <-r.clipResult:
 			r.finishClip(err)
 			_ = r.publish()
+		case result := <-r.clipRevealDone:
+			r.clipRevealDone = nil
+			r.state.ClipReveal = &result
+			_ = r.publish()
 		case waveform := <-r.clipWaveResult:
 			r.clipWaveResult, r.clipWaveCancel, r.state.ClipWaveBusy = nil, nil, false
 			r.state.ClipWaveform = &waveform
@@ -639,6 +645,8 @@ func (r *controller) command(ctx context.Context, raw []byte) (bool, error) {
 		return false, r.playRecordingCommand(data)
 	case "playClip":
 		return false, r.playClipCommand(data)
+	case "revealClip":
+		r.revealClip(ctx, data)
 	case "speed":
 		return false, r.speedCommand(data)
 	case "sleepTimer":

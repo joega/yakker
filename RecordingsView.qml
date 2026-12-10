@@ -27,6 +27,7 @@ Column {
   signal playbackShortcut(string text)
   signal storageClosed()
   signal requestStorage(string section)
+  signal clipRevealed()
   spacing: Style.space(8)
   readonly property var snapshot: radio.recordings || ({})
   readonly property bool available: radio.ready && snapshot.available === true
@@ -87,6 +88,7 @@ Column {
   property string tab: "library"
   property string librarySection: "recordings"
   property int clipsPage: 0
+  property int revealSerial: 0
   property bool nowEditing: false
   readonly property string viewMode: settingsTabbed ? "storage" : editing ? "editor" : storageEditing ? "storage" : nowEditing ? "now" : tab
   property string scheduleKind: "weekly"
@@ -105,7 +107,17 @@ Column {
   property int libraryPage: 0
   readonly property int pageSize: 20
   readonly property int libraryPages: Math.max(1, Math.ceil(filteredRecordings.length / pageSize))
-  readonly property int clipsPages: Math.max(1, Math.ceil((snapshot.clips || []).length / pageSize))
+  readonly property string clipQuery: clipSearchField.text.trim().toLowerCase()
+  readonly property var filteredClips: {
+    const clips = snapshot.clips || []
+    if (!clipQuery) return clips
+    return clips.filter(function(c) {
+      return [c.title, c.stationName, c.sourceTitle].some(function(value) {
+        return String(value || "").toLowerCase().includes(clipQuery)
+      })
+    })
+  }
+  readonly property int clipsPages: Math.max(1, Math.ceil(filteredClips.length / pageSize))
   readonly property string formKey: JSON.stringify(scheduleForm())
   readonly property bool pending: pendingSerial !== 0 || metadataSettings.busy
   readonly property var sortedSchedules: (snapshot.schedules || []).slice().sort(function(a, b) {
@@ -145,7 +157,9 @@ Column {
   function refreshRows() {
     syncRows(scheduleRows, sortedSchedules)
     syncRows(libraryRows, filteredRecordings.slice(libraryPage * pageSize, (libraryPage + 1) * pageSize))
-    syncRows(clipRows, (snapshot.clips || []).slice(clipsPage * pageSize, (clipsPage + 1) * pageSize))
+  }
+  function refreshClipRows() {
+    syncRows(clipRows, filteredClips.slice(clipsPage * pageSize, (clipsPage + 1) * pageSize))
   }
   onSnapshotChanged: {
     if (confirmation && confirmRevision !== Number(snapshot.revision)) confirmation = ""
@@ -164,10 +178,12 @@ Column {
   }
   onLibraryPageChanged: { confirmation = ""; refreshRows() }
   onClipsPagesChanged: if (clipsPage >= clipsPages) clipsPage = clipsPages - 1
-  onClipsPageChanged: refreshRows()
+  onClipsPageChanged: refreshClipRows()
+  onClipQueryChanged: clipsPage = 0
+  onFilteredClipsChanged: refreshClipRows()
   onSearchTextChanged: { confirmation = ""; libraryPage = 0; refreshRows() }
   onStatusFilterChanged: { confirmation = ""; libraryPage = 0; refreshRows() }
-  Component.onCompleted: refreshRows()
+  Component.onCompleted: { refreshRows(); refreshClipRows() }
   onFormKeyChanged: invalidateSchedulePreview()
   onEditingChanged: invalidateSchedulePreview()
   Timer {
@@ -645,6 +661,14 @@ Column {
   }
   Connections {
     target: root.radio
+    function onClipRevealChanged() {
+      const reply = root.radio.clipReveal
+      if (!root.revealSerial || !reply || reply.serial !== root.revealSerial) return
+      root.revealSerial = 0
+      if (!root.visible || root.viewMode !== "library" || root.librarySection !== "clips") return
+      root.localError = reply.error || ""
+      if (!reply.error) root.clipRevealed()
+    }
     function onSchedulePreviewSerialChanged() {
       if (!root.previewSerial || root.radio.schedulePreviewSerial !== root.previewSerial || root.previewKey !== root.formKey) return
       root.previewSerial = 0
@@ -682,6 +706,7 @@ Column {
       }
     }
     function onReadyChanged() {
+      if (!root.radio.ready && root.revealSerial) { root.revealSerial = 0; root.localError = "Recording manager disconnected." }
       if (!root.radio.ready && root.previewSerial) { root.previewSerial = 0; root.previewText = "Recording manager disconnected." }
       if (!root.radio.ready && root.playbackSerial) { root.playbackSerial = 0; root.localError = "Recording manager disconnected." }
       if (!root.radio.ready && root.pending) {
@@ -1394,9 +1419,23 @@ Column {
     width: parent.width
     spacing: Style.space(12)
     visible: root.viewMode === "library" && root.librarySection === "clips"
+    Radio.FocusTextField {
+      id: clipSearchField
+      width: parent.width
+      visible: (root.snapshot.clips || []).length > 0 || text.length > 0
+      searchField: true
+      clearable: true
+      placeholderText: "Search clips"
+      Accessible.name: "Search clips by title, station, or source recording"
+      foreground: root.foreground
+      maximumLength: 160
+      onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
+    }
     Hint {
       visible: !clipRows.count
-      text: root.snapshot.libraryError || (root.radio.backgroundRefresh ? "Clips will be available after the background recorder refreshes." : "No clips yet. Save a clip from the player to find it here.")
+      text: root.snapshot.libraryError || (root.filteredClips.length === 0 && root.clipQuery ? "No matching clips."
+        : root.radio.backgroundRefresh ? "Clips will be available after the background recorder refreshes."
+        : "No clips yet. Save a clip from the player to find it here.")
     }
     Repeater {
       id: clipsRepeater
@@ -1441,6 +1480,16 @@ Column {
             visible: !!savedClipRow.rowData.sourceRecordingId
             enabled: !!savedClipRow.original.playable && root.radio.ready && !root.pending
             onClicked: root.playAt(savedClipRow.rowData.sourceRecordingId, savedClipRow.rowData.sourceStart)
+          }
+          LibraryAction {
+            id: revealSavedClip
+            text: "Reveal in folder"
+            visible: !!savedClipRow.rowData.playable
+            enabled: root.available && !root.pending && !root.revealSerial
+            onClicked: {
+              root.revealSerial = root.radio.revealClip(savedClipRow.rowData.id)
+              root.localError = root.revealSerial ? "" : "Recording manager disconnected. Reopen the player and try again."
+            }
           }
           LibraryAction {
             id: locateSavedClip

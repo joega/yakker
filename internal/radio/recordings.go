@@ -257,19 +257,23 @@ func (r *controller) beginFilePlayback(id, title, path string, duration, positio
 	r.startRecordingPlayback()
 }
 
-func (r *controller) playClipCommand(data map[string]json.RawMessage) error {
+func (r *controller) libraryClip(data map[string]json.RawMessage) (recording.Clip, error) {
 	if r.recorder == nil || r.backgroundDone != nil {
-		return errors.New("Clip Library is unavailable.")
+		return recording.Clip{}, errors.New("Clip Library is unavailable.")
 	}
 	var id string
 	if err := decodeRecordingField(data, "id", &id); err != nil {
-		return err
+		return recording.Clip{}, err
 	}
 	reply, err := r.recorder.Request(recording.Request{Action: "clipPath", ID: id})
+	return reply.Clip, err
+}
+
+func (r *controller) playClipCommand(data map[string]json.RawMessage) error {
+	clip, err := r.libraryClip(data)
 	if err != nil {
 		return err
 	}
-	clip := reply.Clip
 	r.stop()
 	r.beginFilePlayback(clip.ID, clip.Title, clip.Path, clip.DurationSeconds, 0, &clip)
 	return nil

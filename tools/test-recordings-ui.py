@@ -162,6 +162,7 @@ def main():
   property alias testLibrary: libraryRepeater
   property alias testClips: clipsRepeater
   property alias testClipsTab: clipsTab
+  property alias testClipSearch: clipSearchField
   property alias testLabel: labelField
   property alias testStart: startField
   property alias testEnd: endField
@@ -208,7 +209,7 @@ def main():
         property alias testTitle: recordTitle""", 1))
         view.write_text(view.read_text().replace('        property alias testTitle: recordTitle', '        property alias testTitle: recordTitle\n        property alias testParts: partsRepeater', 1))
         view.write_text(view.read_text()
-                        .replace('        id: savedClipRow', '        id: savedClipRow\n        property alias testPlay: playSavedClip\n        property alias testOriginal: playOriginal\n        property alias testLocate: locateSavedClip', 1)
+                        .replace('        id: savedClipRow', '        id: savedClipRow\n        property alias testPlay: playSavedClip\n        property alias testOriginal: playOriginal\n        property alias testLocate: locateSavedClip\n        property alias testReveal: revealSavedClip', 1)
                         .replace('    id: marks', '    id: marks\n    property alias testRows: bookmarkRows', 1)
                         .replace('        required property var modelData\n        width: marks.width', '        property alias testJump: bookmarkJump\n        required property var modelData\n        width: marks.width', 1))
         view.write_text(view.read_text().replace('                id: partRow', '                id: partRow\n                property alias testPlay: partPlay\n                property alias testDelete: partDelete', 1))
@@ -264,6 +265,10 @@ def main():
         (bin_dir / "mpv").chmod(0o755)
         (bin_dir / "notify-send").write_text('#!/usr/bin/env python3\nimport json, os, sys\nwith open(os.environ["YAKKER_NOTIFICATION_LOG"], "a") as output:\n    output.write(json.dumps(sys.argv[1:]) + "\\n")\n')
         (bin_dir / "notify-send").chmod(0o755)
+        reveal_log = base / "reveal.log"
+        env["YAKKER_REVEAL_LOG"] = str(reveal_log)
+        (bin_dir / "busctl").write_text('#!/usr/bin/env python3\nimport json, os, sys\nwith open(os.environ["YAKKER_REVEAL_LOG"], "a") as output:\n    output.write(json.dumps(sys.argv[1:]) + "\\n")\n')
+        (bin_dir / "busctl").chmod(0o755)
         audio = media / "test-recording.opus"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=60", "-c:a", "libopus", "-b:a", "24k", "-y", str(audio)], check=True)
         now = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
@@ -286,8 +291,9 @@ def main():
         qml = qml.replace('"__SUPPORT_EXPORT_URL__"', json.dumps((base / "support.txt").as_uri()))
         qml = qml.replace('"__PICKED_FOLDER_URL__"', json.dumps((base / "picked recordings").as_uri()))
         (base / "picked recordings").mkdir()
-        qml = qml.replace('"__CLIP_EXPORT_URL__"', json.dumps((output / "fixture-clip.opus").as_uri()))
-        qml = qml.replace('"__CLIP_MOVED_URL__"', json.dumps((output / "fixture clip # moved.opus").as_uri()))
+        qml = qml.replace('"__CLIP_EXPORT_URL__"', json.dumps((output / "sample quote.opus").as_uri()))
+        moved_clip_url = (output / "fixture clip # moved.opus").as_uri()
+        qml = qml.replace('"__CLIP_MOVED_URL__"', json.dumps(moved_clip_url))
         qml = qml.replace('"__CLIP_MISMATCH_URL__"', json.dumps(audio.as_uri()))
         (base / "shell.qml").write_text(qml)
         try:
@@ -308,6 +314,11 @@ def main():
             return
         notices = [json.loads(line) for line in (base / "notifications.log").read_text().splitlines()]
         assert sum(args[-2] == "Recordings need attention" for args in notices) == 1, notices
+        reveals = [json.loads(line) for line in reveal_log.read_text().splitlines()]
+        assert reveals == [["--user", "call", "org.freedesktop.FileManager1",
+                            "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1",
+                            "ShowItems", "ass", "1", moved_clip_url, ""]], reveals
+        print("File manager: requested selection of the relinked clip")
         print("Notification delivery: unexpected helper exit reported once")
         print("Screenshots:", output)
 
