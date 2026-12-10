@@ -1,10 +1,13 @@
 package tool
 
 import (
+	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +15,6 @@ import (
 	"time"
 
 	"github.com/joega/yakker/internal/radio"
-	"github.com/joega/yakker/internal/recording"
 	"golang.org/x/sys/unix"
 )
 
@@ -54,8 +56,9 @@ var installFiles = []string{
 }
 
 type installMarker struct {
-	Source string            `json:"source"`
-	Files  map[string]string `json:"files"`
+	Source        string            `json:"source"`
+	Files         map[string]string `json:"files"`
+	ManualInstall string            `json:"manualInstall,omitempty"`
 }
 
 func digest(path string) (string, error) {
@@ -108,15 +111,14 @@ func validateOwned(target, source string) error {
 	return nil
 }
 
-// stageInstall validates and stages every file before replacing an owned copy.
-// It retains the previous installation and restores it if the final rename fails.
-func stageInstall(source, target string, validate func(string) error) (string, error) {
-	return stageUpdateInstall(source, target, source, installFiles, validate, nil)
-}
-
 // owner remains the original installation source, even when a verified release
 // supplies the new files. Self-updates never rewrite the user's checkout.
 func stageUpdateInstall(source, target, owner string, files []string, validate func(string) error, beforeReplace func(string) error) (string, error) {
+	return stageInstallFiles(source, target, owner, files, "", validate, beforeReplace)
+}
+
+// Stage and validate the complete replacement before touching the installed copy.
+func stageInstallFiles(source, target, owner string, files []string, manualInstall string, validate func(string) error, beforeReplace func(string) error) (string, error) {
 	if err := validateOwned(target, owner); err != nil {
 		return "", err
 	}
@@ -148,7 +150,7 @@ func stageUpdateInstall(source, target, owner string, files []string, validate f
 	if err = os.Mkdir(stage, 0755); err != nil {
 		return "", err
 	}
-	marker := installMarker{Source: owner, Files: map[string]string{}}
+	marker := installMarker{Source: owner, Files: map[string]string{}, ManualInstall: manualInstall}
 	for _, name := range files {
 		src := filepath.Join(source, name)
 		dst := filepath.Join(stage, name)
@@ -225,7 +227,7 @@ func stageUpdateInstall(source, target, owner string, files []string, validate f
 	return backup, nil
 }
 
-func Install(root string) error {
+func Install(ctx context.Context, root string, out io.Writer) error {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return err
@@ -233,30 +235,48 @@ func Install(root string) error {
 	if _, err = command("omarchy", "plugin", "validate", root); err != nil {
 		return err
 	}
-	home, err := os.UserHomeDir()
+	u, err := newUpdater(root)
 	if err != nil {
 		return err
 	}
-	target := filepath.Join(home, ".config/omarchy/plugins", radio.PluginID)
-	data, err := recording.DataDirectory("")
-	if err != nil {
-		return err
-	}
-	lock, protocol, err := lockRecorderConfiguration(recording.Background{DataDir: data})
+	lock, err := u.lock()
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	if err := compatibleRecorder(root, protocol); err != nil {
-		return err
+	if u.pendingRecovery() {
+		return fmt.Errorf("finish Yakker update recovery before reinstalling")
 	}
-	backup, err := stageInstall(root, target, func(stage string) error { _, err := command("omarchy", "plugin", "validate", stage); return err })
+	recorderLock, protocol, err := lockRecorderConfiguration(u.background)
 	if err != nil {
 		return err
 	}
-	fmt.Println("Installed", radio.PluginID, "into", target)
+	defer recorderLock.Close()
+	if err := compatibleRecorder(root, protocol); err != nil {
+		return err
+	}
+	manualInstall := ""
+	if _, err := os.Lstat(u.target); err == nil {
+		manualInstall = rand.Text()
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	backup, err := stageInstallFiles(root, u.target, root, installFiles, manualInstall, func(stage string) error {
+		_, err := command("omarchy", "plugin", "validate", stage)
+		return err
+	}, nil)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Installed", radio.PluginID, "into", u.target)
 	if backup != "" {
-		fmt.Println("Previous installation saved at", backup)
+		fmt.Fprintln(out, "Previous installation saved at", backup)
+		// Record the cutoff after the atomic exchange. An interrupted install
+		// with no matching cutoff keeps its backups until a reinstall succeeds.
+		if err := u.recordManualInstall(manualInstall); err != nil {
+			return fmt.Errorf("files installed and backups kept. Rerun yakker install to record activation: %w", err)
+		}
+		fmt.Fprintln(out, manualInstallRestart)
 	}
 	if _, err = command("omarchy-shell", "shell", "rescanPlugins"); err != nil {
 		return err
@@ -289,23 +309,13 @@ func Install(root string) error {
 	if _, err = command("omarchy", "plugin", "enable", radio.PluginID); err != nil {
 		return err
 	}
+	if backup != "" {
+		return nil
+	}
 	for i := 0; i < 40; i++ {
-		output, err := command("omarchy-shell", radio.PluginID, "status")
-		var status struct {
-			Ready   bool   `json:"ready"`
-			Version string `json:"version"`
-		}
-		if err == nil && json.Unmarshal([]byte(output), &status) == nil && status.Ready {
-			fmt.Println("Yakker is ready. Click its bar icon and choose a station, then Play live.")
-			if maintenance, err := newUpdater(target); err == nil {
-				// A hot reload may still report the previous controller. Keep
-				// every backup until the installed version is actually ready.
-				if status.Version == maintenance.base().Installed {
-					maintenance.trimBackupsAfterInstall()
-				} else {
-					fmt.Println("Backup cleanup deferred until the new controller is loaded. Restart the shell; backup cleanup will then run automatically.")
-				}
-			}
+		status, err := desktopStatus(ctx)
+		if err == nil && status.Ready {
+			fmt.Fprintln(out, "Yakker is ready. Click its bar icon and choose a station, then Play live.")
 			return nil
 		}
 		time.Sleep(50 * time.Millisecond)

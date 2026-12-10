@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -389,13 +388,22 @@ func (u *updater) backupMaintenanceLocked(clean bool) BackupSummary {
 		return result
 	}
 	defer parent.Close()
-	if !clean {
-		return result
-	}
 	owner, err := markerSource(u.target)
 	if err != nil {
 		result.Available = false
 		result.Message = "Cleanup postponed: installation ownership changed."
+		return result
+	}
+	if owner.ManualInstall != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if wait := u.manualInstallWait(ctx, owner.ManualInstall); wait != "" {
+			result.Removable, result.RemovableBytes, result.Protected = 0, 0, result.Count
+			result.Retry, result.Message = true, wait
+			return result
+		}
+	}
+	if !clean {
 		return result
 	}
 	removed := 0
@@ -469,20 +477,22 @@ func (u *updater) startupBackups(ctx context.Context) BackupSummary {
 		return result
 	}
 	defer lock.Close()
-	// QML also waits for readiness, but the helper independently verifies that
-	// the running controller matches the installed version before deleting files.
-	readyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	err = u.desktop.Ready(readyCtx, base.Installed, false)
-	cancel()
-	if err != nil {
-		result.Retry = true
-		result.Message = "Startup backup cleanup waits for the installed player to start."
-		return result
-	}
 	marker, err := markerSource(u.target)
 	if err != nil || validateCompleteOwned(u.target, marker.Source) != nil {
 		result.Message = "Startup backup cleanup postponed: installed files could not be verified."
 		return result
+	}
+	// Manual installs verify readiness and shell activation together in
+	// backupMaintenanceLocked. Release installs also support older workers.
+	if marker.ManualInstall == "" {
+		readyCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		err = u.desktop.Ready(readyCtx, base.Installed, false)
+		cancel()
+		if err != nil {
+			result.Retry = true
+			result.Message = "Startup backup cleanup waits for the installed player to start."
+			return result
+		}
 	}
 	var transaction updateTransaction
 	err = u.readState("transaction.json", &transaction)
@@ -493,7 +503,7 @@ func (u *updater) startupBackups(ctx context.Context) BackupSummary {
 		}
 		// A matching completed transaction must describe this exact install.
 		// Older completed journals may remain after a newer manual installation.
-		if transaction.NewVersion == base.Installed {
+		if transaction.NewVersion == base.Installed && marker.ManualInstall == "" {
 			hash, e := digest(filepath.Join(u.target, ".local-source.json"))
 			if e != nil || hash != transaction.NewMarker {
 				result.Message = "Startup backup cleanup postponed: completed update does not match this installation."
@@ -505,11 +515,4 @@ func (u *updater) startupBackups(ctx context.Context) BackupSummary {
 		return result
 	}
 	return u.backupMaintenanceLocked(true)
-}
-
-func (u *updater) trimBackupsAfterInstall() {
-	result := u.backups(true)
-	if result.Message != "" {
-		fmt.Println("Backup cleanup:", result.Message)
-	}
 }

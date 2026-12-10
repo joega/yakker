@@ -190,6 +190,9 @@ ShellRoot {
       function checkStartupBackupCleanup() {
         console.log("QA: startup backup cleanup after controller readiness")
         tryVerify(function() { return panel.radio.ready }, 5000)
+        const shellPid = JSON.parse(barFixture.testIPC.status()).shellPid
+        verify(shellPid > 0)
+        compare(shellPid, Quickshell.processId)
         // This isolated bundle is deliberately not the installed widget. The
         // real startup process must run and stop retrying without touching the
         // user's backups. Go regression tests cover the managed legacy upgrade.

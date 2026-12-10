@@ -33,10 +33,19 @@ type desktopUpdateStatus struct {
 	RecordingReady      *bool
 	RecordingError      string
 	Version             string
+	ShellPID            int
 	ControllerSerial    int64
 	UpdateHold          *string
 	UpdateReady         bool
 	UpdateError         string
+}
+
+func (s desktopUpdateStatus) readyFor(version string, background bool) bool {
+	recordingsReady := s.RecordingError == ""
+	if s.RecordingReady != nil {
+		recordingsReady = *s.RecordingReady
+	}
+	return s.Ready && recordingsReady && s.Version == version && (!background || s.BackgroundRecording == "running")
 }
 
 func updateCommand(ctx context.Context, name string, args ...string) (string, error) {
@@ -149,11 +158,7 @@ func (shellUpdateDesktop) Ready(ctx context.Context, version string, background 
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		s, err := desktopStatus(ctx)
-		recordingsReady := s.RecordingError == ""
-		if s.RecordingReady != nil {
-			recordingsReady = *s.RecordingReady
-		}
-		if err == nil && s.Ready && recordingsReady && s.Version == version && (!background || s.BackgroundRecording == "running") {
+		if err == nil && s.readyFor(version, background) {
 			return nil
 		}
 		if err = updateWait(ctx, 100*time.Millisecond); err != nil {

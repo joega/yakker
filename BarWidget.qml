@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
@@ -156,6 +157,7 @@ Ui.BarWidget {
     onLoaded: { root.injectPanel(); Qt.callLater(root.injectPanel) }
   }
   IpcHandler {
+    id: widgetIPC
     target: root.moduleName
     function checkUpdate(): int { return Radio.RadioService.send({action: "status"}) }
     function prepareUpdate(): void { Radio.RadioService.send({action: "prepareUpdate"}) }
@@ -175,7 +177,7 @@ Ui.BarWidget {
     function setStation(stationId: string): void { Radio.RadioService.selectStation(stationId) }
     function chooseStation(): void { root.chooseStation() }
     function status(): string {
-      return JSON.stringify({version: Radio.RadioService.controllerVersion, controllerSerial: Radio.RadioService.controllerSerial, updateHold: Radio.RadioService.updateHold, updateReady: Radio.RadioService.updateReady, updateError: Radio.RadioService.updateError, update: Radio.UpdateService.status,
+      return JSON.stringify({version: Radio.RadioService.controllerVersion, shellPid: Quickshell.processId, controllerSerial: Radio.RadioService.controllerSerial, updateHold: Radio.RadioService.updateHold, updateReady: Radio.RadioService.updateReady, updateError: Radio.RadioService.updateError, update: Radio.UpdateService.status,
         state: Radio.RadioService.playbackState, wanted: Radio.RadioService.wanted,
         volume: Radio.RadioService.volume, muted: Radio.RadioService.muted,
         error: Radio.RadioService.error, playerPid: Radio.RadioService.playerPid,

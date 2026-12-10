@@ -65,7 +65,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, logs io.Wr
 		case "listen":
 			err = tool.Listen(ctx, root, args[1:], input, output, logs)
 		case "install":
-			err = tool.Install(root)
+			err = tool.Install(ctx, root, output)
 		case "update":
 			err = tool.Update(ctx, root, args[1:], output)
 		case "support":

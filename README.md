@@ -167,11 +167,14 @@ the retention policy described below.
 Finish active recordings, stop listening, and **back up the recording index**
 while idle: `~/.local/share/yakker/recordings.json`, or
 `$XDG_DATA_HOME/yakker/recordings.json` when configured. Rebuild source checkouts
-with `make build`, rerun `./yakker install`, then run:
+with `make build` and rerun `./yakker install`. The installer reports when a
+shell restart is required. When prompted, run:
 
 ```sh
 omarchy restart shell
 ```
+
+Backup cleanup resumes after the restarted shell loads the installed build.
 
 Schedules, recordings, custom stations, and preferences survive upgrades. Once
 v1.8 saves new playback bookmarks, **v1.7.0 cannot read that index**; padding fields
