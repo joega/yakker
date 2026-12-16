@@ -48,6 +48,7 @@ func (p *panel) browser(g C) {
 					p.rule.station = st
 					return
 				}
+				p.closeCut()
 				p.check(p.tune(index))
 			}, func(g C) {
 				active := p.index == index
@@ -77,11 +78,15 @@ func (p *panel) library(g C, y int) {
 		p.tab = "Recordings"
 	}
 	x := 20
-	for _, tab := range []string{"Recordings", "Bookmarks", "Schedule"} {
+	for _, tab := range []string{"Recordings", "Bookmarks", "Clips", "Schedule"} {
 		p.chip(g, "tab"+tab, tab, x, y+8, 108, p.tab == tab, func() { p.switchTab(tab) })
 		x += 112
 	}
 	y += 54
+	if p.tab == "Clips" {
+		p.clips(g, y)
+		return
+	}
 	if p.tab == "Bookmarks" {
 		p.bookmarks(g, y)
 		return
@@ -103,6 +108,7 @@ type entry struct {
 }
 
 func (p *panel) switchTab(tab string) {
+	p.locate = ""
 	p.tab = tab
 	p.confirm = ""
 	p.parts = ""
@@ -156,6 +162,7 @@ func (p *panel) destructive(id, name string, run func()) option {
 	return option{name, func() { p.confirm = id }}
 }
 func (p *panel) stopAudio() {
+	p.closeCut()
 	if p.halt != nil {
 		p.halt()
 		p.halt = nil

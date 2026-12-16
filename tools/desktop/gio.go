@@ -32,6 +32,9 @@ type panel struct {
 	icons                     map[*byte]*widget.Icon
 	search                    widget.Editor
 	rule                      *scheduleForm
+	cut                       *cutEditor
+	locate                    string
+	clipPath                  widget.Editor
 	volumeSlider, timeline    widget.Float
 	list, stations            widget.List
 	expanded                  bool
@@ -97,17 +100,31 @@ func (p *panel) resize() {
 		p.w.Option(app.MinSize(422, 322), app.Size(464, 330))
 	}
 }
-func (p *panel) expand() { p.expanded = !p.expanded; p.resize() }
+func (p *panel) expand() {
+	if p.cut != nil {
+		p.closeCut()
+	}
+	p.expanded = !p.expanded
+	p.resize()
+}
 func (p *panel) frame(g C) {
 	for {
-		ev, ok := g.Event(key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
+		ev, ok := g.Event(key.Filter{Name: "C", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
 		if !ok {
 			break
 		}
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
 			switch k.Name {
+			case "C":
+				if p.rule == nil && p.cut == nil {
+					p.action = p.beginCut
+				}
 			case "P":
-				p.check(p.toggle())
+				if p.cut != nil {
+					p.previewCut("Loop")
+				} else {
+					p.check(p.toggle())
+				}
 			case "E":
 				p.action = p.expand
 			case "M":
@@ -159,6 +176,10 @@ func (p *panel) frame(g C) {
 		box(g, side, 55, 1, h-55, 0, p.line)
 		at(g, 0, 55, side, h-55, p.browser)
 		at(g, side+1, 55, w-side-1, h-55, func(g C) {
+			if p.cut != nil {
+				p.cutView(g)
+				return
+			}
 			if p.rule != nil {
 				p.scheduleEditor(g)
 				return
@@ -263,11 +284,16 @@ func (p *panel) playerView(g C, v view, big bool) {
 		})
 
 	}
+	if p.p != nil {
+		p.chip(g, "cut", "Clip", w-margin-56, ctrl+8, 56, false, p.beginCut)
+	}
 	p.transport(g, v, ctrl)
 	p.levels(g, v, margin, bottom)
 }
 func (p *panel) transport(g C, v view, y int) {
 	center := width(g) / 2
+	spacing := min(62, (width(g)-184)/4)
+	inner := min(71, spacing+6)
 	step := func(d int) { p.check(p.tune((p.index + d + len(p.r.stations)) % len(p.r.stations))) }
 	skip := func(direction string) {
 		if p.l.deck.Head().ID != "" {
@@ -280,10 +306,10 @@ func (p *panel) transport(g C, v view, y int) {
 			p.p.SeekFrames(int64(delta))
 		}
 	}
-	p.symbol(g, "prev", "Previous station", center-151, y+4, 44, 26, p.sub, icons.AVSkipPrevious, func() { step(-1) })
-	p.symbol(g, "back", "Rewind 30 seconds", center-93, y+4, 44, 26, p.fg, icons.AVReplay30, func() { skip("back") })
-	p.symbol(g, "forward", "Forward 30 seconds", center+49, y+4, 44, 26, p.fg, icons.AVForward30, func() { skip("forward") })
-	p.symbol(g, "next", "Next station", center+107, y+4, 44, 26, p.sub, icons.AVSkipNext, func() { step(1) })
+	p.symbol(g, "prev", "Previous station", center-spacing*2-22, y+4, 44, 26, p.sub, icons.AVSkipPrevious, func() { step(-1) })
+	p.symbol(g, "back", "Rewind 30 seconds", center-inner-22, y+4, 44, 26, p.fg, icons.AVReplay30, func() { skip("back") })
+	p.symbol(g, "forward", "Forward 30 seconds", center+inner-22, y+4, 44, 26, p.fg, icons.AVForward30, func() { skip("forward") })
+	p.symbol(g, "next", "Next station", center+spacing*2-22, y+4, 44, 26, p.sub, icons.AVSkipNext, func() { step(1) })
 	p.hit(g, "play", v.play, center-26, y, 52, 52, 26, func() { p.check(p.toggle()) }, func(g C) {
 		c := p.accent
 		if p.buttons["play"].Hovered() {
