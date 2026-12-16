@@ -68,9 +68,9 @@ func runUI(s *session) {
 func (p *panel) expand() {
 	p.expanded = !p.expanded
 	if p.expanded {
-		p.w.Option(app.Size(720, 640))
+		p.w.Option(app.MinSize(620, 520), app.Size(720, 640))
 	} else {
-		p.w.Option(app.Size(480, 310))
+		p.w.Option(app.MinSize(460, 300), app.Size(480, 310))
 	}
 }
 func (p *panel) button(id, label string, fn func()) layout.FlexChild {
