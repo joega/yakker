@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gen2brain/malgo"
 	"github.com/joega/yakker/tools/go-player/engine"
 )
 
@@ -77,12 +78,11 @@ func run() error {
 		return err
 	}
 	defer p.Close()
-	closeDevice, err := startOutput(p, *null)
-	if err != nil {
-		return fmt.Errorf("audio output: %w", err)
-	}
-	defer closeDevice()
-	stopWatch := watchEnvironment(ctx, p.RefreshStream, func() {})
+	output := superviseOutput(ctx, p.Render, func(callbacks malgo.DeviceCallbacks) (func(), error) {
+		return openOutput(*null, callbacks)
+	}, time.Second)
+	defer output.close()
+	stopWatch := watchEnvironment(ctx, p.RefreshStream, output.refresh)
 	defer stopWatch()
 	done := make(chan error, 1)
 	stopped := make(chan struct{})

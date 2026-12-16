@@ -15,7 +15,7 @@ const channels = 2
 
 type player = engine.Player
 
-func startOutput(p *player, null bool) (func(), error) {
+func openOutput(null bool, callbacks malgo.DeviceCallbacks) (func(), error) {
 	var backends []malgo.Backend
 	if null {
 		backends = []malgo.Backend{malgo.Backend(C.ma_backend_null)}
@@ -32,12 +32,18 @@ func startOutput(p *player, null bool) (func(), error) {
 	cfg.Playback.Format = malgo.FormatS16
 	cfg.Playback.Channels = channels
 	cfg.SampleRate = sampleRate
-	device, err := malgo.InitDevice(ctx.Context, cfg, malgo.DeviceCallbacks{Data: func(out, in []byte, frames uint32) { p.Render(out) }})
+	device, err := malgo.InitDevice(ctx.Context, cfg, callbacks)
 	if err != nil {
 		closeContext()
 		return nil, err
 	}
-	closeDevice := func() { device.Uninit(); closeContext() }
+	closeDevice := func() {
+		// Stop wakes the Pulse main loop. Uninit alone can block forever
+		// joining its worker after the server vanishes.
+		_ = device.Stop()
+		device.Uninit()
+		closeContext()
+	}
 	if err = device.Start(); err != nil {
 		closeDevice()
 		return nil, err
