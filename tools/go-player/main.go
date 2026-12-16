@@ -1,0 +1,245 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/joega/yakker/tools/go-player/engine"
+)
+
+//go:embed stations.json
+var catalog []byte
+
+//go:embed credits.txt
+var notices string
+
+var resourceReport = func() string { return "" }
+
+type station struct{ ID, Name, StreamURL string }
+
+func run() error {
+	list := flag.Bool("list", false, "list embedded stations")
+	null := flag.Bool("null", false, "use a paced virtual audio device for headless tests")
+	verify := flag.Duration("verify", 0, "verify playback, rewind by this duration, export two seconds, then return to live")
+	clipPath := flag.String("clip-file", "", "new Opus output file for verification")
+	credits := flag.Bool("credits", false, "show licenses and dependency notices")
+	flag.Parse()
+	if *credits {
+		fmt.Print(notices)
+		return nil
+	}
+	var stations []station
+	if err := json.Unmarshal(catalog, &stations); err != nil {
+		return err
+	}
+	if *list {
+		for _, s := range stations {
+			fmt.Printf("%-18s %s\n", s.ID, s.Name)
+		}
+		return nil
+	}
+	if flag.NArg() != 1 {
+		return errors.New("usage: yakker-go [options] STATION-ID|URL (use -list for IDs)")
+	}
+	if *verify < 0 || *verify > 50*time.Second || *verify > 0 && *clipPath == "" {
+		return errors.New("verification needs a duration up to 50s and -clip-file PATH")
+	}
+	var selected station
+	for _, s := range stations {
+		if s.ID == flag.Arg(0) {
+			selected = s
+			break
+		}
+	}
+	if strings.HasPrefix(flag.Arg(0), "http://") || strings.HasPrefix(flag.Arg(0), "https://") {
+		selected = station{"custom", "Custom stream", flag.Arg(0)}
+	}
+	if selected.ID == "" {
+		return fmt.Errorf("unknown station %q", flag.Arg(0))
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	p, err := engine.New(engine.Seconds)
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+	closeDevice, err := startOutput(p, *null)
+	if err != nil {
+		return fmt.Errorf("audio output: %w", err)
+	}
+	defer closeDevice()
+	done := make(chan error, 1)
+	stopped := make(chan struct{})
+	defer func() { cancel(); <-stopped }()
+	go func() {
+		defer close(stopped)
+		done <- p.Stream(ctx, selected.StreamURL, func(err error, delay time.Duration) {
+			fmt.Fprintf(os.Stderr, "Stream interrupted (%v). Reconnecting in %s.\n", err, delay)
+		})
+	}()
+	fmt.Println("Station:", selected.Name)
+	if *verify > 0 {
+		return verifyPlayback(ctx, p, done, *verify, *clipPath)
+	}
+	fmt.Println("Commands: pause, resume, back 30, forward 30, volume 75, mute, unmute, live, clip 2 filename.opus, status, quit")
+	input := make(chan string)
+	go func() {
+		defer close(input)
+		scan := bufio.NewScanner(os.Stdin)
+		for scan.Scan() {
+			select {
+			case input <- scan.Text():
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-done:
+			return err
+		case line, ok := <-input:
+			if !ok || strings.TrimSpace(line) == "quit" {
+				return nil
+			}
+			if err := command(p, line); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+			}
+		}
+	}
+}
+func command(p *player, line string) error {
+	s := strings.Fields(line)
+	if len(s) == 0 {
+		return nil
+	}
+	switch s[0] {
+	case "pause":
+		p.Pause(true)
+	case "resume":
+		p.Pause(false)
+	case "live":
+		p.Live()
+	case "status":
+		end, cur, played := p.Stats()
+		fmt.Printf("%.1fs buffered, %.1fs behind live, %.1fs rendered%s\n", float64(min(end, engine.Seconds*sampleRate))/sampleRate, float64(end-cur)/sampleRate, float64(played)/sampleRate, resourceReport())
+	case "mute", "unmute":
+		p.Mute(s[0] == "mute")
+	case "volume":
+		if len(s) != 2 {
+			return errors.New("specify volume 0-100")
+		}
+		v, err := strconv.Atoi(s[1])
+		if err != nil || v < 0 || v > 100 {
+			return errors.New("volume must be 0-100")
+		}
+		p.Volume(v)
+	case "back", "forward", "clip":
+		if len(s) < 2 {
+			return errors.New("specify seconds")
+		}
+		sec, err := strconv.Atoi(s[1])
+		if err != nil || sec < 1 || sec > engine.Seconds {
+			return errors.New("seconds must be between 1 and 1800")
+		}
+		frames := int64(sec * sampleRate)
+		if s[0] == "back" {
+			n := -p.SeekFrames(-frames)
+			fmt.Printf("Rewound %.2fs\n", float64(n)/sampleRate)
+			return nil
+		}
+		if s[0] == "forward" {
+			fmt.Printf("Advanced %.2fs\n", float64(p.SeekFrames(frames))/sampleRate)
+			return nil
+		}
+		path := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "clip")), s[1]))
+		if path == "" {
+			return errors.New("specify an output filename")
+		}
+		pcm, err := p.Clip(frames)
+		if err != nil {
+			return err
+		}
+		if err = engine.SaveClip(path, pcm, sampleRate); err != nil {
+			return err
+		}
+		fmt.Println("Saved", path)
+	default:
+		return errors.New("unknown command")
+	}
+	return nil
+}
+func verifyPlayback(ctx context.Context, p *player, done <-chan error, rewind time.Duration, path string) error {
+	target := int64(rewind.Seconds() * sampleRate)
+	ctx, cancel := context.WithTimeout(ctx, rewind+50*time.Second)
+	defer cancel()
+	tick := time.NewTicker(25 * time.Millisecond)
+	defer tick.Stop()
+	wait := func(condition func() bool) error {
+		for !condition() {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case err := <-done:
+				if err == nil {
+					return io.ErrUnexpectedEOF
+				}
+				return err
+			case <-tick.C:
+			}
+		}
+		return nil
+	}
+	if err := wait(func() bool { _, cur, _ := p.Stats(); return cur >= target+2*sampleRate+sampleRate/4 }); err != nil {
+		return err
+	}
+	p.Pause(true)
+	if n := -p.SeekFrames(-target); n != target {
+		return errors.New("rewind distance mismatch")
+	}
+	pcm, err := p.Clip(2 * sampleRate)
+	if err != nil {
+		return err
+	}
+	if err = engine.SaveClip(path, pcm, sampleRate); err != nil {
+		return err
+	}
+	_, start, played := p.Stats()
+	p.Pause(false)
+	if err = wait(func() bool { _, _, now := p.Stats(); return now >= played+sampleRate/4 }); err != nil {
+		return err
+	}
+	_, cur, _ := p.Stats()
+	if cur <= start {
+		return errors.New("rewound playhead did not advance")
+	}
+	p.Live()
+	end, cur, played := p.Stats()
+	if end-cur > sampleRate {
+		return errors.New("did not return to live")
+	}
+	fmt.Printf("PASS rendered=%.2fs rewind=%s clip=2s behind_live=%.3fs%s\n", float64(played)/sampleRate, rewind, float64(end-cur)/sampleRate, resourceReport())
+	return nil
+}
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

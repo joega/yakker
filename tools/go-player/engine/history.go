@@ -1,0 +1,251 @@
+// Package engine owns a single station's audio timeline independently of the UI
+// and output device. Positions count stereo frames at 48 kHz.
+package engine
+
+/*
+#cgo LDFLAGS: -lopus -lm
+#include <opus.h>
+static int configure(OpusEncoder *e, int *delay) {
+    int rc = opus_encoder_ctl(e, OPUS_SET_BITRATE(128000));
+    if (!rc) rc = opus_encoder_ctl(e, OPUS_SET_VBR(0));
+    if (!rc) rc = opus_encoder_ctl(e, OPUS_SET_COMPLEXITY(5));
+    if (!rc) rc = opus_encoder_ctl(e, OPUS_GET_LOOKAHEAD(delay));
+    return rc;
+}
+static void reset_decoder(OpusDecoder *d) { opus_decoder_ctl(d, OPUS_RESET_STATE); }
+*/
+import "C"
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"sync"
+	"unsafe"
+)
+
+const (
+	Rate    = 48000
+	Seconds = 30 * 60
+	block   = 960 // 20 ms
+	preroll = 6
+	recent  = 2 * Rate
+)
+
+type packet [320]byte
+type stereo [block * 2]int16
+
+type Player struct {
+	mu                  sync.Mutex
+	encoder             *C.OpusEncoder
+	pending             stereo
+	filled              int
+	packets             []packet
+	delay, capacity     int64
+	tail                [recent * 2]int16
+	reader              reader
+	end, cursor, played int64
+	paused, muted       bool
+	volume              int
+}
+
+func New(seconds int) (*Player, error) {
+	if seconds < 1 || seconds > Seconds {
+		return nil, errors.New("invalid history duration")
+	}
+	p := &Player{capacity: int64(seconds) * Rate, volume: 100, packets: make([]packet, seconds*50+preroll+2)}
+	var rc, delay C.int
+	p.encoder = C.opus_encoder_create(Rate, 2, C.OPUS_APPLICATION_AUDIO, &rc)
+	if rc != 0 {
+		return nil, opusError(rc)
+	}
+	if rc = C.configure(p.encoder, &delay); rc != 0 {
+		p.Close()
+		return nil, opusError(rc)
+	}
+	p.delay = int64(delay)
+	if err := p.reader.init(); err != nil {
+		p.Close()
+		return nil, err
+	}
+	return p, nil
+}
+func opusError(rc C.int) error { return fmt.Errorf("opus: %s", C.GoString(C.opus_strerror(rc))) }
+
+// Close after the producer and output device have stopped.
+func (p *Player) Close() {
+	if p.encoder != nil {
+		C.opus_encoder_destroy(p.encoder)
+		p.encoder = nil
+	}
+	p.reader.close()
+}
+
+// Append has one producer. Publish complete packets and their original PCM
+// together so the output callback never waits for the encoder.
+func (p *Player) Append(samples []int16) error {
+	if len(samples)%2 != 0 {
+		return errors.New("incomplete stereo frame")
+	}
+	for len(samples) > 0 {
+		n := copy(p.pending[p.filled:], samples)
+		p.filled += n
+		samples = samples[n:]
+		if p.filled < len(p.pending) {
+			break
+		}
+		p.filled = 0
+		var pkt packet
+		rc := C.opus_encode(p.encoder, (*C.opus_int16)(unsafe.Pointer(&p.pending[0])), block, (*C.uchar)(&pkt[0]), C.opus_int32(len(pkt)))
+		if rc < 0 {
+			return opusError(rc)
+		}
+		if int(rc) != len(pkt) {
+			return errors.New("unexpected Opus packet size")
+		}
+		p.mu.Lock()
+		p.packets[(p.end/block)%int64(len(p.packets))] = pkt
+		copy(p.tail[(p.end%recent)*2:], p.pending[:])
+		p.end += block
+		p.cursor = max(p.cursor, p.first())
+		p.mu.Unlock()
+	}
+	return nil
+}
+
+type reader struct {
+	dec   *C.OpusDecoder
+	pcm   stereo
+	index int64
+}
+
+func (r *reader) init() error {
+	var rc C.int
+	r.dec = C.opus_decoder_create(Rate, 2, &rc)
+	r.index = -1
+	if rc != 0 {
+		return opusError(rc)
+	}
+	return nil
+}
+func (r *reader) close() {
+	if r.dec != nil {
+		C.opus_decoder_destroy(r.dec)
+		r.dec = nil
+	}
+}
+
+// An Opus packet includes encoder delay. Warm the decoder on earlier packets
+// after a seek, even when the requested position is the oldest retained frame.
+func (r *reader) read(packets []packet, base, position int64) ([]int16, error) {
+	index := position / block
+	if index != r.index && index != r.index+1 {
+		C.reset_decoder(r.dec)
+		r.index = max(0, index-preroll) - 1
+	}
+	for r.index < index {
+		i := (r.index + 1 - base) % int64(len(packets))
+		rc := C.opus_decode(r.dec, (*C.uchar)(&packets[i][0]), C.opus_int32(len(packet{})), (*C.opus_int16)(unsafe.Pointer(&r.pcm[0])), block, 0)
+		if rc != block {
+			return nil, opusError(rc)
+		}
+		r.index++
+	}
+	return r.pcm[position%block*2:], nil
+}
+
+func (p *Player) first() int64 { return max(0, p.end-p.capacity) }
+func (p *Player) Render(out []byte) {
+	clear(out)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.paused {
+		return
+	}
+	for len(out) >= 4 && p.cursor < p.end {
+		var pcm []int16
+		if p.cursor >= p.end-recent {
+			pcm = p.tail[p.cursor%recent*2:]
+		} else {
+			var err error
+			pcm, err = p.reader.read(p.packets, 0, p.cursor+p.delay)
+			if err != nil {
+				return
+			}
+		}
+		n := min(int64(len(pcm)/2), int64(len(out)/4), p.end-p.cursor)
+		if !p.muted {
+			for i, v := range pcm[:2*n] {
+				binary.LittleEndian.PutUint16(out[2*i:], uint16(int(v)*p.volume/100))
+			}
+		}
+		out = out[4*n:]
+		p.cursor += n
+		p.played += n
+	}
+}
+func (p *Player) SeekFrames(delta int64) int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	old := p.cursor
+	p.cursor += max(p.first()-old, min(delta, p.end-old))
+	return p.cursor - old
+}
+func (p *Player) Live() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cursor = max(p.first(), p.end-Rate/8)
+	p.paused = false
+}
+func (p *Player) Pause(v bool) { p.mu.Lock(); p.paused = v; p.mu.Unlock() }
+func (p *Player) Mute(v bool)  { p.mu.Lock(); p.muted = v; p.mu.Unlock() }
+func (p *Player) Volume(v int) { p.mu.Lock(); p.volume = min(100, max(0, v)); p.mu.Unlock() }
+func (p *Player) Stats() (end, cursor, played int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.end, p.cursor, p.played
+}
+
+// Clip snapshots only the required packets and recent PCM. Decode outside
+// the device lock with independent state. Gain and mute never affect exports.
+func (p *Player) Clip(frames int64) ([]int16, error) {
+	if frames <= 0 || frames > 60*Rate {
+		return nil, errors.New("clip must be at most 60 seconds")
+	}
+	pcm := make([]int16, frames*2)
+	p.mu.Lock()
+	start := p.cursor - frames
+	if start < p.first() {
+		p.mu.Unlock()
+		return nil, errors.New("insufficient audio before playhead")
+	}
+	split := min(p.cursor, max(start, p.end-recent))
+	if split < p.cursor {
+		dst := pcm[(split-start)*2:]
+		n := copy(dst, p.tail[split%recent*2:])
+		copy(dst[n:], p.tail[:])
+	}
+	if split == start {
+		p.mu.Unlock()
+		return pcm, nil
+	}
+	base := max(0, (start+p.delay)/block-preroll)
+	snapshot := make([]packet, (split-1+p.delay)/block+1-base)
+	n := copy(snapshot, p.packets[base%int64(len(p.packets)):])
+	copy(snapshot[n:], p.packets)
+	p.mu.Unlock()
+	var r reader
+	if err := r.init(); err != nil {
+		return nil, err
+	}
+	defer r.close()
+	for pos := start; pos < split; {
+		data, err := r.read(snapshot, base, pos+p.delay)
+		if err != nil {
+			return nil, err
+		}
+		n := copy(pcm[(pos-start)*2:(split-start)*2], data)
+		pos += int64(n / 2)
+	}
+	return pcm, nil
+}
