@@ -52,8 +52,8 @@ func run() error {
 	if flag.NArg() != 1 {
 		return errors.New("usage: yakker-go [options] STATION-ID|URL (use -list for IDs)")
 	}
-	if *verify < 0 || *verify > 50*time.Second || *verify > 0 && *clipPath == "" {
-		return errors.New("verification needs a duration up to 50s and -clip-file PATH")
+	if *verify < 0 || *verify > 29*time.Minute || *verify > 0 && *clipPath == "" {
+		return errors.New("verification needs a duration up to 29m and -clip-file PATH")
 	}
 	var selected station
 	for _, s := range stations {
@@ -82,6 +82,8 @@ func run() error {
 		return fmt.Errorf("audio output: %w", err)
 	}
 	defer closeDevice()
+	stopWatch := watchEnvironment(ctx, p.RefreshStream, func() {})
+	defer stopWatch()
 	done := make(chan error, 1)
 	stopped := make(chan struct{})
 	defer func() { cancel(); <-stopped }()

@@ -36,6 +36,7 @@ type packet [320]byte
 type stereo [block * 2]int16
 
 type Player struct {
+	refresh             chan error
 	mu                  sync.Mutex
 	encoder             *C.OpusEncoder
 	pending             stereo
@@ -53,7 +54,7 @@ func New(seconds int) (*Player, error) {
 	if seconds < 1 || seconds > Seconds {
 		return nil, errors.New("invalid history duration")
 	}
-	p := &Player{capacity: int64(seconds) * Rate, volume: 100, packets: make([]packet, seconds*50+preroll+2)}
+	p := &Player{refresh: make(chan error, 1), capacity: int64(seconds) * Rate, volume: 100, packets: make([]packet, seconds*50+preroll+2)}
 	var rc, delay C.int
 	p.encoder = C.opus_encoder_create(Rate, 2, C.OPUS_APPLICATION_AUDIO, &rc)
 	if rc != 0 {

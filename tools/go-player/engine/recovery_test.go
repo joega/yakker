@@ -40,7 +40,7 @@ func TestReconnectPreservesTimeline(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var delays []time.Duration
-	err := p.reconnect(ctx, func(sink sampleSink) error {
+	err := p.reconnect(ctx, func(_ context.Context, sink sampleSink) error {
 		if len(delays) == 0 || len(delays) == 5 {
 			seconds := 1
 			if len(delays) == 5 {
@@ -98,5 +98,52 @@ func TestHLSReconnect(t *testing.T) {
 	}
 	if !errors.Is(run("200"), io.EOF) || h.next != 202 {
 		t.Fatal(h.next)
+	}
+}
+
+func TestStalledProducerJoined(t *testing.T) {
+	p := newTestPlayer(t, 1)
+	joined := false
+	err, immediate, fatal := p.attempt(t.Context(), func(ctx context.Context, _ sampleSink) error {
+		<-ctx.Done()
+		joined = true
+		return ctx.Err()
+	}, 10*time.Millisecond)
+	if err == nil || immediate || fatal || !joined {
+		t.Fatal(err, immediate, fatal, joined)
+	}
+}
+
+func TestSwitchDuringReadAndBackoff(t *testing.T) {
+	p := newTestPlayer(t, 3)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	p.Pause(true)
+	attempts := 0
+	err := p.reconnect(ctx, func(ctx context.Context, sink sampleSink) error {
+		attempts++
+		if err := sink(make([]int16, Rate*2), Rate); err != nil {
+			return err
+		}
+		switch attempts {
+		case 1:
+			p.RefreshStream(errors.New("wifi lost"))
+			<-ctx.Done()
+		case 2:
+			return io.EOF
+		case 3:
+			cancel()
+		}
+		return ctx.Err()
+	}, func(_ error, delay time.Duration) {
+		if delay > 0 {
+			p.RefreshStream(errors.New("ethernet connected"))
+		}
+	}, time.Hour)
+	if !errors.Is(err, context.Canceled) || attempts != 3 {
+		t.Fatal(err, attempts)
+	}
+	if end, cur, _ := p.Stats(); end != 3*Rate || cur != 0 {
+		t.Fatal(end, cur)
 	}
 }

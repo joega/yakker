@@ -251,30 +251,93 @@ type playlistCursor struct {
 	started bool
 }
 
+// RefreshStream interrupts a blocked request or retry wait without discarding
+// buffered audio. Multiple environment changes can share one new connection.
+func (p *Player) RefreshStream(reason error) {
+	select {
+	case p.refresh <- reason:
+	default:
+	}
+}
+
 // Stream keeps a single station running until cancellation. A network gap
 // adds no synthetic silence to the history and never resets a paused cursor.
 func (p *Player) Stream(ctx context.Context, addr string, report func(error, time.Duration)) error {
 	var h playlistCursor
-	return p.reconnect(ctx, func(sink sampleSink) error { return h.receive(ctx, addr, sink) }, report, time.Second)
+	return p.reconnect(ctx, func(attempt context.Context, sink sampleSink) error { return h.receive(attempt, addr, sink) }, report, time.Second)
 }
-func (p *Player) reconnect(ctx context.Context, receive func(sampleSink) error, report func(error, time.Duration), initial time.Duration) error {
-	delay := initial
-	for ctx.Err() == nil {
+
+type receiver func(context.Context, sampleSink) error
+
+// A socket can keep delivering metadata or playlist updates without yielding
+// audio. Watch decoded frames independently of the HTTP read deadline.
+func (p *Player) attempt(ctx context.Context, receive receiver, timeout time.Duration) (err error, immediate, fatal bool) {
+	attempt, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	var sinkErr error
+	go func() {
 		var conv converter
-		before, _, _ := p.Stats()
-		var fatal error
-		err := receive(func(samples []int16, rate int) error {
-			if err := ctx.Err(); err != nil {
+		done <- receive(attempt, func(samples []int16, rate int) error {
+			if err := attempt.Err(); err != nil {
 				return err
 			}
-			fatal = conv.push(p, samples, rate)
-			return fatal
+			sinkErr = conv.push(p, samples, rate)
+			return sinkErr
 		})
-		if fatal != nil {
-			return fatal
+	}()
+	last, _, _ := p.Stats()
+	progress := time.Now()
+	tick := time.NewTicker(min(time.Second, timeout))
+	defer tick.Stop()
+	for {
+		select {
+		case err = <-done:
+			if sinkErr != nil {
+				return sinkErr, false, true
+			}
+			return err, false, false
+		case <-ctx.Done():
+			err = ctx.Err()
+		case err = <-p.refresh:
+			immediate = true
+		case <-tick.C:
+			end, _, _ := p.Stats()
+			if end != last {
+				last = end
+				progress = time.Now()
+				continue
+			}
+			if time.Since(progress) < timeout {
+				continue
+			}
+			err = errors.New("no decoded audio before timeout")
+		}
+		// Join the old producer before touching the HLS cursor or encoder again.
+		cancel()
+		<-done
+		client.CloseIdleConnections()
+		return err, immediate, false
+	}
+}
+
+func (p *Player) reconnect(ctx context.Context, receive receiver, report func(error, time.Duration), initial time.Duration) error {
+	delay := initial
+	for ctx.Err() == nil {
+		before, _, _ := p.Stats()
+		err, immediate, fatal := p.attempt(ctx, receive, 25*time.Second)
+		if fatal {
+			return err
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if immediate {
+			delay = initial
+			if report != nil {
+				report(err, 0)
+			}
+			continue
 		}
 		after, _, _ := p.Stats()
 		if after-before >= Rate*5 {
@@ -286,9 +349,12 @@ func (p *Player) reconnect(ctx context.Context, receive func(sampleSink) error, 
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-p.refresh:
+			client.CloseIdleConnections()
+			delay = initial
 		case <-time.After(delay):
+			delay = min(8*initial, delay*2)
 		}
-		delay = min(8*initial, delay*2)
 	}
 	return ctx.Err()
 }
