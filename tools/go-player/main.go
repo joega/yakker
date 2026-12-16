@@ -99,7 +99,7 @@ func run() (runErr error) {
 	defer p.Close()
 	var listen listener
 	output := superviseOutput(ctx, func(out []byte) {
-		if !listen.deck.Render(out, p.Gain()) {
+		if !listen.render(out, p.Gain()) {
 			p.Render(out)
 		}
 	}, func(callbacks malgo.DeviceCallbacks) (func(), error) {
@@ -137,7 +137,7 @@ func run() (runErr error) {
 			listen.backend = recorder.backend
 			defer func() { runErr = errors.Join(runErr, listen.stop()) }()
 			fmt.Println("Recorder:", recorderCommands)
-			fmt.Println("Saved: play ID, restart ID, seek SECONDS, speed 1.25, stop-playback, clips, play-clip ID")
+			fmt.Println("Saved: shows, play ID, restart ID, seek SECONDS, speed 1.25, stop-playback, bookmark NAME, bookmarks, jump ID, unmark ID, extract START END FILE.opus, preview-clip START END, stop-preview, clips, play-clip ID, source ID")
 		}
 	}
 	tick := time.NewTicker(250 * time.Millisecond)
@@ -181,6 +181,16 @@ func run() (runErr error) {
 			}
 			if recorder != nil && len(fields) > 0 && recordingCommand(fields[0]) {
 				if err := recorder.command(fields); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+				}
+				continue
+			}
+			if len(fields) > 0 && *library && fields[0] != "volume" && fields[0] != "mute" && fields[0] != "unmute" {
+				fmt.Fprintln(os.Stderr, "Library mode: choose a saved recording with play ID")
+				continue
+			}
+			if recorder != nil && len(fields) >= 3 && fields[0] == "clip" {
+				if err := listen.liveClip(p, fields, selected.Name); err != nil {
 					fmt.Fprintln(os.Stderr, err)
 				}
 				continue

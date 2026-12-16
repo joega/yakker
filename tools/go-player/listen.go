@@ -16,6 +16,7 @@ import (
 )
 
 type listener struct {
+	preview previewLoop
 	deck    engine.Deck
 	backend recording.Backend
 	items   []recording.Recording
@@ -83,6 +84,7 @@ func (l *listener) checkpoint(force bool) error {
 }
 
 func (l *listener) stop() error {
+	l.preview.set(nil)
 	l.deck.Pause(true)
 	err := l.checkpoint(true)
 	l.deck.Close()
@@ -182,6 +184,7 @@ func (l *listener) load(items []recording.Recording, start int64, speed float64,
 // Freeze at a rendered frame while replacing the queue. Failed commands
 // leave the previous session playing at its original position.
 func (l *listener) change(fn func(engine.Playhead) error) error {
+	l.preview.set(nil)
 	before := l.deck.Head()
 	l.deck.Pause(true)
 	h := l.deck.Head()
@@ -266,18 +269,20 @@ func (l *listener) command(a []string) (bool, error) {
 			return true, errors.New("specify a recording, show or clip ID")
 		}
 		return true, l.play(a[1], name == "restart", name == "play-clip")
-	case "clips":
-		state, err := l.snapshot()
-		if err != nil {
-			return true, err
-		}
-		return true, json.NewEncoder(os.Stdout).Encode(state.Clips)
+	case "clips", "source", "shows":
+		return true, l.browse(a)
+	case "bookmark", "bookmarks", "jump", "unmark":
+		return true, l.marks(a, h)
+	case "stop-preview":
+		l.preview.set(nil)
+		return true, nil
 	}
 	if h.ID == "" {
 		return false, nil
 	}
 	switch name {
 	case "pause", "resume":
+		l.preview.set(nil)
 		if name == "resume" && h.Completed {
 			return true, l.play(h.ID, true, l.clip)
 		}
@@ -296,8 +301,8 @@ func (l *listener) command(a []string) (bool, error) {
 		if len(a) > 1 && a[1] == h.ID {
 			return true, errors.New("stop playback before deleting this part")
 		}
-	case "clip":
-		return true, errors.New("saved clip selection unavailable")
+	case "clip", "extract", "preview-clip":
+		return true, l.extract(a, h)
 	}
 	return false, nil
 }

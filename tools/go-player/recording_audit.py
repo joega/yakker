@@ -196,6 +196,9 @@ def recovery():
     assert all(r["id"] != part["id"] for r in remaining)
     assert not (Path(done["folder"]) / done["filename"]).exists()
     print("PASS capture independent of playback, unavailable sleep helper and confirmed deletion")
+    if "--playback" in sys.argv:
+        from playback_audit import exercise
+        exercise(args, env, root, ctl, stop, start, url)
 
 
 with contextlib.ExitStack() as stack:

@@ -210,8 +210,8 @@ func (p *Player) Stats() (end, cursor, played int64) {
 // Clip snapshots only the required packets and recent PCM. Decode outside
 // the device lock with independent state. Gain and mute never affect exports.
 func (p *Player) Clip(frames int64) ([]int16, error) {
-	if frames <= 0 || frames > 60*Rate {
-		return nil, errors.New("clip must be at most 60 seconds")
+	if frames <= 0 || frames > 120*Rate {
+		return nil, errors.New("clip must be at most 120 seconds")
 	}
 	pcm := make([]int16, frames*2)
 	p.mu.Lock()
