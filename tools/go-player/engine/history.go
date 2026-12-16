@@ -215,18 +215,36 @@ func (p *Player) Stats() (end, cursor, played int64) {
 // Clip snapshots only the required packets and recent PCM. Decode outside
 // the device lock with independent state. Gain and mute never affect exports.
 func (p *Player) Clip(frames int64) ([]int16, error) {
+	return p.clipAt(frames, -1)
+}
+
+// ClipRange uses absolute frame positions, independent of playback or mute.
+func (p *Player) ClipRange(start, end int64) ([]int16, error) {
+	if start < 0 || end <= start {
+		return nil, errors.New("invalid clip range")
+	}
+	return p.clipAt(end-start, end)
+}
+func (p *Player) clipAt(frames, end int64) ([]int16, error) {
 	if frames <= 0 || frames > 120*Rate {
 		return nil, errors.New("clip must be at most 120 seconds")
 	}
 	pcm := make([]int16, frames*2)
 	p.mu.Lock()
-	start := p.cursor - frames
+	if end < 0 {
+		end = p.cursor
+	}
+	if end > p.end {
+		p.mu.Unlock()
+		return nil, errors.New("clip extends beyond live audio")
+	}
+	start := end - frames
 	if start < p.first() {
 		p.mu.Unlock()
 		return nil, errors.New("insufficient audio before playhead")
 	}
-	split := min(p.cursor, max(start, p.end-recent))
-	if split < p.cursor {
+	split := min(end, max(start, p.end-recent))
+	if split < end {
 		dst := pcm[(split-start)*2:]
 		n := copy(dst, p.tail[split%recent*2:])
 		copy(dst[n:], p.tail[:])

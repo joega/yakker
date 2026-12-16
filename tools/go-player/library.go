@@ -21,9 +21,23 @@ type previewLoop struct {
 	mu   sync.Mutex
 	pcm  []int16
 	next int
+	once bool
 }
 
-func (p *previewLoop) set(pcm []int16) { p.mu.Lock(); p.pcm = pcm; p.next = 0; p.mu.Unlock() }
+func (p *previewLoop) set(pcm []int16) {
+	p.mu.Lock()
+	p.pcm = pcm
+	p.next = 0
+	p.once = false
+	p.mu.Unlock()
+}
+func (p *previewLoop) playOnce(pcm []int16) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.pcm = pcm
+	p.next = 0
+	p.once = true
+}
 func (p *previewLoop) render(out []byte, gain int) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -34,6 +48,11 @@ func (p *previewLoop) render(out []byte, gain int) bool {
 		binary.LittleEndian.PutUint16(out[i:], uint16(int(p.pcm[p.next])*gain/100))
 		p.next++
 		if p.next == len(p.pcm) {
+			if p.once {
+				p.pcm = nil
+				clear(out[i+2:])
+				break
+			}
 			p.next = 0
 		}
 	}
