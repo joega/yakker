@@ -59,6 +59,7 @@ func (r *Recorder) Start(parent context.Context, o recording.CaptureOptions) (re
 	if err != nil {
 		return nil, err
 	}
+	window := captureWindow{limit: int64(time.Until(o.End).Seconds() * Rate), write: w.write}
 	ctx, cancel := context.WithDeadline(parent, o.End)
 	j := &capture{cancel, make(chan recording.CaptureResult, 1), make(chan struct{})}
 	r.mu.Lock()
@@ -83,7 +84,7 @@ func (r *Recorder) Start(parent context.Context, o recording.CaptureOptions) (re
 				started = time.Now()
 			}
 			watchdog.Reset(25 * time.Second)
-			return conv.push(w.write, samples, rate)
+			return conv.push(window.push, samples, rate)
 		})
 		watchdog.Stop()
 		ended := time.Now()
@@ -93,6 +94,9 @@ func (r *Recorder) Start(parent context.Context, o recording.CaptureOptions) (re
 		r.mu.Lock()
 		delete(r.active, j)
 		r.mu.Unlock()
+		if w.err == nil {
+			err = errors.Join(err, window.flush())
+		}
 		result := w.finish()
 		result.StartedAt, result.EndedAt = started, ended
 		result.Err = errors.Join(result.Err, err)
@@ -185,4 +189,61 @@ func (w *opusWriter) finish() recording.CaptureResult {
 		return recording.CaptureResult{Err: err}
 	}
 	return recording.CaptureResult{Bytes: info.Size(), DurationSeconds: float64(w.samples) / Rate}
+}
+
+// Some live servers immediately send many seconds of older audio. Retain
+// the newest second during the first second of decoding, then stream to
+// disk normally. The absolute sample budget also bounds later HLS bursts.
+type captureWindow struct {
+	write     func([]int16) error
+	limit     int64
+	first     time.Time
+	pending   []int16
+	offset    int
+	streaming bool
+}
+
+func (w *captureWindow) push(pcm []int16) error {
+	if w.first.IsZero() {
+		w.first = time.Now()
+	}
+	if !w.streaming && time.Since(w.first) < time.Second {
+		if w.pending == nil {
+			w.pending = make([]int16, 0, 2*Rate)
+		}
+		n := min(len(pcm), cap(w.pending)-len(w.pending))
+		w.pending = append(w.pending, pcm[:n]...)
+		for pcm = pcm[n:]; len(pcm) > 0; {
+			n = copy(w.pending[w.offset:], pcm)
+			w.offset = (w.offset + n) % len(w.pending)
+			pcm = pcm[n:]
+		}
+		return nil
+	}
+	if !w.streaming {
+		if err := w.flush(); err != nil {
+			return err
+		}
+	}
+	return w.emit(pcm)
+}
+func (w *captureWindow) flush() error {
+	if w.streaming {
+		return nil
+	}
+	w.streaming = true
+	pending := w.pending
+	w.pending = nil
+	if err := w.emit(pending[w.offset:]); err != nil {
+		return err
+	}
+	return w.emit(pending[:w.offset])
+}
+func (w *captureWindow) emit(samples []int16) error {
+	frames := min(int64(len(samples)/2), w.limit)
+	if frames <= 0 {
+		return nil
+	}
+	w.limit -= frames
+	return w.write(samples[:frames*2])
 }

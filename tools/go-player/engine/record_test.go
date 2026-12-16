@@ -6,7 +6,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 )
 
 func TestRecordingPagesSurviveInterruption(t *testing.T) {
@@ -57,5 +59,27 @@ func TestRecordingPagesSurviveInterruption(t *testing.T) {
 	}
 	if _, err = probeOpus(t.Context(), path); err == nil {
 		t.Fatal("accepted damaged header")
+	}
+}
+
+func TestCaptureWindowTrimsOlderBurstAndBoundsDuration(t *testing.T) {
+	var got []int16
+	w := captureWindow{limit: Rate + 1, write: func(s []int16) error { got = append(got, s...); return nil }}
+	pcm := make([]int16, Rate*2*9+42)
+	for i := range pcm {
+		pcm[i] = int16(i)
+	}
+	for _, chunk := range [][]int16{pcm[:4012], pcm[4012:]} {
+		if err := w.push(chunk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.first = time.Now().Add(-2 * time.Second)
+	if err := w.push([]int16{5, 6, 7, 8}); err != nil {
+		t.Fatal(err)
+	}
+	want := pcm[len(pcm)-2*Rate:]
+	if len(got) != Rate*2+2 || !slices.Equal(got[:Rate*2], want) || got[Rate*2] != 5 {
+		t.Fatal(len(got))
 	}
 }

@@ -15,7 +15,7 @@ repo = Path(__file__).resolve().parents[2]
 binary = repo / "build/go-player/yakker-go"
 stations = json.loads((repo / "stations.json").read_text())
 
-def validate_clip(path):
+def validate_clip(path, expected_frames=96000, require_end=True):
     # Reassemble Ogg lacing and independently decode each Opus packet.
     data = path.read_bytes()
     packets = []
@@ -36,10 +36,10 @@ def validate_clip(path):
             if size < 255:
                 packets.append(bytes(partial))
                 partial.clear()
-    assert pos == len(data) and not partial and last_flags & 4
+    assert pos == len(data) and not partial and (not require_end or last_flags & 4)
     assert packets[0].startswith(b"OpusHead") and packets[1].startswith(b"OpusTags")
     skip, = struct.unpack_from("<H", packets[0], 10)
-    assert granule-skip == 96000, (granule, skip)
+    assert granule-skip == expected_frames, (granule, skip)
     lib = ctypes.CDLL(ctypes.util.find_library("opus"))
     lib.opus_decoder_create.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
     lib.opus_decoder_create.restype = ctypes.c_void_p
