@@ -319,6 +319,16 @@ func (p *panel) recordings(g C, y int) {
 					}
 					actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }}, option{"Restart", func() { p.check(p.openSaved(func() error { return p.l.play(r.ID, true, false) })) }})
 				}
+				if r.Playable {
+					actions = append(actions, option{"Show", func() {
+						path, err := p.l.path(r.ID, false)
+						if err != nil {
+							p.check(err)
+							return
+						}
+						p.reveal(path)
+					}})
+				}
 				if p.l.deck.Head().ID != r.ID {
 					actions = append(actions, p.destructive(r.ID, "Delete", func() { p.check(p.change("delete-recording", r.ID, "confirm")) }))
 				}

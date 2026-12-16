@@ -21,7 +21,17 @@ import (
 
 var expanded = flag.Bool("expanded", false, "open station browser and recording workspace")
 
+func (p *panel) post(fn func()) {
+	select {
+	case p.events <- fn:
+		p.w.Invalidate()
+	case <-p.ctx.Done():
+	}
+}
+
 type panel struct {
+	events   chan func()
+	choosing bool
 	*session
 	preferences
 	settings  *settingsForm
@@ -55,7 +65,7 @@ type panel struct {
 func runUI(s *session) {
 	s.waveform = true
 	go func() {
-		p := &panel{session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
+		p := &panel{events: make(chan func(), 32), session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
 		p.check(p.loadPreferences())
 		var endNotices func()
 		if s.r.manager != nil && !*bench {
@@ -84,6 +94,9 @@ func runUI(s *session) {
 				}
 				os.Exit(0)
 			case app.FrameEvent:
+				for n := len(p.events); n > 0; n-- {
+					(<-p.events)()
+				}
 				g := app.NewContext(&ops, e)
 				p.tick(s, p.expand, func() { p.w.Perform(system.ActionClose) })
 				p.skin.update(g.Now, paths)

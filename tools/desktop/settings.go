@@ -205,7 +205,8 @@ func (p *panel) settingsView(g C) {
 		title(448, "Ctrl+Shift+C   Clip      I / O   Set cuts      ← / →   Trim 50 ms")
 	case "Storage":
 		title(128, "Recording folder")
-		p.field(g, &f.folder, 24, 160, w-48, "Absolute folder path")
+		p.field(g, &f.folder, 24, 160, w-156, "Absolute folder path")
+		p.chip(g, "pickfolder", "Browse", w-120, 162, 96, false, func() { p.browse("folder", "Recording folder", &f.folder) })
 		for i, field := range []*widget.Editor{&f.cap, &f.reserve, &f.slots} {
 			x := 24 + i*((w-40)/3)
 			p.label(g, x, 215, (w-40)/3, 26, 13, p.sub, false, []string{"Library cap (MiB)", "Free reserve (MiB)", "Concurrent captures"}[i])
@@ -248,7 +249,9 @@ func (p *panel) settingsView(g C) {
 		})
 	case "Backups":
 		title(128, "Recording metadata   ·   audio files are excluded")
-		p.field(g, &f.backup, 24, 162, w-48, "Absolute backup file path")
+		p.field(g, &f.backup, 24, 162, w-258, "Absolute backup file path")
+		p.chip(g, "pickbackup", "Open…", w-224, 164, 94, false, func() { p.browse("open", "Review backup", &f.backup) })
+		p.chip(g, "savebackup", "Save as…", w-122, 164, 98, false, func() { p.browse("save", "Export backup", &f.backup) })
 		p.chip(g, "backup", "Back up", 24, 215, 100, false, func() { p.metadata("metadataBackup", "", "") })
 		p.chip(g, "export", "Export", 134, 215, 100, false, func() { p.metadata("metadataExport", f.backup.Text(), "") })
 		p.chip(g, "review", "Review file", 244, 215, 110, false, func() { p.metadata("metadataPreview", f.backup.Text(), "") })

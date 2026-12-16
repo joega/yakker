@@ -272,13 +272,15 @@ func (p *panel) cutView(g C) {
 		p.chip(g, "preview"+name, label, 24+i*135, 375, 128, i == 2 && c.loop, func() { p.previewCut(name) })
 	}
 	p.label(g, 24, 423, w-48, 22, 13, p.sub, false, "Save as  ·  Opus audio")
-	p.field(g, &c.path, 24, 450, w-48, "Absolute path ending in .opus")
+	p.field(g, &c.path, 24, 450, w-156, "Absolute path ending in .opus")
+	p.chip(g, "pickcut", "Save as…", w-120, 452, 96, false, func() { p.browse("save", "Export Opus clip", &c.path) })
 	p.chip(g, "saveClip", "Save clip", 24, 508, 115, true, func() { p.check(p.saveCut()) })
 	p.label(g, 151, 508, w-175, 34, 13, p.red, false, p.status)
 }
 func (p *panel) clips(g C, y int) {
 	if p.locate != "" {
-		p.field(g, &p.clipPath, 24, y, width(g)-48, "New path to the same .opus file")
+		p.field(g, &p.clipPath, 24, y, width(g)-156, "New path to the same .opus file")
+		p.chip(g, "pickclip", "Browse", width(g)-120, y+2, 96, false, func() { p.browse("open", "Locate clip", &p.clipPath) })
 		p.chip(g, "relink", "Locate file", 24, y+52, 110, true, func() {
 			err := p.libraryAction("locate-clip", p.locate, p.clipPath.Text())
 			if err == nil {
@@ -298,6 +300,9 @@ func (p *panel) clips(g C, y int) {
 		var actions []option
 		if c.Playable {
 			actions = append(actions, option{"Play", func() { p.check(p.openSaved(func() error { return p.l.play(c.ID, true, true) })) }})
+		}
+		if c.Playable {
+			actions = append(actions, option{"Show", func() { p.reveal(c.Path) }})
 		}
 		if c.SourceRecordingID != "" {
 			actions = append(actions, option{"Original", func() { p.check(p.openSaved(func() error { return p.l.jump(c.SourceRecordingID, c.SourceStart) })) }})
