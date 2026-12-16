@@ -75,6 +75,7 @@ install -m755 "$cache/appimagetool" "$tmp/appimagetool"
     test -s squashfs-root/.DirIcon
     test -s "squashfs-root/usr/share/icons/hicolor/scalable/apps/$id.svg"
     test -s "squashfs-root/usr/share/applications/$id.desktop"
+    diff -r "$src/io.github.joega.yakker-gio" squashfs-root/usr/share/omarchy/plugins/io.github.joega.yakker-gio
     export XDG_DATA_HOME="$tmp/test data"
     "../$name" --appimage-extract-and-run -launcher install
     grep -F "$tmp/$name" "$XDG_DATA_HOME/applications/$id.desktop"

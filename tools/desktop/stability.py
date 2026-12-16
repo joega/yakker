@@ -1,0 +1,105 @@
+"""Run via compositor.sh on a private bus with a two-second raw MP3 fixture."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+from statistics import median
+import subprocess as sp
+import sys
+import threading
+import time
+
+from compare import sample
+
+exe, fixture = map(Path, sys.argv[1:3])
+seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 120
+audio = fixture.read_bytes()
+assert 31000 <= len(audio) <= 33500 and seconds >= 60
+target = "org.mpris.MediaPlayer2.Yakker"
+iface = "org.mpris.MediaPlayer2.Player"
+attempts = []
+
+
+class Radio(BaseHTTPRequestHandler):
+    def do_GET(self):
+        start = time.monotonic()
+        attempts.append(start)
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/mpeg")
+        self.end_headers()
+        deadline = start
+        try:
+            # Force three independent EOFs before a steady playback period.
+            while len(attempts) > 3 or deadline < start + 10:
+                for offset in range(0, len(audio), 1600):
+                    chunk = audio[offset:offset+1600]
+                    self.wfile.write(chunk)
+                    deadline += len(chunk)/16000
+                    time.sleep(max(0, deadline - time.monotonic()))
+        except ConnectionError:
+            pass
+
+
+def call(method, *args):
+    return sp.check_output(["gdbus", "call", "--session", "--dest", target,
+                            "--object-path", "/org/mpris/MediaPlayer2",
+                            "--method", method, "--", *args], timeout=4, text=True)
+
+
+def position():
+    value = call("org.freedesktop.DBus.Properties.Get", iface, "Position")
+    return int(re.search(r"int64 (\d+)", value)[1])/1e6
+
+
+def window(samples):
+    t, cpu, rss, pss = zip(*samples)
+    return dict(cpu=round(100*(cpu[-1]-cpu[0])/(t[-1]-t[0]), 2),
+                rss=round(median(rss), 2), pss=round(median(pss), 2))
+
+
+def run(proc):
+    sp.run(["gdbus", "wait", "--session", "--timeout", "10", target], check=True)
+    owner = sp.check_output(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
+                             "--object-path", "/org/freedesktop/DBus", "--method",
+                             "org.freedesktop.DBus.GetConnectionUnixProcessID", target], text=True)
+    assert f"uint32 {proc.pid}," in owner, "use an isolated session and an extracted binary"
+    call(iface+".Play")
+    samples = []
+    positions = []
+    for i in range(seconds):
+        time.sleep(1)
+        assert proc.poll() is None
+        samples.append(sample(proc.pid))
+        positions.append(position())
+        if i == 39:
+            call(iface+".Pause")
+            time.sleep(1)
+            paused = position()
+            time.sleep(1)
+            assert position() == paused
+            call(iface+".Seek", "-5000000")
+            time.sleep(1)
+            assert abs(paused-position()-5) < .1
+            call(iface+".Play")
+    call(iface+".Stop")
+    assert len(attempts) == 4, attempts
+    assert positions[-1] > seconds-15, positions[-1]
+    steps = [b-a for a, b in zip(positions[41:], positions[42:])]
+    assert min(steps) > 0, steps
+    print(json.dumps(dict(desktop=os.environ["XDG_CURRENT_DESKTOP"], samples=len(samples),
+                          connections=len(attempts), final_position=round(positions[-1], 2),
+                          peak_rss=round(max(s[2] for s in samples), 2),
+                          early=window(samples[5:25]), late=window(samples[-20:]),
+                          intervals=[window(samples[i:i+30]) for i in range(0,len(samples)-29,30)])), flush=True)
+
+
+with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with sp.Popen([exe.resolve(), "-data", os.environ["XDG_DATA_HOME"], "-null", "-expanded",
+                   "-stream", f"http://127.0.0.1:{server.server_port}/test.mp3"]) as process:
+        try:
+            run(process)
+        finally:
+            process.terminate()
+            process.wait(timeout=5)

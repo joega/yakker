@@ -14,8 +14,6 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 build = Path(__file__).resolve().parents[2] / "build"
-audio = Path(sys.argv[1]).read_bytes()
-assert audio
 ticks = os.sysconf("SC_CLK_TCK")
 
 
@@ -99,7 +97,10 @@ def measure(name):
                     p.kill()
 
 
-with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    for ui in sys.argv[2:] or ["gio", "fyne", "fyne", "gio"]:
-        measure(ui)
+if __name__ == "__main__":
+    audio = Path(sys.argv[1]).read_bytes()
+    assert audio
+    with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        for ui in sys.argv[2:] or ["gio", "fyne", "fyne", "gio"]:
+            measure(ui)

@@ -2,7 +2,7 @@
 # Use a private Wayland compositor, D-Bus, data directory and silent output.
 set -euo pipefail
 if [[ ${1:-} != --private ]]; then
-    exec dbus-run-session -- bash "$0" --private "$@"
+    exec dbus-run-session --config-file="$(dirname "$0")/test-bus.conf" -- bash "$0" --private "$@"
 fi
 shift
 exe=$(realpath "${1:-build/desktop/yakker-gio}")
