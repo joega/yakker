@@ -5,6 +5,7 @@ package engine
 #include <stdlib.h>
 
 #include <opusenc.h>
+#include <yakker_mp3.h>
 
 static int save_opus(const char *path, short *pcm, int frames, int rate) {
     int err = OPE_OK;
@@ -23,7 +24,6 @@ import "C"
 
 import (
 	"bufio"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -32,7 +32,7 @@ import (
 	"unsafe"
 
 	"github.com/gen2brain/aac"
-	mp3 "github.com/hajimehoshi/go-mp3"
+	_ "github.com/gen2brain/malgo" // links miniaudio, including dr_mp3
 )
 
 type sampleSink func(pcm []int16, rate int) error // interleaved stereo
@@ -80,24 +80,54 @@ func decode(r *bufio.Reader, sink sampleSink) error {
 	if b[0] == 0xff && b[1]&0xf6 == 0xf0 {
 		return decodeAAC(r, sink)
 	}
-	dec, err := mp3.NewDecoder(r)
-	if err != nil {
-		return fmt.Errorf("MP3: %w", err)
-	}
-	buf := make([]byte, 4608)
-	pcm := make([]int16, len(buf)/2)
+	return decodeMP3(r, sink)
+}
+
+// Supply enough lookahead for a full standard Layer III frame and its
+// next header. The high-level file reader buffers too much for live radio.
+func decodeMP3(r *bufio.Reader, sink sampleSink) error {
+	const lookahead = 2048
+	r = bufio.NewReaderSize(r, lookahead)
+	var dec C.ma_dr_mp3dec
+	var info C.ma_dr_mp3dec_frame_info
+	var pcm [C.MA_DR_MP3_MAX_SAMPLES_PER_FRAME]int16
+	C.ma_dr_mp3dec_init(&dec)
+	skipped := 0
 	for {
-		n, err := io.ReadFull(dec, buf)
-		for i := 0; i < n/2; i++ {
-			pcm[i] = int16(binary.LittleEndian.Uint16(buf[i*2:]))
+		data, err := r.Peek(lookahead)
+		if len(data) < 4 {
+			return err
 		}
-		if n >= 4 {
-			if e := sink(pcm[:n/4*2], dec.SampleRate()); e != nil {
-				return e
+		frames := int(C.ma_dr_mp3dec_decode_frame(&dec, (*C.ma_uint8)(&data[0]), C.int(len(data)), unsafe.Pointer(&pcm[0]), &info))
+		used := int(info.frame_bytes)
+		if used <= 0 || used > len(data) {
+			return errors.New("invalid MP3 frame length")
+		}
+		if frames == 0 {
+			// A failed search may include the beginning of a valid frame.
+			// Keep enough overlap to decode it on the next read.
+			if used == len(data) && err == nil {
+				used = 512
+			}
+			skipped += used
+			if skipped > 32768 {
+				return errors.New("lost MP3 synchronization")
+			}
+			r.Discard(used)
+			continue
+		}
+		r.Discard(used)
+		skipped = 0
+		if info.layer != 3 || (info.channels != 1 && info.channels != 2) || frames > len(pcm)/2 {
+			return errors.New("unsupported MP3 frame")
+		}
+		if info.channels == 1 {
+			for i := frames - 1; i >= 0; i-- {
+				pcm[2*i], pcm[2*i+1] = pcm[i], pcm[i]
 			}
 		}
-		if err != nil {
-			return err
+		if e := sink(pcm[:2*frames], int(info.sample_rate)); e != nil {
+			return e
 		}
 	}
 }

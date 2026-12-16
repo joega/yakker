@@ -11,8 +11,7 @@ cp "$src"/*.go "$src"/go.{mod,sum} "$src"/yakker.{svg,desktop} "$repo/stations.j
 cp "$src"/../go-player/{player,output,environment,commands,listen,library}.go "$work/"
 cd "$work"
 go mod edit -replace=github.com/joega/yakker/tools/go-player=../../tools/go-player
-go mod download github.com/gen2brain/malgo
-ln -sf "$(go list -m -f '{{.Dir}}' github.com/gen2brain/malgo)/miniaudio.h" miniaudio.h
+bash "$src/../go-player/stage-mp3.sh" "$core/native/include"
 export CGO_ENABLED=1 CGO_CPPFLAGS="-I$core/native/include -I$core/native/include/opus" CGO_LDFLAGS="-L$core/native/lib"
 if [[ ${1:-} == test ]]; then go test -tags "netgo osusergo novulkan" -trimpath .; exit; fi
 if [[ $# == 0 ]]; then set -- gio fyne; fi

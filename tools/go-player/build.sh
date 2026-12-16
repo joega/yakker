@@ -30,8 +30,7 @@ cp "$src"/engine/*.go "$work/src/engine/"
 cp "$src"/*.go "$src"/go.{mod,sum} "$repo/stations.json" "$work/src/"
 cd "$work/src"
 go mod edit -replace=github.com/joega/yakker=../../..
-go mod download github.com/gen2brain/malgo
-ln -sf "$(go list -m -f '{{.Dir}}' github.com/gen2brain/malgo)/miniaudio.h" miniaudio.h
+bash "$src/stage-mp3.sh" "$prefix/include"
 export CGO_ENABLED=1 CGO_CFLAGS="-O2 -I$prefix/include -I$prefix/include/opus"
 export CGO_LDFLAGS="-L$prefix/lib"
 # Include notices inside the single-file distribution. Use exactly the Go modules
@@ -44,6 +43,9 @@ modules=$(go list -deps -tags 'netgo osusergo' -f '{{with .Module}}{{if not .Mai
         [[ -n "$module" ]] || continue
         printf '\n%s %s\n' "$module" "$version"
         cat "$dir/LICENSE"
+        if [[ $module == github.com/gen2brain/malgo ]];then
+            sed -n '/^This software is available as a choice/,$p' "$dir/miniaudio.h"
+        fi
     done <<< "$modules"
     for lib in opus-1.5.2 libopusenc-0.2.1; do
         printf '\n%s\n' "$lib"

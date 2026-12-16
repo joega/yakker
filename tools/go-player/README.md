@@ -3,7 +3,7 @@
 A Linux x86-64 terminal player with the 37-station Yakker catalog embedded at build time.
 Go handles HTTP, direct streams, HLS playlist refresh, MPEG-TS audio extraction, playback
 position, reconnects, and 30 minutes of compressed history. AAC uses gen2brain/aac v0.2.1,
-MP3 uses go-mp3, and Opus exports use statically linked libopusenc and libopus.
+MP3 uses miniaudio's bundled dr_mp3 decoder, and Opus exports use statically linked libopusenc and libopus.
 Audio output goes through miniaudio to PulseAudio (including PipeWire's Pulse server)
 or ALSA on Linux. The player runs entirely in process.
 The engine package owns streaming, decoding, history, saved playback and export. The terminal
