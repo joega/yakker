@@ -17,10 +17,21 @@ import (
 	"time"
 )
 
-type captureJob interface {
+// CaptureJob owns one recording part. Stop is safe to call repeatedly
+// and returns after the result is available on Done.
+type CaptureJob interface {
 	Done() <-chan CaptureResult
 	Stop()
 }
+type captureJob = CaptureJob
+
+// CaptureBackend supplies in-process recording and validation. A nil backend
+// keeps the original FFmpeg and FFprobe behavior for the desktop controller.
+type CaptureBackend interface {
+	Start(context.Context, CaptureOptions) (CaptureJob, error)
+	Probe(context.Context, string) (CaptureResult, error)
+}
+
 type activeJob struct {
 	capture   captureJob
 	reason    string
@@ -93,6 +104,9 @@ func Open(config Config) (*Manager, error) {
 	}
 	m := &Manager{config: config, path: filepath.Join(config.DataDir, "recordings.json"), updates: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}), jobs: map[string]*activeJob{}, lastNow: config.Now()}
 	m.startCapture = func(ctx context.Context, o CaptureOptions) (captureJob, error) { return StartCapture(ctx, o) }
+	if config.Backend != nil {
+		m.startCapture = config.Backend.Start
+	}
 	m.persist = persistState
 	m.inhibit = inhibitSleep
 	m.freeBytes = func(path string) (int64, error) {
@@ -148,7 +162,9 @@ func Open(config Config) (*Manager, error) {
 		m.automaticMetadataLocked(true)
 		m.recoverLocked()
 	}
-	m.dependencyError = checkDependencies(context.Background(), config.FFmpeg, config.FFprobe)
+	if config.Backend == nil {
+		m.dependencyError = checkDependencies(context.Background(), config.FFmpeg, config.FFprobe)
+	}
 	go m.run()
 	return m, nil
 }
@@ -1048,7 +1064,13 @@ func (m *Manager) recoverLocked() {
 		}
 		if r.Status == "recording" {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-			result, probeErr := ProbeRecording(ctx, m.config.FFprobe, path)
+			var result CaptureResult
+			var probeErr error
+			if m.config.Backend != nil {
+				result, probeErr = m.config.Backend.Probe(ctx, path)
+			} else {
+				result, probeErr = ProbeRecording(ctx, m.config.FFprobe, path)
+			}
 			cancel()
 			r.Status = "partial"
 			r.Reason = "plugin interrupted; recovered retained audio"

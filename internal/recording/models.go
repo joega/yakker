@@ -114,6 +114,7 @@ type Snapshot struct {
 }
 
 type Config struct {
+	Backend                                 CaptureBackend
 	DataDir, DefaultFolder, FFmpeg, FFprobe string
 	PollInterval, StopGrace                 time.Duration
 	Now                                     func() time.Time
