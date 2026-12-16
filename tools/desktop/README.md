@@ -1,4 +1,4 @@
-# Yakker desktop • Phase 4E
+# Yakker desktop • Phase 4F
 
 Gio is the native Linux desktop prototype. It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app stays unchanged.
@@ -43,12 +43,46 @@ Yakker's menu entry and icon. The launcher starts the executable directly,
 so on a FUSE-less host you can instead extract once with `--appimage-extract`
 and run `squashfs-root/AppRun -launcher install` from a permanent location.
 
-The measured package is 8,079,864 bytes (7.71 MiB), including an 18,242,856-byte
+The measured package is 8,079,864 bytes (7.71 MiB), including an 18,246,952-byte
 Gio executable. The highest imported glibc symbol is 2.34. The package still
 uses system EGL, Wayland and X11 client libraries including xkbcommon-x11,
 a working PulseAudio or ALSA output and system CA certificates. See
 `usr/share/doc/yakker` in the extracted image for linked libraries, module
 licenses, codec notices and station artwork credits.
+
+## Phase 4F Linux candidate
+
+Check the candidate with `-version` (2.0.0-rc.1). Keep the previous image
+until playback and the recording schedule have been checked. Close Gio before
+replacing the file at the same path. Reinstall the launcher after changing
+paths. The background recorder uses a separate installed copy. Wait for
+recordings to finish before updating it through Settings. Rolling back the
+launcher alone does not roll back the recorder or its data.
+
+The [performance audit](performance-audit.md) compares RC1 with experimental
+builds and profiles the desktop, recorder, audio engine and original app.
+RC1 retains the baseline compiler and compression settings.
+
+Run these checks from the repository root with the previous image and the
+two-second 128 kbps MP3 fixture available.
+
+```sh
+tools/desktop/upgrade-smoke.sh build/desktop/4f/phase4e.AppImage build/desktop/Yakker-x86_64.AppImage
+tools/desktop/compositor.sh sway python3 tools/desktop/endurance.py build/desktop/yakker-gio build/go-player/tone.mp3
+```
+
+The first check uses isolated directories, verifies menu entries through
+upgrade and rollback and checks that preferences survive removal. For the
+recorder test, set `YAKKER_PREVIOUS_RECORDER` to the absolute path of the old
+Gio executable when running TestLoginOwnership. It simulates a failed restart
+with a systemctl stand-in and checks the restored bytes and saved schedule.
+
+The second check runs for eight hours with a paced loopback stream, timed
+silent output and a private Sway session. It hides and restores Gio, forces
+a disconnect every 15 minutes and exercises rewind and return to live every
+30 minutes. Save stdout as JSON lines and check for a final passed record.
+A short smoke run can use `--seconds 90 --drop 20`. This does not exercise
+physical suspend, hotplug or an upstream station.
 
 ## Desktop controls and file dialogs
 
