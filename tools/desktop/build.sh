@@ -24,6 +24,7 @@ for ui in "$@"; do
     if [[ $ui == gio ]]; then
         mkdir -p assets
         cp "$repo"/assets/*.{png,webp} assets/
+        go mod edit -dropreplace=gioui.org
         go mod download gioui.org
         module=$(go list -m -f '{{.Dir}}' gioui.org)
         [[ -n "$module" && -f "$module/app/os_wayland.go" ]] || exit 1

@@ -3,51 +3,63 @@
 package main
 
 import (
+	"flag"
 	"fmt"
-	"image/color"
-	"os"
-	"time"
-
 	"gioui.org/app"
 	"gioui.org/io/key"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"golang.org/x/exp/shiny/materialdesign/icons"
+	"os"
+	"time"
 )
+
+var expanded = flag.Bool("expanded", false, "open station browser and recording workspace")
 
 type panel struct {
 	*session
-	w                        *app.Window
-	th                       *material.Theme
-	buttons                  map[string]*widget.Clickable
-	date, startTime, endTime widget.Editor
-	volumeSlider, timeline   widget.Float
-	list                     widget.List
-	expanded, light          bool
+	skin
 	exercise
+	w                                *app.Window
+	th                               *material.Theme
+	buttons                          map[string]*widget.Clickable
+	ids                              map[string]*identity
+	icons                            map[*byte]*widget.Icon
+	date, startTime, endTime, search widget.Editor
+	volumeSlider, timeline           widget.Float
+	list, stations                   widget.List
+	expanded, scheduling             bool
+	sub, surface, hover, line        ink
+	action                           func()
+	query                            string
+	wave                             savedWave
+	pendingSeek                      bool
 }
-type C = layout.Context
-type D = layout.Dimensions
 
 func runUI(s *session) {
+	s.waveform = true
 	go func() {
-		p := &panel{session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable)}
+		p := &panel{session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
 		p.list.Axis = layout.Vertical
-		p.date.SingleLine = true
-		p.startTime.SingleLine = true
-		p.endTime.SingleLine = true
+		p.stations.Axis = layout.Vertical
+		for _, e := range []*widget.Editor{&p.date, &p.startTime, &p.endTime, &p.search} {
+			e.SingleLine = true
+		}
 		p.date.SetText(time.Now().AddDate(0, 0, 1).Format(time.DateOnly))
 		p.startTime.SetText("09:00")
 		p.endTime.SetText("10:00")
-		p.w.Option(app.Title("Yakker · Gio"), app.Size(480, 310), app.MinSize(460, 300))
+		p.w.Option(app.Title("Yakker"))
+		p.resize()
+		paths := themePaths()
 		var ops op.Ops
 		for {
 			switch e := p.w.Event().(type) {
 			case app.DestroyEvent:
+				p.wave.stop()
 				s.close()
 				if e.Err != nil {
 					fmt.Fprintln(os.Stderr, e.Err)
@@ -57,59 +69,34 @@ func runUI(s *session) {
 			case app.FrameEvent:
 				g := app.NewContext(&ops, e)
 				p.tick(s, p.expand, func() { p.w.Perform(system.ActionClose) })
+				p.skin.update(g.Now, paths)
 				p.frame(g)
-				g.Execute(op.InvalidateCmd{At: g.Now.Add(500 * time.Millisecond)})
+				interval := time.Second
+				if s.p != nil {
+					interval = 250 * time.Millisecond
+				}
+				g.Execute(op.InvalidateCmd{At: g.Now.Add(interval)})
 				e.Frame(g.Ops)
+				if p.action != nil {
+					action := p.action
+					p.action = nil
+					action()
+					p.w.Invalidate()
+				}
 			}
 		}
 	}()
 	app.Main()
 }
-func (p *panel) expand() {
-	p.expanded = !p.expanded
+func (p *panel) resize() {
 	if p.expanded {
-		p.w.Option(app.MinSize(620, 520), app.Size(720, 640))
+		p.w.Option(app.MinSize(790, 600), app.Size(946, 650))
 	} else {
-		p.w.Option(app.MinSize(460, 300), app.Size(480, 310))
+		p.w.Option(app.MinSize(422, 322), app.Size(464, 330))
 	}
 }
-func (p *panel) button(id, label string, fn func()) layout.FlexChild {
-	return layout.Rigid(func(g C) D {
-		b := p.buttons[id]
-		if b == nil {
-			b = new(widget.Clickable)
-			p.buttons[id] = b
-		}
-		if b.Clicked(g) {
-			fn()
-		}
-		style := material.Button(p.th, b, label)
-		style.TextSize = 14
-		style.Inset = layout.Inset{Top: 8, Bottom: 8, Left: 13, Right: 13}
-		return layout.Inset{Right: 6, Top: 3, Bottom: 3}.Layout(g, style.Layout)
-	})
-}
-func row(items ...layout.FlexChild) layout.FlexChild {
-	return layout.Rigid(func(g C) D { return layout.Flex{Alignment: layout.Middle}.Layout(g, items...) })
-}
-func (p *panel) label(size unit.Sp, label string) layout.FlexChild {
-	return layout.Rigid(func(g C) D {
-		l := material.Label(p.th, size, label)
-		l.MaxLines = 1
-		return layout.Inset{Top: 4, Bottom: 4}.Layout(g, l.Layout)
-	})
-}
-func (p *panel) field(e *widget.Editor, hint string) layout.FlexChild {
-	return layout.Flexed(1, func(g C) D {
-		return layout.Inset{Right: 6}.Layout(g, func(g C) D {
-			return widget.Border{Color: p.th.ContrastBg, Width: 1, CornerRadius: 5}.Layout(g, func(g C) D {
-				return layout.UniformInset(8).Layout(g, material.Editor(p.th, e, hint).Layout)
-			})
-		})
-	})
-}
+func (p *panel) expand() { p.expanded = !p.expanded; p.resize() }
 func (p *panel) frame(g C) {
-	s := p.session
 	for {
 		ev, ok := g.Event(key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
 		if !ok {
@@ -118,79 +105,181 @@ func (p *panel) frame(g C) {
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
 			switch k.Name {
 			case "P":
-				s.check(s.toggle())
+				p.check(p.toggle())
 			case "E":
-				p.expand()
+				p.action = p.expand
 			case "M":
-				s.mute()
+				p.mute()
 			}
 		}
 	}
-	th := p.th
-	th.Bg = color.NRGBA{19, 26, 36, 255}
-	th.Fg = color.NRGBA{230, 239, 246, 255}
-	th.ContrastBg = color.NRGBA{110, 225, 196, 255}
-	th.ContrastFg = th.Bg
-	if p.light {
-		th.Bg, th.Fg = th.Fg, th.Bg
-		th.ContrastBg = color.NRGBA{0, 105, 94, 255}
-		th.ContrastFg = th.Bg
+	p.sub = blend(p.bg, p.fg, 69)
+	p.surface = blend(p.bg, p.fg, 6)
+	p.hover = blend(p.bg, p.fg, 11)
+	p.line = blend(p.bg, p.fg, 14)
+	p.th.Bg = p.bg
+	p.th.Fg = p.fg
+	p.th.ContrastBg = p.accent
+	p.th.ContrastFg = on(p.accent)
+	paint.Fill(g.Ops, p.bg)
+	w, h := width(g), height(g)
+	for i, n := range []int{8, 17, 26, 13, 20, 9} {
+		box(g, 21+i*5, 27-n/2, 3, n, 2, p.accent)
 	}
-	paint.Fill(g.Ops, th.Bg)
-	v := s.read()
-	mode := "Expand"
+	p.label(g, 61, 6, 130, 42, 19, p.fg, true, "Yakker")
+	p.hit(g, "theme", "Cycle theme", w-164, 10, 104, 34, 9, p.cycle, func(g C) {
+		p.icon(g, 9, 8, 18, p.sub, icons.ImagePalette)
+		p.label(g, 33, 0, 70, 34, 13, p.sub, false, p.name())
+	})
+	mode := icons.NavigationFullscreen
+	title := "Expand"
 	if p.expanded {
-		mode = "Compact"
+		mode = icons.NavigationFullscreenExit
+		title = "Mini player"
 	}
-	step := func(d int) { s.check(s.tune((s.index + d + len(s.r.stations)) % len(s.r.stations))) }
-	if p.timeline.Update(g) {
-		s.check(s.seek(float64(p.timeline.Value)))
-	} else if !p.timeline.Dragging() {
-		p.timeline.Value = float32(v.fraction)
-	}
-	if p.volumeSlider.Update(g) {
-		s.gain(int(p.volumeSlider.Value*100 + .5))
+	p.symbol(g, "mode", title, w-51, 9, 36, 23, p.fg, mode, p.expand)
+	box(g, 0, 54, w, 1, 0, p.line)
+	v := p.read()
+	if p.expanded {
+		side := min(334, w/3)
+		box(g, side, 55, 1, h-55, 0, p.line)
+		at(g, 0, 55, side, h-55, p.browser)
+		at(g, side+1, 55, w-side-1, h-55, func(g C) {
+			p.playerView(g, v, true)
+			p.library(g, 355)
+		})
 	} else {
-		p.volumeSlider.Value = float32(s.volume) / 100
+		at(g, 0, 55, w, h-55, func(g C) { p.playerView(g, v, false) })
 	}
-	controls := []layout.FlexChild{
-		row(p.label(15, "Y A K K E R"), layout.Flexed(1, layout.Spacer{}.Layout), p.button("theme", "Theme", func() { p.light = !p.light }), p.button("mode", mode, p.expand)),
-		p.label(24, v.title), p.label(14, v.detail),
-		layout.Rigid(material.Slider(th, &p.timeline).Layout),
-		row(p.button("prev", "Prev", func() { step(-1) }), p.button("play", v.play, func() { s.check(s.toggle()) }), p.button("next", "Next", func() { step(1) }), p.button("live", "Live", func() { s.check(s.live()) }), p.button("record", v.rec, func() { s.check(s.record()) })),
-		row(p.button("mute", v.mute, s.mute), layout.Flexed(1, material.Slider(th, &p.volumeSlider).Layout), p.label(14, fmt.Sprintf("%d%%", s.volume))),
-	}
-	if p.expanded {
-		controls = append(controls, p.label(16, "Schedule once   ·   "+s.snapshot.LocalTimezone+"   ·   Date / start / end"),
-			row(p.field(&p.date, "YYYY-MM-DD"), p.field(&p.startTime, "Start"), p.field(&p.endTime, "End"), p.button("add", "Schedule", func() { s.check(s.schedule(p.date.Text(), p.startTime.Text(), p.endTime.Text())) })),
-			p.label(16, "Upcoming & recordings"), layout.Flexed(1, p.library))
-	}
-	layout.UniformInset(16).Layout(g, func(g C) D { return layout.Flex{Axis: layout.Vertical}.Layout(g, controls...) })
 }
-func (p *panel) library(g C) D {
-	s := p.session
-	state := s.snapshot
-	n := len(state.Schedules) + len(state.Recordings)
-	if n == 0 {
-		return material.Body2(p.th, "No schedules or recordings yet").Layout(g)
+func (p *panel) playerView(g C, v view, big bool) {
+	w := width(g)
+	margin, size, top, title, plot, ctrl, bottom := 20, 66, 15, 21, 93, 165, 229
+	if big {
+		margin, size, top, title, plot, ctrl, bottom = 30, 106, 25, 26, 145, 238, 300
 	}
-	return material.List(p.th, &p.list).Layout(g, n, func(g C, i int) D {
-		var text string
-		var action layout.FlexChild
-		if i < len(state.Schedules) {
-			r := state.Schedules[i]
-			text = r.Label + "   " + r.Date + "   " + r.StartTime
-			action = p.button(r.ID, "Cancel", func() { s.check(s.change("unschedule", r.ID)) })
-		} else {
-			r := state.Recordings[i-len(state.Schedules)]
-			text = r.Label + "   " + r.Status + "   " + clock(frames(r.DurationSeconds))
-			action = layout.Rigid(layout.Spacer{}.Layout)
-			if r.Playable {
-				action = p.button(r.ID, "Listen", func() { s.check(s.play(r.ID)) })
-			} else if r.Status == "recording" {
-				action = p.button(r.ID, "Stop", func() { s.check(s.change("stop", r.ID)) })
+	id := p.r.current.ID
+	h := p.l.deck.Head()
+	if h.ID != "" {
+		for _, item := range p.l.items {
+			if item.ID == h.ID {
+				id = item.StationID
 			}
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(g, layout.Flexed(1, material.Body1(p.th, text).Layout), action)
+	}
+	p.art(g, id, margin, top, size)
+	x := margin + size + 16
+	subtitle := "Custom station"
+	if a := p.ids[id]; a != nil {
+		subtitle = a.Subtitle
+	}
+	if h.ID != "" {
+		subtitle = "Saved recording"
+	}
+	if big {
+		p.label(g, x, top+4, w-x-margin, 21, 11, p.accent, true, "N O W   P L A Y I N G")
+	}
+	middle := top + size/2
+	if big {
+		middle += 8
+	}
+	p.label(g, x, middle-29, w-x-margin, 34, title, p.fg, true, v.title)
+	p.label(g, x, middle+5, w-x-margin, 22, 14, p.sub, false, subtitle)
+	plotHeight := 42
+	if big {
+		plotHeight = 60
+	}
+	at(g, margin, plot, w-2*margin, plotHeight, func(g C) { p.plot(g, v, h) })
+	text := v.detail
+	if h.ID == "" && p.p != nil && p.status == "" {
+		end, pos, _ := p.p.Stats()
+		if end > 0 {
+			text = clock(min(end, 1800*sampleRate)) + " buffered"
+			if end-pos > sampleRate {
+				text += "    /    −" + clock(end-pos)
+			}
+		}
+	}
+	p.label(g, margin, plot+plotHeight+1, w-2*margin-84, 23, 12, p.sub, false, text)
+	p.hit(g, "live", "Go live", w-margin-70, plot+plotHeight, 70, 25, 8, func() { p.check(p.live()) }, func(g C) {
+		active := false
+		if p.p != nil && h.ID == "" && v.play == "Pause" {
+			end, pos, _ := p.p.Stats()
+			active = end > 0 && end-pos <= sampleRate
+		}
+		c := p.sub
+		caption := "Go live"
+		if active {
+			c = p.accent
+			caption = "LIVE"
+			box(g, 20, 10, 6, 6, 3, c)
+		}
+		start := 19
+		if active {
+			start = 32
+		}
+		p.label(g, start, 0, 51, 25, 12, c, true, caption)
+	})
+	p.transport(g, v, ctrl)
+	p.levels(g, v, margin, bottom)
+}
+func (p *panel) transport(g C, v view, y int) {
+	center := width(g) / 2
+	step := func(d int) { p.check(p.tune((p.index + d + len(p.r.stations)) % len(p.r.stations))) }
+	skip := func(direction string) {
+		if p.l.deck.Head().ID != "" {
+			p.check(p.l.adjust(direction, "30"))
+		} else if p.p != nil {
+			delta := 30 * sampleRate
+			if direction == "back" {
+				delta = -delta
+			}
+			p.p.SeekFrames(int64(delta))
+		}
+	}
+	p.symbol(g, "prev", "Previous station", center-151, y+4, 44, 26, p.sub, icons.AVSkipPrevious, func() { step(-1) })
+	p.symbol(g, "back", "Rewind 30 seconds", center-93, y+4, 44, 26, p.fg, icons.AVReplay30, func() { skip("back") })
+	p.symbol(g, "forward", "Forward 30 seconds", center+49, y+4, 44, 26, p.fg, icons.AVForward30, func() { skip("forward") })
+	p.symbol(g, "next", "Next station", center+107, y+4, 44, 26, p.sub, icons.AVSkipNext, func() { step(1) })
+	p.hit(g, "play", v.play, center-26, y, 52, 52, 26, func() { p.check(p.toggle()) }, func(g C) {
+		c := p.accent
+		if p.buttons["play"].Hovered() {
+			c = blend(c, p.fg, 20)
+		}
+		box(g, 0, 0, 52, 52, 26, c)
+		icon := icons.AVPlayArrow
+		if v.play == "Pause" {
+			icon = icons.AVPause
+		}
+		p.icon(g, 10, 10, 32, on(c), icon)
+	})
+}
+func (p *panel) levels(g C, v view, m, y int) {
+	w := width(g)
+	data := icons.AVVolumeUp
+	if p.muted || p.volume == 0 {
+		data = icons.AVVolumeOff
+	}
+	p.symbol(g, "mute", v.mute, m-6, y, 34, 20, p.sub, data, p.mute)
+	at(g, m+30, y, 121, 34, func(g C) {
+		if p.volumeSlider.Update(g) {
+			p.gain(int(p.volumeSlider.Value*100 + .5))
+		} else {
+			p.volumeSlider.Value = float32(p.volume) / 100
+		}
+		slider := material.Slider(p.th, &p.volumeSlider)
+		slider.Color = p.sub
+		slider.Layout(g)
+	})
+	p.label(g, m+159, y, 48, 34, 12, p.sub, false, fmt.Sprintf("%d%%", p.volume))
+	p.hit(g, "record", "Record selected station for one hour or stop", w-m-115, y, 115, 34, 10, func() { p.check(p.record()) }, func(g C) {
+		c := p.red
+		box(g, 0, 0, 115, 34, 10, blend(p.bg, c, 12))
+		dot := icons.AVFiberManualRecord
+		if v.rec == "Stop rec" {
+			dot = icons.AVStop
+		}
+		p.icon(g, 10, 8, 18, c, dot)
+		p.label(g, 33, 0, 82, 34, 13, c, true, v.rec)
 	})
 }
