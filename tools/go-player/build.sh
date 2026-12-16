@@ -25,7 +25,8 @@ find "$work/src" -maxdepth 2 -type f -name "*.go" -delete
 cp "$src"/engine/*.go "$work/src/engine/"
 cp "$src"/*.go "$src"/go.{mod,sum} "$repo/stations.json" "$work/src/"
 cd "$work/src"
-go mod download
+go mod edit -replace=github.com/joega/yakker=../../..
+go mod download github.com/gen2brain/malgo
 ln -sf "$(go list -m -f '{{.Dir}}' github.com/gen2brain/malgo)/miniaudio.h" miniaudio.h
 export CGO_ENABLED=1 CGO_CFLAGS="-O2 -I$prefix/include -I$prefix/include/opus"
 export CGO_LDFLAGS="-L$prefix/lib"

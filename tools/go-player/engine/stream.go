@@ -282,7 +282,7 @@ func (p *Player) attempt(ctx context.Context, receive receiver, timeout time.Dur
 			if err := attempt.Err(); err != nil {
 				return err
 			}
-			sinkErr = conv.push(p, samples, rate)
+			sinkErr = conv.push(p.Append, samples, rate)
 			return sinkErr
 		})
 	}()
@@ -368,7 +368,7 @@ type converter struct {
 	buf         []int16
 }
 
-func (c *converter) push(p *Player, pcm []int16, rate int) error {
+func (c *converter) push(write func([]int16) error, pcm []int16, rate int) error {
 	if rate < 8000 || rate > 192000 {
 		return fmt.Errorf("unsupported sample rate %d", rate)
 	}
@@ -377,7 +377,7 @@ func (c *converter) push(p *Player, pcm []int16, rate int) error {
 		c.have = false
 	}
 	if rate == Rate {
-		return p.Append(pcm)
+		return write(pcm)
 	}
 	c.buf = c.buf[:0]
 	for i := 0; i < len(pcm); i += 2 {
@@ -398,5 +398,5 @@ func (c *converter) push(p *Player, pcm []int16, rate int) error {
 		}
 		c.previous = [2]int16{pcm[i], pcm[i+1]}
 	}
-	return p.Append(c.buf)
+	return write(c.buf)
 }
