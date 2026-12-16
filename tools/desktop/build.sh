@@ -17,9 +17,13 @@ export CGO_ENABLED=1 CGO_CPPFLAGS="-I$core/native/include -I$core/native/include
 if [[ ${1:-} == test ]]; then go test -tags "netgo osusergo novulkan" -trimpath .; exit; fi
 if [[ $# == 0 ]]; then set -- gio fyne; fi
 for ui in "$@"; do
+    testUI=false
+    if [[ $ui == gio-test ]]; then testUI=true; ui=gio; fi
     case "$ui" in gio|fyne) ;; *) exit 2;; esac
     tags="netgo osusergo novulkan $ui"
     if [[ $ui == gio ]]; then
+        mkdir -p assets
+        cp "$repo"/assets/*.{png,webp} assets/
         go mod download gioui.org
         module=$(go list -m -f '{{.Dir}}' gioui.org)
         [[ -n "$module" && -f "$module/app/os_wayland.go" ]] || exit 1
@@ -29,5 +33,6 @@ for ui in "$@"; do
         python3 "$src/wayland.py" "$module"
         go mod edit -replace=gioui.org=./gio
     fi
+    if $testUI; then go test -trimpath -tags "$tags" .; continue; fi
     go build -buildvcs=false -trimpath -tags "$tags" -ldflags='-s -w' -o "yakker-$ui" .
 done
