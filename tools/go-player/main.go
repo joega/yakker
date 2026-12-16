@@ -31,6 +31,7 @@ var resourceReport = func() string { return "" }
 type station struct{ ID, Name, StreamURL string }
 
 func run() (runErr error) {
+	library := flag.Bool("library", false, "open saved recordings without connecting to a station")
 	server := flag.Bool("recorder", false, "run the standalone scheduler without audio output")
 	ctl := flag.Bool("ctl", false, "send a command to the standalone recorder")
 	base := flag.String("data-dir", "", "parent directory for the isolated yakker-go library")
@@ -72,7 +73,7 @@ func run() (runErr error) {
 		}
 		return r.manager.Serve(ctx, r.runtimeDir)
 	}
-	if flag.NArg() != 1 {
+	if (!*library && flag.NArg() != 1) || (*library && (flag.NArg() != 0 || *verify != 0)) {
 		return errors.New("usage: yakker-go [options] STATION-ID|URL (use -list for IDs)")
 	}
 	if *verify < 0 || *verify > 29*time.Minute || *verify > 0 && *clipPath == "" {
@@ -88,7 +89,7 @@ func run() (runErr error) {
 	if strings.HasPrefix(flag.Arg(0), "http://") || strings.HasPrefix(flag.Arg(0), "https://") {
 		selected = station{"custom", "Custom stream", flag.Arg(0)}
 	}
-	if selected.ID == "" {
+	if !*library && selected.ID == "" {
 		return fmt.Errorf("unknown station %q", flag.Arg(0))
 	}
 	p, err := engine.New(engine.Seconds)
@@ -96,36 +97,51 @@ func run() (runErr error) {
 		return err
 	}
 	defer p.Close()
-	output := superviseOutput(ctx, p.Render, func(callbacks malgo.DeviceCallbacks) (func(), error) {
+	var listen listener
+	output := superviseOutput(ctx, func(out []byte) {
+		if !listen.deck.Render(out, p.Gain()) {
+			p.Render(out)
+		}
+	}, func(callbacks malgo.DeviceCallbacks) (func(), error) {
 		return openOutput(*null, callbacks)
 	}, time.Second)
 	defer output.close()
 	stopWatch := watchEnvironment(ctx, p.RefreshStream, output.refresh)
 	defer stopWatch()
 	done := make(chan error, 1)
-	stopped := make(chan struct{})
-	defer func() { cancel(); <-stopped }()
-	go func() {
-		defer close(stopped)
-		done <- p.Stream(ctx, selected.StreamURL, func(err error, delay time.Duration) {
-			fmt.Fprintf(os.Stderr, "Stream interrupted (%v). Reconnecting in %s.\n", err, delay)
-		})
-	}()
-	fmt.Println("Station:", selected.Name)
+	if !*library {
+		stopped := make(chan struct{})
+		defer func() { cancel(); <-stopped }()
+		go func() {
+			defer close(stopped)
+			done <- p.Stream(ctx, selected.StreamURL, func(err error, delay time.Duration) {
+				fmt.Fprintf(os.Stderr, "Stream interrupted (%v). Reconnecting in %s.\n", err, delay)
+			})
+		}()
+		fmt.Println("Station:", selected.Name)
+	}
 	if *verify > 0 {
 		return verifyPlayback(ctx, p, done, *verify, *clipPath)
 	}
 	fmt.Println("Commands: pause, resume, back 30, forward 30, volume 75, mute, unmute, live, clip 2 filename.opus, status, quit")
 	var recorder *recorder
-	if !*null || *base != "" {
+	if *library || !*null || *base != "" {
 		recorder, err = openRecorder(ctx, *base, stations, selected, false, false)
 		if err != nil {
+			if *library {
+				return err
+			}
 			fmt.Fprintln(os.Stderr, "Recorder unavailable:", err)
 		} else {
 			defer func() { runErr = errors.Join(runErr, recorder.close()) }()
+			listen.backend = recorder.backend
+			defer func() { runErr = errors.Join(runErr, listen.stop()) }()
 			fmt.Println("Recorder:", recorderCommands)
+			fmt.Println("Saved: play ID, restart ID, seek SECONDS, speed 1.25, stop-playback, clips, play-clip ID")
 		}
 	}
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
 	input := make(chan string)
 	go func() {
 		defer close(input)
@@ -144,11 +160,25 @@ func run() (runErr error) {
 			return nil
 		case err := <-done:
 			return err
+		case <-tick.C:
+			if err := listen.checkpoint(false); err != nil {
+				fmt.Fprintln(os.Stderr, "Saving playback:", err)
+			}
 		case line, ok := <-input:
 			if !ok || strings.TrimSpace(line) == "quit" {
 				return nil
 			}
 			fields := strings.Fields(line)
+			if recorder != nil {
+				handled, err := listen.command(fields)
+				if err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					continue
+				}
+				if handled {
+					continue
+				}
+			}
 			if recorder != nil && len(fields) > 0 && recordingCommand(fields[0]) {
 				if err := recorder.command(fields); err != nil {
 					fmt.Fprintln(os.Stderr, err)
