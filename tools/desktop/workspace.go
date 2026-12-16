@@ -4,13 +4,13 @@ package main
 
 import (
 	"fmt"
-	"github.com/joega/yakker/internal/recording"
 	"image"
 	"strings"
 	"time"
 
 	"gioui.org/layout"
 	"gioui.org/widget/material"
+	"github.com/joega/yakker/internal/recording"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
@@ -203,7 +203,7 @@ func (p *panel) stopAudio() {
 		p.p = nil
 	}
 	p.check(p.l.stop())
-	p.sleepUntil = time.Time{}
+	p.setTimer(0)
 }
 func (p *panel) bookmarks(g C, y int) {
 	h := p.l.deck.Head()

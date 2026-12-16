@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"gioui.org/layout"
 	"gioui.org/widget"
@@ -22,9 +21,10 @@ import (
 )
 
 type preferences struct {
-	Favorites       map[string]bool
-	Custom          []station
-	Buffer, Minutes int
+	Quiet, AnnounceStarts bool
+	Favorites             map[string]bool
+	Custom                []station
+	Buffer, Minutes       int
 }
 
 func (p *panel) loadPreferences() error {
@@ -186,10 +186,7 @@ func (p *panel) settingsView(g C) {
 				label = "Off"
 			}
 			p.chip(g, "sleep"+label, label, 24+i*91, 252, 82, false, func() {
-				p.sleepUntil = time.Time{}
-				if n != 0 {
-					p.sleepUntil = time.Now().Add(time.Duration(n) * time.Minute)
-				}
+				p.setTimer(n)
 			})
 		}
 		title(308, "Record button duration in minutes   ·   1–720")
@@ -233,6 +230,8 @@ func (p *panel) settingsView(g C) {
 		}
 		title(402, owner)
 		title(443, p.snapshot.SleepProtection)
+		p.chip(g, "alert", "Recording alerts", 24, 487, 166, !p.Quiet, func() { p.Quiet = !p.Quiet; p.check(p.savePreferences()) })
+		p.chip(g, "alertStart", "Include starts", 202, 487, 150, !p.Quiet && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
 	case "Stations":
 		title(128, "Custom station   ·   use a direct audio stream")
 		p.field(g, &f.name, 24, 162, w-48, "Station name")

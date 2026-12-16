@@ -24,7 +24,10 @@ var catalog []byte
 
 type station struct{ ID, Name, StreamURL string }
 
+var watchNotices func(context.Context, *recording.Manager, string) func()
+
 type session struct {
+	sleepDeadline                atomic.Int64
 	program                      atomic.Pointer[string]
 	ctx                          context.Context
 	r                            *recorder
@@ -87,6 +90,10 @@ func (s *session) start(live bool) error {
 	p.Mute(s.muted)
 	ctx, cancel := context.WithCancel(s.ctx)
 	output := superviseOutput(ctx, func(out []byte) {
+		if deadline := s.sleepDeadline.Load(); deadline > 0 && time.Now().UnixNano() >= deadline {
+			clear(out)
+			return
+		}
 		if !s.l.render(out, p.Gain()) {
 			p.Render(out)
 		}
@@ -334,7 +341,14 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		var finish func()
+		if watchNotices != nil {
+			finish = watchNotices(sig, r.manager, filepath.Join(*base, "yakker-go"))
+		}
 		err = r.manager.Serve(sig, r.runtimeDir)
+		if finish != nil {
+			finish()
+		}
 		if closeErr := r.close(); closeErr != nil {
 			log.Fatal(closeErr)
 		}

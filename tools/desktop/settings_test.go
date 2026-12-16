@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/joega/yakker/internal/recording"
 	"github.com/joega/yakker/tools/go-player/engine"
 	"path/filepath"
 	"testing"
@@ -87,5 +88,13 @@ func TestTemporaryReplay(t *testing.T) {
 	p.live()
 	if !p.liveOnly || p.available(2*sampleRate) != 0 {
 		t.Fatal("old history still accessible")
+	}
+}
+
+func TestNotifications(t *testing.T) {
+	before := recording.Snapshot{Recordings: []recording.Recording{{ID: "a", Status: "recording"}}}
+	next := recording.Snapshot{Recordings: []recording.Recording{{ID: "a", Status: "complete"}, {ID: "b", Status: "recording"}}}
+	if len(updates(before, next, preferences{})) != 1 || len(updates(before, next, preferences{AnnounceStarts: true})) != 2 || len(updates(next, next, preferences{})) != 0 || len(updates(before, next, preferences{Quiet: true})) != 0 {
+		t.Fatal("unexpected notification transitions")
 	}
 }

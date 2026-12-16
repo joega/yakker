@@ -57,6 +57,10 @@ func runUI(s *session) {
 	go func() {
 		p := &panel{session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
 		p.check(p.loadPreferences())
+		var endNotices func()
+		if s.r.manager != nil && !*bench {
+			endNotices = recordingNotices(s.ctx, s.r.manager, s.dataDir)
+		}
 		p.list.Axis = layout.Vertical
 		p.stations.Axis = layout.Vertical
 		for _, e := range []*widget.Editor{&p.markName, &p.filter, &p.search} {
@@ -69,6 +73,9 @@ func runUI(s *session) {
 		for {
 			switch e := p.w.Event().(type) {
 			case app.DestroyEvent:
+				if endNotices != nil {
+					endNotices()
+				}
 				p.wave.stop()
 				s.close()
 				if e.Err != nil {
@@ -153,7 +160,7 @@ func (p *panel) frame(g C) {
 	}
 	p.label(g, 61, 6, 93, 42, 19, p.fg, true, "Yakker")
 	if !p.sleepUntil.IsZero() {
-		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 144, 10, 78, true, func() { p.sleepUntil = time.Time{} })
+		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 144, 10, 78, true, func() { p.setTimer(0) })
 	}
 	if p.p != nil {
 		p.symbol(g, "stop", "Stop playback", w-196, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
@@ -171,7 +178,7 @@ func (p *panel) frame(g C) {
 	p.symbol(g, "mode", title, w-51, 9, 36, 23, p.fg, mode, p.expand)
 	box(g, 0, 54, w, 1, 0, p.line)
 	if !p.sleepUntil.IsZero() && !time.Now().Before(p.sleepUntil) {
-		p.sleepUntil = time.Time{}
+		p.setTimer(0)
 		if p.p != nil && p.read().play == "Pause" {
 			p.check(p.toggle())
 		}
@@ -411,4 +418,14 @@ func (p *panel) shortcuts(g C) {
 			p.gain(min(100, p.volume+5))
 		}
 	}
+}
+
+func (p *panel) setTimer(minutes int) {
+	p.sleepUntil = time.Time{}
+	var deadline int64
+	if minutes > 0 {
+		p.sleepUntil = time.Now().Add(time.Duration(minutes) * time.Minute)
+		deadline = p.sleepUntil.UnixNano()
+	}
+	p.sleepDeadline.Store(deadline)
 }
