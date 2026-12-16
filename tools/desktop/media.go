@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -288,7 +289,17 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 		if media != nil {
 			media.update()
 		}
+		// Hidden Wayland windows can stop receiving frame callbacks.
+		// Release transient layout and decode storage once per suspension,
+		// without holding the UI lock or suspending the player.
+		reclaim := !p.lastFrame.IsZero() && time.Since(p.lastFrame) >= 5*time.Second
+		if reclaim {
+			p.lastFrame = time.Time{}
+		}
 		p.ui.Unlock()
+		if reclaim {
+			debug.FreeOSMemory()
+		}
 		if action != nil {
 			p.w.Invalidate()
 		}

@@ -15,7 +15,10 @@ from compare import sample
 exe, fixture = map(Path, sys.argv[1:3])
 seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 120
 audio = fixture.read_bytes()
-assert 31000 <= len(audio) <= 33500 and seconds >= (90 if os.getenv("YAKKER_HIDE") == "1" else 60)
+hidden = os.getenv("YAKKER_HIDE") == "1"
+compact = os.getenv("YAKKER_COMPACT") == "1"
+live_only = os.getenv("YAKKER_STAY_LIVE") == "1"
+assert 31000 <= len(audio) <= 33500 and seconds >= (90 if hidden else 60)
 target = "org.mpris.MediaPlayer2.Yakker"
 iface = "org.mpris.MediaPlayer2.Player"
 attempts = []
@@ -78,7 +81,6 @@ def run(proc):
     call(iface+".Play")
     samples = []
     positions = []
-    hidden = os.getenv("YAKKER_HIDE") == "1"
     for i in range(seconds):
         if hidden and i in (30, seconds-30):
             workspace(2 if i == 30 else 1, proc.pid)
@@ -86,7 +88,7 @@ def run(proc):
         assert proc.poll() is None
         samples.append(sample(proc.pid))
         positions.append(position())
-        if i == 39:
+        if i == 39 and not live_only:
             call(iface+".Pause")
             time.sleep(1)
             paused = position()
@@ -97,7 +99,7 @@ def run(proc):
             assert abs(paused-position()-5) < .1
             call(iface+".Play")
     if hidden:
-        print(json.dumps(dict(visible=window(samples[6:28]), hidden=window(samples[48:-31]),
+        print(json.dumps(dict(compact=compact, stay_live=live_only, visible=window(samples[6:28]), hidden=window(samples[48:-31]),
                               restored=window(samples[-20:]))), flush=True)
     call(iface+".Stop")
     assert len(attempts) == 4, attempts
@@ -113,7 +115,7 @@ def run(proc):
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with sp.Popen([exe.resolve(), "-data", os.environ["XDG_DATA_HOME"], "-null", "-expanded",
+    with sp.Popen([exe.resolve(), "-data", os.environ["XDG_DATA_HOME"], "-null", *([] if compact else ["-expanded"]),
                    "-stream", f"http://127.0.0.1:{server.server_port}/test.mp3"]) as process:
         try:
             run(process)

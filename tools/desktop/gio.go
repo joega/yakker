@@ -30,6 +30,7 @@ func (p *panel) post(fn func()) {
 }
 
 type panel struct {
+	lastFrame  time.Time
 	endNotices func()
 	changing   bool
 	handoff    sync.WaitGroup
@@ -103,6 +104,7 @@ func runUI(s *session) {
 			case app.FrameEvent:
 				p.ui.Lock()
 				g := app.NewContext(&ops, e)
+				p.lastFrame = time.Now()
 				p.tick(s, p.expand, func() { p.w.Perform(system.ActionClose) })
 				p.skin.update(g.Now, paths)
 				p.frame(g)
