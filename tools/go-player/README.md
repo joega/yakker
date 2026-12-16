@@ -6,7 +6,7 @@ position, reconnects, and 30 minutes of compressed history. AAC uses gen2brain/a
 MP3 uses go-mp3, and Opus exports use statically linked libopusenc and libopus.
 Audio output goes through miniaudio to PulseAudio (including PipeWire's Pulse server)
 or ALSA on Linux. The player runs entirely in process.
-The engine package owns streaming, decoding, history and export. The terminal
+The engine package owns streaming, decoding, history, saved playback and export. The terminal
 client owns station selection, commands and the device. The existing Omarchy
 app and its installation remain independent.
 
@@ -34,8 +34,78 @@ You can also pass a direct HTTP or HTTPS stream URL instead of a station ID.
 While listening, enter `pause`, `resume`, `back 30`, `forward 30`, `live`,
 `volume 75`, `mute`, `unmute`, `status` or `quit`. Seek by 1 to 1800 seconds.
 Enter `clip 2 quote.opus` to save the two seconds immediately preceding the
-current playhead. Clips can be 1 to 60 seconds long anywhere in retained audio.
+current playhead. Library clips can be 0.5 to 120 seconds long within retained audio.
 Spaces in filenames work. Existing files are protected.
+
+## Listening to saved shows
+
+Open the library without connecting a live station or start a station and
+use the same commands while listening. Both use the standalone recording
+index. The scheduler continues to run while you listen.
+
+```sh
+build/go-player/yakker-go -library
+```
+
+Type `shows` or `shows morning` to list or filter shows by title or station.
+Copy the ID from the JSON output. In the following examples replace the
+uppercase IDs with the values from your library.
+
+```text
+parts SHOW-ID
+play SHOW-ID
+pause
+seek 125.5
+bookmark Interview begins
+speed 1.25
+resume
+status
+```
+
+- `play SHOW-ID` resumes the most recently played unfinished part, or starts
+  the next available part after a completed one. `play PART-ID` uses that
+  part's own position. `restart ID` starts the selection at zero.
+- `back 10`, `forward 30` and `seek 90.25` use seconds within the current
+  part. `status` shows its ID, position, duration, pause state and speed.
+  `speed` accepts 0.75 to 2. The engine matches overlapping audio windows
+  to preserve pitch. Speed follows automatic transitions between parts.
+- Playback queues the next available part from zero and skips missing files.
+  There is no inserted silence for the period a stream was offline. Lost
+  broadcast audio cannot be recreated. Each part keeps its own bookmarks.
+- `bookmarks` lists the current part's marks. `bookmarks PART-ID` also works
+  from idle. `jump BOOKMARK-ID` opens the marked position. `unmark BOOKMARK-ID`
+  removes a mark. Each part supports up to 64 named marks.
+- Progress tracks audio sent to the device. The player saves progress about
+  every five seconds and on pause, seek, source changes and clean exit.
+  A forced exit can lose progress since the most recent successful write.
+- `stop-playback` leaves the saved player. In a station session, `live`
+  jumps to the incoming audio edge. `-library` has no live stream attached.
+
+### Clip selection and playback
+
+```text
+pause
+preview-clip 125.5 142
+stop-preview
+extract 125.5 142 Interview excerpt.opus
+clips
+play-clip CLIP-ID
+source CLIP-ID
+```
+
+`preview-clip START END` loops a range at original speed without advancing
+the part. `stop-preview` restores the previous playback state. `extract`
+exports the selected range. `clip 10 quote.opus` exports the preceding ten
+seconds at the playhead. Ranges stay inside one part or clip. Exports use
+the original audio regardless of speed, volume or mute. Existing files are
+protected. The interactive player indexes exports and accepts filenames
+with spaces. `source` jumps to the original saved recording, including when
+a clip was trimmed again. A live-only clip has no saved source.
+
+Use `locate-clip CLIP-ID PATH.opus` after moving an export. The library
+verifies the file fingerprint. `remove-clip CLIP-ID` removes the entry and
+keeps the file. Listening commands run in the player. The headless
+`-ctl` interface manages the recorder.
 
 ## Recording and scheduling
 
@@ -113,9 +183,10 @@ Unexpected early termination permits up to two retries inside the original
 window. A suspend gap or recorder restart can also produce linked parts.
 After a crash the recorder validates complete Ogg pages by sequence, serial
 number, checksum and Opus timing. It retains the interrupted file with its
-`.partial` suffix. Normally finalized parts use `.opus`. The standalone CLI
-lists paths and durations. Saved-show playback and resume controls remain
-in the Omarchy application.
+`.partial` suffix. Normally finalized parts use `.opus`. Saved playback reads both formats
+directly. It indexes page offsets and granules as needed, decodes ahead
+of the device callback and discards Opus delay and end padding. The reader
+targets the single-stream mono and stereo Opus files Yakker produces.
 
 ## History and recovery
 
@@ -224,6 +295,7 @@ search paths for the player and the recorder.
 ```sh
 python3 -B tools/go-player/recording_audit.py
 python3 -B tools/go-player/recording_audit.py --live
+python3 -B tools/go-player/recording_audit.py --playback
 ```
 
 The local audit forces an AAC disconnect, resumes with MP3, simulates
@@ -232,10 +304,20 @@ parts. It checks weekly post-roll, the slot limit, client exit, and explicit
 deletion of a generated fixture. The live audit records WBZ-FM, BBC Radio
 5 Live and WBUR concurrently for one minute and decodes all three files.
 
+The `--playback` audit uses the generated recovery library, a paced null
+device and an empty executable search path. It verifies four-part playback,
+missing media, clean and forced-exit resume, offline bookmarks, exact clip
+lengths, original-source offsets, relinking and return to a loopback station.
+Unit tests check sample continuity, pitch, source positions, corrupt pages,
+and seeks across a synthetic twelve-hour timeline. The latter repeats an
+encoded page with corrected checksums and timestamps. It is a seek test,
+not a twelve-hour listening session.
+
 ### Phase 2 Linux x86-64 measurements
 
-The recorder-enabled stripped player measured 10,109,256 bytes (9.64 MiB),
-or 4.03 MiB with gzip. Before adding recording, the player was 8.57 MiB. All 37 stations passed a 10-second rewind, and all four reference
+With saved playback the stripped player measured 10,228,072 bytes (9.75 MiB),
+or 4.07 MiB with gzip. The earlier recorder-only build was 9.64 MiB.
+Before saved playback, all 37 stations passed a 10-second rewind and all four reference
 stations passed five-minute playback and rewind. Both sets produced
 non-silent two-second clips without reconnects. The four-window accelerated
 runs used 71.1 MiB peak RSS for AAC and 72.4 MiB for MP3. Each processed
