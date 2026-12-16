@@ -121,6 +121,24 @@ else:
 PYTHON
 }
 capture start
+if [[ ${YAKKER_TEST_COMPANION:-0} == 1 ]];then
+    src=$(cd "$(dirname "$0")" && pwd)
+    config="$work/qs"
+    mkdir "$config"
+    for item in "${OMARCHY_PATH:-/usr/share/omarchy}"/shell/*;do
+        [[ ${item##*/} == shell.qml ]] || ln -s "$item" "$config/"
+    done
+    cp "$src/companion-test.qml" "$config/shell.qml"
+    ln -s "$src/io.github.joega.yakker-gio" "$config/companion"
+    call "$player.Play"
+    check PlaybackStatus Playing
+    check CanSeek true
+    QT_QUICK_BACKEND=software timeout 15 qs -p "$config" --no-color >"$work/qs.log" 2>&1 || { tail -20 "$work/qs.log"; exit 1; }
+    grep COMPANION_PASS "$work/qs.log" || { tail -20 "$work/qs.log"; exit 1; }
+    get Volume | python3 -c 'import sys; assert abs(float(sys.stdin.read().split("<")[1].split(">")[0])-.55)<.001'
+    check PlaybackStatus Playing
+    call "$player.Stop"
+fi
 swaymsg workspace 1 >/dev/null
 swaymsg '[title="^Yakker$"] kill' >/dev/null
 wait "$client"

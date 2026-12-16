@@ -1,0 +1,8 @@
+{
+  "launch": "Open Yakker",
+  "missing": "Install the Yakker desktop launcher to open it from the bar.",
+  "play": "Click to play",
+  "pause": "Click to pause",
+  "controls": "Middle click to rewind 30 seconds · Right click for the next station · Scroll for volume",
+  "recording": "Recording in progress"
+}

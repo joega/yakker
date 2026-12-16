@@ -168,6 +168,14 @@ func (m *mediaBus) update() {
 	status := "Stopped"
 	meta := values{}
 	v := dbus.MakeVariant
+	// Extra keys let the companion show a capture even when playback is
+	// stopped. Deliberately omit stream URLs, library paths and schedule names.
+	if p.snapshot != nil && !p.serviceDown {
+		meta["yakker:recordings"] = v(int32(p.snapshot.ActiveCount))
+	}
+	if p.l.deck.Head().ID == "" {
+		meta["yakker:station"] = v(p.r.current.Name)
+	}
 	if p.p != nil {
 		status = "Playing"
 		if p.read().play == "Play" {
@@ -177,7 +185,7 @@ func (m *mediaBus) update() {
 		meta["xesam:title"] = v(title)
 		if p.l.deck.Head().ID != "" {
 			meta["mpris:length"] = v(length)
-		} else {
+		} else if title != p.r.current.Name {
 			meta["xesam:artist"] = v([]string{p.r.current.Name})
 		}
 	}
