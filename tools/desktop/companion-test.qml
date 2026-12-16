@@ -34,6 +34,12 @@ ShellRoot {
         root.step++
       } else if (root.step === 5 && !w.player && !w.recording) {
         console.log("HEADLESS_CLEAR")
+        root.step++
+      } else if (root.step === 6 && !w.player && w.recording) {
+        console.log("LEASE_SEEN")
+        root.step++
+      } else if (root.step === 7 && !w.player && !w.recording) {
+        console.log("LEASE_EXPIRED")
         Qt.quit()
       }
       if (!w.player) return

@@ -165,6 +165,10 @@ fi
 capture finish
 if [[ -n ${companion:-} ]];then
     wait_for_widget HEADLESS_CLEAR
+    # Simulate an owner dying before it can remove its final marker.
+    python3 -c 'import time; print(int(time.time()*1000)+2000)' >"$work/yakker-active-crashed.lease"
+    wait_for_widget LEASE_SEEN
+    wait_for_widget LEASE_EXPIRED
     wait "$companion"
     companion=
 fi
