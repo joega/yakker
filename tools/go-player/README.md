@@ -1,4 +1,4 @@
-# Yakker 2.0 standalone engine · Phase 1
+# Yakker 2.0 standalone engine · Phase 2
 
 A Linux x86-64 terminal player with the 37-station Yakker catalog embedded at build time.
 Go handles HTTP, direct streams, HLS playlist refresh, MPEG-TS audio extraction, playback
@@ -57,6 +57,25 @@ remembers the next segment across reconnects and rejoins an advancing window.
 The HLS reader covers packed AAC and MPEG-TS from the measured catalog. Encrypted
 HLS, byte-range HLS, and initialization maps are outside this implementation.
 
+## Sleep, network and device recovery
+
+The terminal player samples interface addresses and wall time every second.
+An address change interrupts the current request or retry wait. A gap of five
+seconds or more also reopens audio output. This detects suspend on systems
+where monotonic time pauses during sleep. A large forward clock correction
+can cause the same refresh. A route change with unchanged addresses relies
+on normal socket recovery or the decoder watchdog. The watchdog reconnects
+after 25 seconds without decoded frames, even when metadata is still arriving.
+The old producer exits before the next one can write to the same timeline.
+
+The OS routes normal default-device changes. A stop callback or three missed
+one-second callback checks triggers a fresh device. The player explicitly
+stops the native worker before teardown so a disconnected Pulse server cannot
+leave it waiting in the audio loop. Failed opens retry with a delay capped
+at eight seconds. The stream continues buffering while output is unavailable.
+Pause, volume, mute and rewind history belong to the player and survive
+device replacement. Recovery cannot retrieve audio missed during an outage.
+
 ## Verification
 
 ```sh
@@ -96,12 +115,41 @@ while paused, seeks back 1800 seconds, saves and independently decodes the
 oldest two seconds, resumes and returns to live. This measures storage and
 decoder load. It does not simulate 30 minutes of real network conditions.
 
-On Linux x86-64 the stripped player measured 8,965,000 bytes (8.55 MiB),
-or 3.66 MiB with gzip. Peak process RSS across two full-buffer trials was
-67.6–68.4 MiB for AAC and 71.9–72.4 MiB for MP3. These measurements use the
-paced null device. Physical audio, older Linux distributions, Windows and
-macOS still need testing. Desktop UI, scheduled recording and the Omarchy
-controller protocol remain in the existing application.
+### Extended playback and failure injection
+
+After generating both fixtures above, run these checks from the repository root.
+
+```sh
+python3 -B tools/go-player/audit.py --rewind 300
+python3 -B tools/go-player/soak.py build/go-player/tone.aac --windows 4
+python3 -B tools/go-player/soak.py build/go-player/tone.mp3 --windows 4
+python3 -B tools/go-player/network.py
+dbus-run-session -- python3 -B tools/go-player/recovery.py
+```
+
+The network test requires unprivileged user and network namespaces, util-linux
+and iproute2. It changes addresses on private loopback, then serves empty ID3
+tags until the player replaces the stalled request. The device test uses
+PipeWire, pipewire-pulse, a policy-only WirePlumber session and pactl. It
+changes virtual sinks, removes the active one, suspends just the player for
+six seconds with SIGSTOP, resumes it with SIGCONT, and restarts the private
+Pulse service. These tools are development dependencies only.
+
+### Phase 2 Linux x86-64 measurements
+
+The stripped player measured 8,989,672 bytes (8.57 MiB), or 3.67 MiB with
+gzip. All 37 stations passed a 10-second rewind, and all four reference
+stations passed five-minute playback and rewind. Both sets produced
+non-silent two-second clips without reconnects. The four-window accelerated
+runs used 71.1 MiB peak RSS for AAC and 72.4 MiB for MP3. Each processed
+over two hours of input while paused, then replayed audio from the oldest
+retained portion. These are process measurements with a paced null device.
+
+The isolated Linux tests passed with virtual speakers and simulated suspend.
+Physical suspend, Bluetooth and USB hardware, long real-time listening,
+other Linux distributions, Windows and macOS still need verification.
+Desktop UI, scheduled recording and the Omarchy controller protocol remain
+in the existing application.
 
 ## Codec licensing
 
