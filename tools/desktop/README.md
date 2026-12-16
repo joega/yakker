@@ -1,48 +1,67 @@
-# Yakker desktop feasibility lab
+# Yakker desktop • Phase 4B
 
-Two Linux amd64 prototypes share the standalone Go player, timed audio device,
-30-minute history, recording manager and saved deck. Neither launches mpv or
-FFmpeg. The production Omarchy interface stays unchanged. Peak tracking is opt-in.
+Gio is the native Linux desktop prototype. It uses the standalone Go engine
+without mpv, FFmpeg or a WebView. The existing Omarchy app stays unchanged.
+Fyne remains available for the original Phase 4A comparison.
 
-## Try it
+## Try Gio
 
-From the repository root, with Go, Python 3, a C toolchain, pkg-config,
-OpenGL/EGL, Wayland, X11 and xkbcommon development files installed:
+Build from the repository root with Go, Python 3, a C toolchain, pkg-config
+and the OpenGL/EGL, Wayland, X11 and xkbcommon development files installed.
 
 ```sh
-tools/desktop/build.sh
-build/desktop/yakker-gio -data "$(mktemp -d)"
-build/desktop/yakker-fyne -data "$(mktemp -d)"
+tools/desktop/build.sh gio gio-test
+build/desktop/yakker-gio -expanded
 ```
 
-The temporary directories isolate the experiments. Omit `-data` to use the
-standalone CLI library. Run one at a time. Each process owns its own playback.
-Leave the window running for scheduled captures unless the standalone recorder
-service owns that library. Closing a local owner ends its recordings.
+Omit `-expanded` to start compact. Ctrl+E switches views during playback.
+Use `-data "$(mktemp -d)"` for a fresh test library. By default Gio shares
+the standalone CLI library under `$XDG_DATA_HOME/yakker-go` (normally
+`~/.local/share/yakker-go`).
 
-Start with Play. Prev and Next tune immediately through the embedded catalog.
-Drag the timeline to rewind. Live returns to the selected station. Record 1h
-starts a one-hour capture of that station and toggles to Stop rec. Expand
-reveals one-time local schedules, cancellation, active jobs and saved playback.
-The scheduler uses the CLI defaults of 30 seconds early and 60 seconds late.
-Ctrl+P toggles playback, Ctrl+M mutes and Ctrl+E switches modes. Theme switches
-light and dark palettes for the current launch.
+**Closing the window stops locally owned recordings and schedule checks.**
+For background recording, start the following command first and leave it
+running. Launch the player in a second terminal with the same data root.
+Settings shows which process owns recording. No service is installed at login.
 
-These are experimental builds, without release packaging or bundled toolkit
-notices. They still require system graphics libraries. The build stages CLI
-package-main adapters in the ignored build directory and imports the engine
-directly. Before shipping, extract those adapters into an importable package,
-move blocking session operations off the UI thread and unify session ownership.
-The saved player replaces the live session, so returning to live starts fresh.
+```sh
+build/desktop/yakker-gio -recorder
+```
 
-## Gio player
+## Listening and recording
 
-Run `tools/desktop/build.sh gio gio-test` to build just Gio and test the UI
-helpers. Launch with `-expanded` for the searchable station browser and
-recording workspace. The mini player opens by default. Use the top-right
-control or Ctrl+E to switch modes without replacing the audio session.
-Selecting a station tunes it immediately. The 30-second skip buttons and the
-waveform operate on the live buffer or the current recording part.
+- Search or filter the station list, mark favorites or add a stream by name
+  and URL. Selecting a station while stopped queues it for Play. During live
+  playback it tunes immediately. Ctrl+P toggles playback and Ctrl+M mutes.
+- Drag the waveform or skip 30 seconds. Live returns to the station.
+  Settings offers 5, 15 or 30 minutes of rewind (default 30) or live-only
+  listening with temporary pause storage. Changes take effect on the next tune.
+- Set a sleep timer, manual capture duration, storage limits, simultaneous
+  recording limit, sleep protection and recording alerts in Settings. Metadata
+  backups do not contain audio. Review the restore preview before applying it.
+- Create a one-time or weekly schedule. Pick the station without retuning,
+  select weekdays, enter local times and a time zone, then set up to 600
+  seconds of padding on each side. An earlier end time crosses midnight.
+  Review the next capture, estimated space and warnings before saving.
+  Edit, pause, resume or delete rules from the schedule list.
+- Open a saved show to resume playback across recovered parts. This releases
+  the live buffer. The speed control cycles from 0.75× to 2× in 0.25× steps.
+  Save a named bookmark or leave the name blank for a timestamp. Jump reopens
+  the recording at that point.
+
+## Editing clips
+
+Press Ctrl+Shift+C during live, recording or clip playback. The editor freezes
+up to two minutes around the playhead and initially selects up to 30 seconds.
+Move the cursor and set I and O. Drag in the zoom view or nudge the selected
+boundary with the arrow keys in 50 ms steps. Preview the start or end, or
+press Ctrl+P to loop. Export to a new absolute `.opus` path in an existing
+directory. Existing files are protected.
+
+The clip library can open the source recording when linked, locate a moved
+file by fingerprint or remove a listing while leaving the file on disk.
+
+## Artwork, waveform and theme
 
 All 37 logos are embedded from the repository artwork and decoded on demand.
 Live peaks are measured before volume and mute, using two bytes per 20 ms
@@ -57,8 +76,21 @@ A missing or malformed update preserves the last working palette. Only
 colours follow Omarchy. No desktop configuration is written. Theme overrides
 last for the session.
 
-The polished Linux build measured 16,135,464 bytes (15.39 MiB). The original
-comparison below predates the new Gio interface and embedded artwork.
+## Phase 4B checks and limits
+
+The stripped Linux amd64 build measured 16,418,184 bytes (15.66 MiB).
+In isolated Sway with silent timed output, a live station exercised manual
+recording, live and saved clip export, source navigation, 1.25× playback,
+bookmark recall after restart and weekly rule creation and suspension with
+a separate recorder. The desktop and engine race tests, recording suite
+and Gio vet passed. The historical results below predate these changes.
+
+The prototype still uses system graphics libraries and stages CLI adapters
+in the build directory. Clip editing can hold about 22 MiB of decoded audio.
+Decoding and export can briefly block the window. Paths use text fields.
+Program titles depend on ICY metadata. MPRIS, the Quickshell session bridge,
+login service management, distribution packaging and toolkit notices remain
+open. Use `tools/desktop/build.sh gio fyne` to build both comparison targets.
 
 ## Repeat the checks
 
@@ -90,7 +122,7 @@ CPU is a percentage of one logical core. PSS apportions shared pages. RSS
 counts them in full. Startup includes process launch and compositor polling,
 with a warm file cache. Both builds use stripped Go binaries and OpenGL.
 
-## Linux results, 2026-12-16
+## Phase 4A Linux results, 2026-12-16
 
 Two runs per final binary on isolated Sway, native Wayland at 100%, software
 graphics, a paced 128 kb/s MP3 stream over loopback and miniaudio null output.
