@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Use a private Wayland compositor, D-Bus, data directory and silent output.
+set -euo pipefail
+if [[ ${1:-} != --private ]]; then
+    exec dbus-run-session -- bash "$0" --private "$@"
+fi
+shift
+exe=$(realpath "${1:-build/desktop/yakker-gio}")
+tone=$(realpath "${YAKKER_MP3:-build/go-player/tone.mp3}")
+test -s "$tone"
+work=$(mktemp -d)
+export XDG_RUNTIME_DIR="$work" HOME="$work" XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config"
+unset DISPLAY WAYLAND_DISPLAY SWAYSOCK XDG_STATE_HOME
+export GSETTINGS_BACKEND=memory WLR_BACKENDS=headless WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1
+printf '%s\n' 'output * mode 1280x900' 'xwayland disable' 'for_window [title="Yakker.*"] floating enable' > "$work/sway.conf"
+sway -c "$work/sway.conf" >"$work/sway.log" 2>&1 &
+compositor=$!
+cleanup(){
+    for pid in ${client:-} ${server:-} ${owner:-} "$compositor";do kill "$pid" 2>/dev/null || true; done
+    wait || true
+    if [[ ${passed:-} == yes ]];then rm -rf -- "$work";else echo "Smoke test logs in $work" >&2;fi
+}
+trap cleanup EXIT
+for i in {1..100}; do [[ -S "$work/wayland-1" ]] && break; sleep .05; done
+export WAYLAND_DISPLAY=wayland-1 SWAYSOCK="$work/sway-ipc.$UID.$compositor.sock"
+test -S "$SWAYSOCK"
+python3 - "$tone" "$work" <<'PY' &
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+import sys,time
+audio=Path(sys.argv[1]).read_bytes()
+class Station(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Type','audio/mpeg')
+        self.end_headers()
+        try:
+            while True:
+                for i in range(0,len(audio),1600):
+                    self.wfile.write(audio[i:i+1600])
+                    time.sleep(.1)
+        except ConnectionError:
+            pass
+server=ThreadingHTTPServer(('127.0.0.1',0),Station)
+Path(sys.argv[2],'port').write_text(str(server.server_port))
+server.serve_forever()
+PY
+server=$!
+"$exe" -recorder >"$work/owner.log" 2>&1 &
+owner=$!
+for i in {1..120};do [[ -s "$work/port" ]] && compgen -G "$work/yakker-recording/*.sock" >/dev/null && break;sleep .05;done
+kill -0 "$owner"
+"$exe" -expanded -null -stream "http://127.0.0.1:$(cat "$work/port")/radio.mp3" >"$work/window.log" 2>&1 &
+client=$!
+name=org.mpris.MediaPlayer2.Yakker
+player=org.mpris.MediaPlayer2.Player
+call(){ gdbus call --session --dest "$name" --object-path /org/mpris/MediaPlayer2 --method "$@"; }
+get(){ call org.freedesktop.DBus.Properties.Get "$player" "$1"; }
+check(){ for i in {1..60};do if get "$1" | grep -Fq "$2";then return;fi;sleep .1;done;get "$1";return 1; }
+gdbus wait --session --timeout 12 "$name"
+check PlaybackStatus Stopped
+call "$player.Play"
+check PlaybackStatus Playing
+check Metadata "Test stream"
+check CanSeek true
+call "$player.Seek" -- -100000
+swaymsg workspace 2 >/dev/null
+call "$player.Pause"
+check PlaybackStatus Paused
+call org.freedesktop.DBus.Properties.Set "$player" Volume '<0.5>'
+check Volume '0.5'
+call "$player.PlayPause"
+check PlaybackStatus Playing
+call "$player.Stop"
+check PlaybackStatus Stopped
+swaymsg workspace 1 >/dev/null
+swaymsg '[title="^Yakker$"] kill' >/dev/null
+wait "$client"
+client=
+kill -0 "$owner"
+passed=yes
+echo "Passed window, recorder, local stream and hidden-workspace MPRIS checks"

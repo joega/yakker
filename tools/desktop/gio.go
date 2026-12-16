@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"gioui.org/app"
@@ -24,12 +25,12 @@ var expanded = flag.Bool("expanded", false, "open station browser and recording 
 func (p *panel) post(fn func()) {
 	select {
 	case p.events <- fn:
-		p.w.Invalidate()
 	case <-p.ctx.Done():
 	}
 }
 
 type panel struct {
+	ui       sync.Mutex
 	events   chan func()
 	choosing bool
 	*session
@@ -80,9 +81,14 @@ func runUI(s *session) {
 		p.resize()
 		paths := themePaths()
 		var ops op.Ops
-		for {
-			switch e := p.w.Event().(type) {
+		done, stopped := make(chan struct{}), make(chan struct{})
+		first := p.w.Event()
+		go func() { defer close(stopped); p.desktopLoop(done) }()
+		for event := first; ; event = p.w.Event() {
+			switch e := event.(type) {
 			case app.DestroyEvent:
+				close(done)
+				<-stopped
 				if endNotices != nil {
 					endNotices()
 				}
@@ -94,9 +100,7 @@ func runUI(s *session) {
 				}
 				os.Exit(0)
 			case app.FrameEvent:
-				for n := len(p.events); n > 0; n-- {
-					(<-p.events)()
-				}
+				p.ui.Lock()
 				g := app.NewContext(&ops, e)
 				p.tick(s, p.expand, func() { p.w.Perform(system.ActionClose) })
 				p.skin.update(g.Now, paths)
@@ -106,13 +110,16 @@ func runUI(s *session) {
 					interval = 250 * time.Millisecond
 				}
 				g.Execute(op.InvalidateCmd{At: g.Now.Add(interval)})
+				p.ui.Unlock()
 				e.Frame(g.Ops)
+				p.ui.Lock()
 				if p.action != nil {
 					action := p.action
 					p.action = nil
 					action()
 					p.w.Invalidate()
 				}
+				p.ui.Unlock()
 			}
 		}
 	}()
@@ -190,16 +197,7 @@ func (p *panel) frame(g C) {
 	}
 	p.symbol(g, "mode", title, w-51, 9, 36, 23, p.fg, mode, p.expand)
 	box(g, 0, 54, w, 1, 0, p.line)
-	if !p.sleepUntil.IsZero() && !time.Now().Before(p.sleepUntil) {
-		p.setTimer(0)
-		if p.p != nil && p.read().play == "Pause" {
-			p.check(p.toggle())
-		}
-		p.l.preview.set(nil)
-		if p.cut != nil {
-			p.cut.loop = false
-		}
-	}
+	p.checkSleep()
 	v := p.read()
 	if p.expanded {
 		side := min(334, w/3)
@@ -441,4 +439,17 @@ func (p *panel) setTimer(minutes int) {
 		deadline = p.sleepUntil.UnixNano()
 	}
 	p.sleepDeadline.Store(deadline)
+}
+
+func (p *panel) checkSleep() {
+	if !p.sleepUntil.IsZero() && !time.Now().Before(p.sleepUntil) {
+		p.setTimer(0)
+		if p.p != nil && p.read().play == "Pause" {
+			p.check(p.toggle())
+		}
+		p.l.preview.set(nil)
+		if p.cut != nil {
+			p.cut.loop = false
+		}
+	}
 }
