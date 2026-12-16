@@ -42,6 +42,7 @@ type Player struct {
 	pending             stereo
 	filled              int
 	packets             []packet
+	peaks               []uint16
 	delay, capacity     int64
 	tail                [recent * 2]int16
 	reader              reader
@@ -105,7 +106,11 @@ func (p *Player) Append(samples []int16) error {
 			return errors.New("unexpected Opus packet size")
 		}
 		p.mu.Lock()
-		p.packets[(p.end/block)%int64(len(p.packets))] = pkt
+		idx := (p.end / block) % int64(len(p.packets))
+		p.packets[idx] = pkt
+		if p.peaks != nil {
+			p.peaks[idx] = Peak(p.pending[:])
+		}
 		copy(p.tail[(p.end%recent)*2:], p.pending[:])
 		p.end += block
 		p.cursor = max(p.cursor, p.first())

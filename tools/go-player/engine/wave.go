@@ -1,0 +1,38 @@
+package engine
+
+// Peak measures both stereo channels, including the full negative range.
+func Peak(pcm []int16) uint16 {
+	var peak int
+	for _, v := range pcm {
+		peak = max(peak, int(v), -int(v))
+	}
+	return uint16(peak)
+}
+
+// EnableWaveform opts a graphical player into one peak per 20 ms packet.
+func (p *Player) EnableWaveform() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.peaks == nil {
+		p.peaks = make([]uint16, len(p.packets))
+	}
+}
+
+// Waveform fills bins from oldest to newest without decoding history or
+// allocating in the audio callback. Short histories repeat the nearest peak.
+func (p *Player) Waveform(bins []uint16) {
+	clear(bins)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.peaks) == 0 || p.end == 0 {
+		return
+	}
+	first := p.first() / block
+	count := int(p.end/block - first)
+	for i := range bins {
+		start, end := i*count/len(bins), (i+1)*count/len(bins)
+		for j := start; j < max(start+1, end); j++ {
+			bins[i] = max(bins[i], p.peaks[(first+int64(j))%int64(len(p.peaks))])
+		}
+	}
+}

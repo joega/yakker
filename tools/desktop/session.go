@@ -31,6 +31,7 @@ type session struct {
 	status              string
 	snapshot            *recording.Snapshot
 	lastRead            time.Time
+	waveform            bool
 }
 
 func (s *session) close() {
@@ -57,6 +58,9 @@ func (s *session) start(live bool) error {
 		return err
 	}
 	s.p = p
+	if s.waveform {
+		p.EnableWaveform()
+	}
 	p.Volume(s.volume)
 	p.Mute(s.muted)
 	ctx, cancel := context.WithCancel(s.ctx)
