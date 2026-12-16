@@ -137,11 +137,11 @@ func (r *recorder) draft(a []string) (recording.Schedule, error) {
 	return s, nil
 }
 
-const recorderCommands = "record STATION MINUTES [TITLE], stop ID, recordings, schedules, preview, schedule, edit, enable, disable, unschedule, storage, snapshot"
+const recorderCommands = "record STATION MINUTES [TITLE], stop ID, recordings, schedules, preview, schedule, edit, enable, disable, unschedule, storage, sleep on|off, delete-recording ID confirm, snapshot"
 
 func recordingCommand(name string) bool {
 	switch name {
-	case "record", "stop", "recordings", "schedules", "preview", "schedule", "edit", "enable", "disable", "unschedule", "storage", "snapshot":
+	case "record", "stop", "recordings", "schedules", "preview", "schedule", "edit", "enable", "disable", "unschedule", "storage", "sleep", "delete-recording", "snapshot":
 		return true
 	}
 	return false
@@ -175,6 +175,16 @@ func (r *recorder) command(args []string) error {
 		return out.Encode(state.Recordings)
 	case "schedules":
 		return out.Encode(state.Schedules)
+	case "sleep":
+		if len(a) != 1 || (a[0] != "on" && a[0] != "off") {
+			return errors.New("sleep on|off controls optional sleep protection")
+		}
+		req.Action, req.Enabled = "recordingSleepProtection", a[0] == "on"
+	case "delete-recording":
+		if len(a) != 2 || a[1] != "confirm" {
+			return errors.New("to delete one recording part, use delete-recording ID confirm")
+		}
+		req.Action, req.ID = "deleteRecording", a[0]
 	case "storage":
 		if len(a) == 0 {
 			return out.Encode(state.Settings)
@@ -250,6 +260,9 @@ func (r *recorder) command(args []string) error {
 				Preflight *recording.SchedulePreflight
 			}{next, check.Preflight})
 		}
+		if s.Enabled && next.NextCaptureEnd == "" {
+			return errors.New("no upcoming recording window for this schedule")
+		}
 		if c := check.Preflight; c != nil {
 			if c.Conflict != nil {
 				fmt.Fprintln(os.Stderr, "Recording slot conflict at", c.Conflict.At, c.Conflict.Shows)
@@ -292,7 +305,9 @@ func (r *recorder) command(args []string) error {
 	switch name {
 	case "storage":
 		return out.Encode(updated.Settings)
-	case "stop", "record":
+	case "sleep":
+		return out.Encode(updated.SleepProtection)
+	case "stop", "record", "delete-recording":
 		return out.Encode(updated.Recordings)
 	default:
 		return out.Encode(updated.Schedules)

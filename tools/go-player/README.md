@@ -37,6 +37,86 @@ Enter `clip 2 quote.opus` to save the two seconds immediately preceding the
 current playhead. Clips can be 1 to 60 seconds long anywhere in retained audio.
 Spaces in filenames work. Existing files are protected.
 
+## Recording and scheduling
+
+A normal listening session opens its own recorder or connects to an already
+running standalone recorder. Type `record 30` to record the current station
+for 30 minutes, or `record wbur 30 Morning news` for a different station.
+Each capture uses its own HTTP connection. Pause, rewind, mute, device loss
+and volume changes do not alter the saved audio.
+
+To keep recording after the listening client closes, **start the recorder
+first** and keep it running in its own terminal or under a supervisor.
+
+```sh
+build/go-player/yakker-go -recorder
+```
+
+In another terminal, use the same binary to send commands over a private
+same-user Unix socket. Responses are JSON. Without a headless recorder,
+enter the same commands directly in the listening session without `-ctl`.
+
+```sh
+player=build/go-player/yakker-go
+"$player" -ctl record wbz-fm 60 Afternoon show
+"$player" -ctl preview weekly wbur mon,tue,wed,thu,fri 08:00 09:00 America/New_York
+"$player" -ctl schedule weekly wbur mon,tue,wed,thu,fri 08:00 09:00 America/New_York 30 60 Morning show
+"$player" -ctl schedule once bbc-radio-5-live 2027-05-01 23:30 00:30 Europe/London 0 120 Late show
+"$player" -ctl schedules
+"$player" -ctl recordings
+"$player" -ctl snapshot
+```
+
+Use a future local date for a one-time show. Station arguments also accept
+HTTP or HTTPS URLs. A dot selects the currently playing station in interactive
+mode. Stream URLs are stored in private metadata and included in schedule
+responses, so avoid sharing raw output for private feeds.
+
+- `preview` and `schedule` take a kind, station, date or weekday list, start,
+  end, IANA timezone and optional early/late seconds followed by a title.
+  Padding defaults to 30 seconds early and 60 seconds late, up to 600 each.
+  An earlier end time means the next day. Durations are 1 to 720 minutes.
+  Preview includes the next window, estimated storage and concurrent shows.
+- `edit ID` takes the same arguments as `schedule` and preserves a paused
+  rule. `enable ID`, `disable ID` and `unschedule ID` affect future starts.
+  Use `stop ID` with a **recording** ID to end an active capture.
+- `storage` prints the settings. `storage 5120 1024 3` sets the library cap
+  and disk reserve in MiB and the simultaneous recording limit (1–3).
+  Append an absolute folder to change the destination for future captures.
+  Missed recordings and their reasons appear in `recordings`.
+- `sleep on` requests optional Linux sleep protection during active captures
+  using systemd-inhibit and cat. It defaults to off each process start.
+  An unavailable helper is reported in `snapshot` and does not stop recording.
+- `delete-recording ID confirm` permanently deletes one managed part.
+  Use `showId` to group parts and `parentId` to trace recovery.
+
+Data lives under the XDG data directory in `yakker-go` (normally
+`~/.local/share/yakker-go`), with recordings in its `audio` subdirectory.
+Pass `-data-dir /absolute/parent` before other flags on every process to
+use a separate parent. The Omarchy index and schedules are not imported.
+Null-device tests only open the recorder with an explicit data directory.
+The headless mode does not install or automatically restart a system service.
+A running process is required to trigger schedules. Restarting during an
+active window can resume it. Audio broadcast while offline is unavailable.
+
+### Capture format and recovery
+
+The shared recording manager handles time zones, overnight shows, occurrence
+deduplication, conflict checks, metadata backups, disk limits, and retry policy.
+The standalone backend writes 48 kHz mono Ogg Opus at a nominal 24 kbps
+directly to an exclusive file. It retains the newest second of initial burst
+audio and limits encoded samples to the remaining capture window. Delivery
+latency and segment boundaries can shorten the output. During a crash the
+initial buffer and any incomplete page may be lost.
+
+Unexpected early termination permits up to two retries inside the original
+window. A suspend gap or recorder restart can also produce linked parts.
+After a crash the recorder validates complete Ogg pages by sequence, serial
+number, checksum and Opus timing. It retains the interrupted file with its
+`.partial` suffix. Normally finalized parts use `.opus`. The standalone CLI
+lists paths and durations. Saved-show playback and resume controls remain
+in the Omarchy application.
+
 ## History and recovery
 
 The timeline advances in 20 ms blocks of 48 kHz stereo audio. The last two
@@ -135,10 +215,27 @@ changes virtual sinks, removes the active one, suspends just the player for
 six seconds with SIGSTOP, resumes it with SIGCONT, and restarts the private
 Pulse service. These tools are development dependencies only.
 
+### Recording verification
+
+After creating the two tone fixtures, run the isolated recovery audit and
+optional live check. Both use temporary libraries with empty executable
+search paths for the player and the recorder.
+
+```sh
+python3 -B tools/go-player/recording_audit.py
+python3 -B tools/go-player/recording_audit.py --live
+```
+
+The local audit forces an AAC disconnect, resumes with MP3, simulates
+suspend, kills and restarts the recorder, and independently decodes linked
+parts. It checks weekly post-roll, the slot limit, client exit, and explicit
+deletion of a generated fixture. The live audit records WBZ-FM, BBC Radio
+5 Live and WBUR concurrently for one minute and decodes all three files.
+
 ### Phase 2 Linux x86-64 measurements
 
-The stripped player measured 8,989,672 bytes (8.57 MiB), or 3.67 MiB with
-gzip. All 37 stations passed a 10-second rewind, and all four reference
+The recorder-enabled stripped player measured 10,109,256 bytes (9.64 MiB),
+or 4.03 MiB with gzip. Before adding recording, the player was 8.57 MiB. All 37 stations passed a 10-second rewind, and all four reference
 stations passed five-minute playback and rewind. Both sets produced
 non-silent two-second clips without reconnects. The four-window accelerated
 runs used 71.1 MiB peak RSS for AAC and 72.4 MiB for MP3. Each processed
@@ -148,7 +245,7 @@ retained portion. These are process measurements with a paced null device.
 The isolated Linux tests passed with virtual speakers and simulated suspend.
 Physical suspend, Bluetooth and USB hardware, long real-time listening,
 other Linux distributions, Windows and macOS still need verification.
-Desktop UI, scheduled recording and the Omarchy controller protocol remain
+The desktop UI and Omarchy controller protocol remain
 in the existing application.
 
 ## Codec licensing

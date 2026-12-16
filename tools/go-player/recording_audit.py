@@ -163,6 +163,39 @@ def recovery():
     assert len(weekly) == 1 and 5 < weekly[0]["durationSeconds"] < 14
     check(weekly[0])
     print("PASS weekly post-roll, automatic stop and concurrency limit")
+    assert ctl("sleep", "on") == "standby"
+    # The playback client must attach to the running service and leave the
+    # recording alive when the listener quits. It has no external helpers.
+    with subprocess.Popen([*args, "-null", url], env=env, stdin=subprocess.PIPE,
+                          stdout=log, stderr=log, text=True) as listener:
+        try:
+            print("pause\nmute\nrecord . 1 Independent", file=listener.stdin, flush=True)
+            wait_for(lambda: ctl("snapshot")["activeCount"] == 1)
+            print("quit", file=listener.stdin, flush=True)
+            assert listener.wait(timeout=5) == 0
+        finally:
+            if listener.poll() is None:
+                listener.kill()
+    wait_for(lambda: ctl("snapshot")["sleepProtection"] == "unavailable")
+    wait_for(lambda: any(r["label"] == "Independent" and r["bytes"] > 1000 for r in ctl("recordings")))
+    assert ctl("sleep", "off") == "off"
+    part = next(r for r in ctl("recordings") if r["label"] == "Independent")
+    assert part["status"] == "recording"
+    ctl("stop", part["id"])
+    wait_for(lambda: ctl("snapshot")["activeCount"] == 0)
+    done = next(r for r in ctl("recordings") if r["id"] == part["id"])
+    check(done)
+    try:
+        ctl("delete-recording", part["id"])
+    except subprocess.CalledProcessError:
+        pass
+    else:
+        raise AssertionError("deletion accepted without confirmation")
+    assert (Path(done["folder"]) / done["filename"]).is_file()
+    remaining = ctl("delete-recording", part["id"], "confirm")
+    assert all(r["id"] != part["id"] for r in remaining)
+    assert not (Path(done["folder"]) / done["filename"]).exists()
+    print("PASS capture independent of playback, unavailable sleep helper and confirmed deletion")
 
 
 with contextlib.ExitStack() as stack:
