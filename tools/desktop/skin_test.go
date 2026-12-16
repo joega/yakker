@@ -15,7 +15,8 @@ func TestStationArtwork(t *testing.T) {
 		t.Fatal(len(rows))
 	}
 	for id, a := range rows {
-		if a.image().Size().X == 0 {
+		size := a.image().Size()
+		if size.X == 0 || size.Y == 0 || max(size.X, size.Y) > 256 {
 			t.Error(id, a.Artwork)
 		}
 	}

@@ -24,8 +24,7 @@ for ui in "$@"; do
     if [[ $ui == gio ]]; then
         # Avoid new glibc sqrtf errno wrappers on newer x86-64 build hosts.
         export CGO_CFLAGS="-O2 -g -fno-math-errno"
-        mkdir -p assets
-        cp "$repo"/assets/*.{png,webp} assets/
+        go run "$src/thumbnails/main.go" "$repo"
         go mod edit -dropreplace=gioui.org
         go mod download gioui.org
         module=$(go list -m -f '{{.Dir}}' gioui.org)

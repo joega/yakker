@@ -15,10 +15,9 @@ import (
 
 	"gioui.org/op/paint"
 	"github.com/BurntSushi/toml"
-	_ "golang.org/x/image/webp"
 )
 
-//go:embed assets/*.png assets/*.webp
+//go:embed station-art/*.png
 var artwork embed.FS
 
 type identity struct {
@@ -39,7 +38,7 @@ func identities() map[string]*identity {
 }
 func (a *identity) image() paint.ImageOp {
 	if a.logo.Size().X == 0 {
-		f, err := artwork.Open(a.Artwork)
+		f, err := artwork.Open("station-art/" + filepath.Base(a.Artwork) + ".png")
 		if err == nil {
 			defer f.Close()
 			if img, _, err := image.Decode(f); err == nil {
