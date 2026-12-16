@@ -63,7 +63,7 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 		w.stop()
 		w.id = h.ID
 		if h.ID != "" {
-			if path, err := p.l.path(h.ID, false); err == nil {
+			if path, err := p.l.path(h.ID, p.l.clip); err == nil {
 				ctx, cancel := context.WithCancel(p.ctx)
 				out := make(chan []uint16, 1)
 				w.cancel, w.result = cancel, out

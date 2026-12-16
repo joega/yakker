@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/joega/yakker/internal/recording"
 	"image"
 	"strings"
 	"time"
@@ -63,27 +64,25 @@ func (p *panel) browser(g C) {
 func (p *panel) library(g C, y int) {
 	w := width(g)
 	box(g, 0, y, w, 1, 0, p.line)
-	for i, name := range []string{"Recordings", "Schedule"} {
-		x := 26 + i*147
-		selected := p.scheduling == (i == 1)
-		p.hit(g, "tab"+name, name, x, y+6, 130, 40, 8, func() { p.scheduling = i == 1; p.list.Position = layout.Position{} }, func(g C) {
-			c := p.sub
-			symbol := icons.AVLibraryMusic
-			if i == 1 {
-				symbol = icons.ActionSchedule
-			}
-			if selected {
-				c = p.accent
-				box(g, 5, 38, 120, 2, 1, c)
-			}
-			p.icon(g, 6, 11, 18, c, symbol)
-			p.label(g, 32, 0, 95, 40, 14, c, true, name)
-		})
+	if p.tab == "" {
+		p.tab = "Recordings"
 	}
-	y += 55
+	x := 20
+	for _, tab := range []string{"Recordings", "Bookmarks", "Schedule"} {
+		p.chip(g, "tab"+tab, tab, x, y+8, 108, p.tab == tab, func() { p.switchTab(tab) })
+		x += 112
+	}
+	y += 54
+	if p.tab == "Bookmarks" {
+		p.bookmarks(g, y)
+		return
+	}
+	if p.tab == "Recordings" {
+		p.recordings(g, y)
+		return
+	}
 	state := p.snapshot
-	count := len(state.Recordings)
-	if p.scheduling {
+	{
 		p.label(g, 30, y, w-60, 22, 12, p.sub, false, "Once   ·   "+state.LocalTimezone+"   /   Date, start and end")
 		y += 26
 		p.field(g, &p.date, 30, y, 135, "YYYY-MM-DD")
@@ -94,57 +93,207 @@ func (p *panel) library(g C, y int) {
 			p.label(g, (width(g)-48)/2, 0, 65, 38, 14, on(p.accent), true, "+  Add")
 		})
 		y += 47
-		count = len(state.Schedules)
+
 	}
-	if count == 0 {
-		if p.scheduling {
-			p.label(g, 30, y, w-60, 32, 14, p.sub, false, "No scheduled recordings.")
-		} else {
-			top := y + max(4, (height(g)-y-82)/2)
-			box(g, 30, top, w-60, 78, 12, p.surface)
-			p.icon(g, 48, top+25, 28, p.sub, icons.AVLibraryMusic)
-			p.label(g, 94, top+13, w-132, 24, 15, p.fg, true, "No recordings yet")
-			p.label(g, 94, top+40, w-132, 22, 13, p.sub, false, "Record this station now or schedule a show.")
+
+	var rows []entry
+	for _, r := range state.Schedules {
+		rows = append(rows, entry{r.ID, r.Label, r.Date + "   " + r.StartTime + " – " + r.EndTime, r.StationID, []option{{"Cancel", func() { p.check(p.change("unschedule", r.ID)) }}}})
+	}
+	p.rows(g, y, rows, "No scheduled recordings.")
+}
+
+type option struct {
+	label string
+	run   func()
+}
+type entry struct {
+	id, title, detail, station string
+	actions                    []option
+}
+
+func (p *panel) switchTab(tab string) {
+	p.tab = tab
+	p.confirm = ""
+	p.parts = ""
+	p.filter.SetText("")
+	p.list.Position = layout.Position{}
+}
+func (p *panel) chip(g C, id, label string, x, y, w int, selected bool, fn func()) {
+	p.hit(g, id, label, x, y, w, 34, 9, fn, func(g C) {
+		c := p.sub
+		if selected {
+			c = p.accent
+			box(g, 0, 0, w, 34, 9, blend(p.bg, p.accent, 14))
+		} else if !p.buttons[id].Hovered() {
+			box(g, 0, 0, w, 34, 9, p.surface)
 		}
+		l := material.Label(p.th, 13, label)
+		l.Color = c
+		l.MaxLines = 1
+		layout.Center.Layout(g, l.Layout)
+	})
+}
+func (p *panel) rows(g C, y int, entries []entry, empty string) {
+	if len(entries) == 0 {
+		p.label(g, 26, y, width(g)-52, 38, 14, p.sub, false, empty)
 		return
 	}
-	at(g, 25, y, w-46, height(g)-y-5, func(g C) {
-		material.List(p.th, &p.list).Layout(g, count, func(g C, i int) D {
-			var name, meta, station, id, cmd string
-			if p.scheduling {
-				r := state.Schedules[i]
-				name, meta, station, id, cmd = r.Label, r.Date+"   "+r.StartTime+" – "+r.EndTime, r.StationID, r.ID, "Cancel"
-			} else {
-				r := state.Recordings[i]
-				name, meta, station, id = r.Label, r.Status+"   ·   "+clock(frames(r.DurationSeconds)), r.StationID, r.ID
-				if start, err := time.Parse(time.RFC3339Nano, r.StartedAt); err == nil {
-					if r.Status == "recording" {
-						meta = "Recording   ·   " + clock(frames(max(0, time.Since(start).Seconds())))
-					}
-					meta = start.Local().Format("Jan 2, 2006  15:04") + "   ·   " + meta
-				}
-				if r.Playable {
-					cmd = "Listen"
-				} else if r.Status == "recording" {
-					cmd = "Stop"
-				}
+	at(g, 22, y, width(g)-39, height(g)-y-6, func(g C) {
+		material.List(p.th, &p.list).Layout(g, len(entries), func(g C, i int) D {
+			r := entries[i]
+			x := width(g) - 10
+			for j := len(r.actions) - 1; j >= 0; j-- {
+				a := r.actions[j]
+				x -= 75
+				p.chip(g, r.id+fmt.Sprint(j), a.label, x, 10, 70, j == 0, a.run)
 			}
-			p.art(g, station, 5, 8, 38)
-			p.label(g, 56, 5, width(g)-160, 22, 14, p.fg, true, name)
-			p.label(g, 56, 27, width(g)-145, 20, 12, p.sub, false, meta)
-			if cmd != "" {
-				p.hit(g, "library-"+id, cmd+" "+name, width(g)-85, 9, 75, 34, 8, func() {
-					switch cmd {
-					case "Listen":
-						p.check(p.play(id))
-					case "Cancel":
-						p.check(p.change("unschedule", id))
-					case "Stop":
-						p.check(p.change("stop", id))
-					}
-				}, func(g C) { p.label(g, 12, 0, 63, 34, 14, p.accent, true, cmd) })
+			left := 4
+			if r.station != "" {
+				p.art(g, r.station, 4, 8, 38)
+				left = 53
 			}
-			return D{Size: image.Pt(g.Constraints.Max.X, px(g, 55))}
+			p.label(g, left, 4, x-left-6, 23, 14, p.fg, true, r.title)
+			p.label(g, left, 27, x-left-6, 20, 12, p.sub, false, r.detail)
+			return D{Size: image.Pt(g.Constraints.Max.X, px(g, 56))}
 		})
 	})
+}
+func (p *panel) destructive(id, name string, run func()) option {
+	if p.confirm == id {
+		return option{"Confirm", func() { p.confirm = ""; run() }}
+	}
+	return option{name, func() { p.confirm = id }}
+}
+func (p *panel) stopAudio() {
+	if p.halt != nil {
+		p.halt()
+		p.halt = nil
+		p.p = nil
+	}
+	p.check(p.l.stop())
+	p.sleepUntil = time.Time{}
+}
+func (p *panel) bookmarks(g C, y int) {
+	h := p.l.deck.Head()
+	if h.ID != "" && !p.l.clip {
+		p.field(g, &p.markName, 24, y, width(g)-174, "Name this position")
+		p.chip(g, "addMark", "Mark "+clock(h.Frame), width(g)-141, y+2, 117, true, func() {
+			name := strings.TrimSpace(p.markName.Text())
+			if name == "" {
+				name = clock(h.Frame)
+			}
+			m := recording.Bookmark{Name: name, Position: seconds(h.Frame)}
+			_, err := p.r.backend.Request(recording.Request{Action: "addBookmark", ID: h.ID, Bookmark: &m})
+			if err == nil {
+				p.markName.SetText("")
+				err = p.refresh()
+			}
+			p.check(err)
+		})
+		y += 46
+	}
+	var rows []entry
+	for _, r := range p.snapshot.Recordings {
+		for _, m := range r.Bookmarks {
+			rows = append(rows, entry{m.ID, m.Name, clock(frames(m.Position)) + "   ·   " + r.Label, r.StationID, []option{
+				{"Jump", func() { p.check(p.openSaved(func() error { return p.l.jump(r.ID, m.Position) })) }},
+				p.destructive(m.ID, "Remove", func() { p.check(p.libraryAction("unmark", m.ID)) }),
+			}})
+		}
+	}
+	p.rows(g, y, rows, "Play a recording to save your first bookmark.")
+}
+func (p *panel) libraryAction(args ...string) error {
+	_, err := p.l.command(args)
+	if err != nil {
+		return err
+	}
+	return p.refresh()
+}
+func (p *panel) openSaved(load func() error) error {
+	if err := load(); err != nil {
+		return err
+	}
+	return p.session.start(false)
+}
+func (p *panel) filterRows(g C, y int, hint string) string {
+	p.field(g, &p.filter, 24, y, width(g)-48, hint)
+	return strings.ToLower(strings.TrimSpace(p.filter.Text()))
+}
+func (p *panel) recordings(g C, y int) {
+	q := p.filterRows(g, y, "Search recordings by show or station")
+	groups := map[string][]recording.Recording{}
+	var order []string
+	for _, r := range p.snapshot.Recordings {
+		key := r.ShowID
+		if key == "" {
+			key = r.ID
+		}
+		if groups[key] == nil {
+			order = append(order, key)
+		}
+		groups[key] = append(groups[key], r)
+	}
+	var rows []entry
+	for _, key := range order {
+		parts := groups[key]
+		sortParts(parts)
+		first := parts[0]
+		if !strings.Contains(strings.ToLower(first.Label+" "+first.StationName), q) {
+			continue
+		}
+		if len(parts) > 1 {
+			actions := []option{{"Parts", func() {
+				if p.parts == key {
+					p.parts = ""
+				} else {
+					p.parts = key
+				}
+			}}}
+			for _, part := range parts {
+				if part.Playable {
+					actions = append([]option{{"Resume", func() { p.check(p.play(key)) }}}, actions...)
+					break
+				}
+			}
+			rows = append(rows, entry{key, first.Label, fmt.Sprintf("%d parts   ·   %s", len(parts), first.StationName), first.StationID, actions})
+			if p.parts != key {
+				continue
+			}
+		}
+		for i, r := range parts {
+			name := r.Label
+			if len(parts) > 1 {
+				name = fmt.Sprintf("Part %d   ·   %s", i+1, name)
+			}
+			meta := r.Status + "   ·   " + clock(frames(r.DurationSeconds))
+			if start, err := time.Parse(time.RFC3339Nano, r.StartedAt); err == nil {
+				if r.Status == "recording" {
+					meta = "Recording   ·   " + clock(frames(max(0, time.Since(start).Seconds())))
+				}
+				meta = start.Local().Format("Jan 2  15:04") + "   ·   " + meta
+			}
+			if r.Reason != "" {
+				meta += "   ·   " + r.Reason
+			}
+			var actions []option
+			if r.Status == "recording" {
+				actions = append(actions, option{"Stop", func() { p.check(p.change("stop", r.ID)) }})
+			} else {
+				if r.Playable {
+					caption := "Listen"
+					if r.ResumePosition > 0 {
+						caption = "Resume"
+					}
+					actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }}, option{"Restart", func() { p.check(p.openSaved(func() error { return p.l.play(r.ID, true, false) })) }})
+				}
+				if p.l.deck.Head().ID != r.ID {
+					actions = append(actions, p.destructive(r.ID, "Delete", func() { p.check(p.change("delete-recording", r.ID, "confirm")) }))
+				}
+			}
+			rows = append(rows, entry{r.ID, name, meta, r.StationID, actions})
+		}
+	}
+	p.rows(g, y+47, rows, "No matching recordings. Record a station or schedule a show.")
 }

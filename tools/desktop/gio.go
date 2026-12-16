@@ -33,7 +33,10 @@ type panel struct {
 	date, startTime, endTime, search widget.Editor
 	volumeSlider, timeline           widget.Float
 	list, stations                   widget.List
-	expanded, scheduling             bool
+	expanded                         bool
+	tab, confirm, parts              string
+	markName, filter                 widget.Editor
+	sleepUntil                       time.Time
 	sub, surface, hover, line        ink
 	action                           func()
 	query                            string
@@ -47,7 +50,7 @@ func runUI(s *session) {
 		p := &panel{session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
 		p.list.Axis = layout.Vertical
 		p.stations.Axis = layout.Vertical
-		for _, e := range []*widget.Editor{&p.date, &p.startTime, &p.endTime, &p.search} {
+		for _, e := range []*widget.Editor{&p.markName, &p.filter, &p.date, &p.startTime, &p.endTime, &p.search} {
 			e.SingleLine = true
 		}
 		p.date.SetText(time.Now().AddDate(0, 0, 1).Format(time.DateOnly))
@@ -91,7 +94,7 @@ func runUI(s *session) {
 }
 func (p *panel) resize() {
 	if p.expanded {
-		p.w.Option(app.MinSize(790, 600), app.Size(946, 650))
+		p.w.Option(app.MinSize(846, 648), app.Size(988, 726))
 	} else {
 		p.w.Option(app.MinSize(422, 322), app.Size(464, 330))
 	}
@@ -127,7 +130,13 @@ func (p *panel) frame(g C) {
 	for i, n := range []int{8, 17, 26, 13, 20, 9} {
 		box(g, 21+i*5, 27-n/2, 3, n, 2, p.accent)
 	}
-	p.label(g, 61, 6, 130, 42, 19, p.fg, true, "Yakker")
+	p.label(g, 61, 6, 93, 42, 19, p.fg, true, "Yakker")
+	if !p.sleepUntil.IsZero() {
+		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 144, 10, 78, true, func() { p.sleepUntil = time.Time{} })
+	}
+	if p.p != nil {
+		p.symbol(g, "stop", "Stop playback", w-198, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
+	}
 	p.hit(g, "theme", "Cycle theme", w-164, 10, 104, 34, 9, p.cycle, func(g C) {
 		p.icon(g, 9, 8, 18, p.sub, icons.ImagePalette)
 		p.label(g, 33, 0, 70, 34, 13, p.sub, false, p.name())
@@ -140,6 +149,12 @@ func (p *panel) frame(g C) {
 	}
 	p.symbol(g, "mode", title, w-51, 9, 36, 23, p.fg, mode, p.expand)
 	box(g, 0, 54, w, 1, 0, p.line)
+	if !p.sleepUntil.IsZero() && !time.Now().Before(p.sleepUntil) {
+		p.sleepUntil = time.Time{}
+		if p.p != nil && p.read().play == "Pause" {
+			p.check(p.toggle())
+		}
+	}
 	v := p.read()
 	if p.expanded {
 		side := min(334, w/3)
@@ -176,6 +191,9 @@ func (p *panel) playerView(g C, v view, big bool) {
 	}
 	if h.ID != "" {
 		subtitle = "Saved recording"
+		if p.l.clip {
+			subtitle = "Saved clip"
+		}
 	}
 	if big {
 		label := "N O W   P L A Y I N G"
@@ -232,6 +250,17 @@ func (p *panel) playerView(g C, v view, big bool) {
 		}
 		p.label(g, start, 0, 51, 25, 12, c, true, caption)
 	})
+	if h.ID != "" {
+
+		p.chip(g, "speed", fmt.Sprintf("%g×", h.Speed), margin, ctrl+8, 61, true, func() {
+			next := h.Speed + .25
+			if next > 2 {
+				next = .75
+			}
+			p.check(p.l.adjust("speed", fmt.Sprint(next)))
+		})
+
+	}
 	p.transport(g, v, ctrl)
 	p.levels(g, v, margin, bottom)
 }
