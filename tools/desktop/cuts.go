@@ -49,7 +49,7 @@ func (p *panel) prepareCut() error {
 	var first, last, pos int64
 	if h.ID == "" {
 		last, pos, _ = p.p.Stats()
-		first = max(0, last-p.capacity())
+		first = last - p.available(last)
 	} else {
 		last, pos = h.Length, h.Frame
 	}
@@ -224,7 +224,7 @@ func (p *panel) moveCut(pos int64) {
 func (p *panel) cutView(g C) {
 	c := p.cut
 	w := width(g)
-	if !g.Focused(&c.path) {
+	if !g.Focused(&c.path) && !g.Focused(&p.search) {
 		for {
 			ev, ok := g.Event(key.Filter{Name: "I"}, key.Filter{Name: "O"}, key.Filter{Name: key.NameLeftArrow}, key.Filter{Name: key.NameRightArrow})
 			if !ok {

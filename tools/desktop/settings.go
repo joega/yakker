@@ -43,7 +43,7 @@ func (p *panel) loadPreferences() error {
 	if prefs.Favorites == nil {
 		prefs.Favorites = map[string]bool{}
 	}
-	if !slices.Contains([]int{5, 15, 30}, prefs.Buffer) {
+	if !slices.Contains([]int{-1, 5, 15, 30}, prefs.Buffer) {
 		prefs.Buffer = 30
 	}
 	if prefs.Minutes < 1 || prefs.Minutes > 720 {
@@ -51,7 +51,7 @@ func (p *panel) loadPreferences() error {
 	}
 	p.preferences = prefs
 	p.recordMinutes = p.Minutes
-	p.bufferMinutes = p.Buffer
+	p.nextBuffer = p.Buffer
 	p.r.stations = append(p.r.stations, p.Custom...)
 	return nil
 }
@@ -76,7 +76,7 @@ func (p *panel) toggleFavorite(id string) {
 }
 func (p *panel) selectStation(i int) {
 	if p.Buffer != 0 {
-		p.bufferMinutes = p.Buffer
+		p.nextBuffer = p.Buffer
 	}
 	if p.p == nil {
 		p.index = i
@@ -168,12 +168,14 @@ func (p *panel) settingsView(g C) {
 	switch f.page {
 	case "Listening":
 		title(128, "Replay buffer   ·   applies on next tune")
-		for i, n := range []int{5, 15, 30} {
-			p.chip(g, fmt.Sprint("buffer", n), fmt.Sprintf("%d min", n), 24+i*92, 164, 84, p.Buffer == n, func() {
+		for i, n := range []int{-1, 5, 15, 30} {
+			label := fmt.Sprintf("%d min", n)
+			if n == -1 {
+				label = "Live only"
+			}
+			p.chip(g, fmt.Sprint("buffer", n), label, 24+i*92, 164, 84, p.Buffer == n, func() {
 				p.Buffer = n
-				if p.p == nil {
-					p.bufferMinutes = n
-				}
+				p.nextBuffer = n
 				p.check(p.savePreferences())
 			})
 		}

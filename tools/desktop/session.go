@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -24,6 +25,7 @@ var catalog []byte
 type station struct{ ID, Name, StreamURL string }
 
 type session struct {
+	program                      atomic.Pointer[string]
 	ctx                          context.Context
 	r                            *recorder
 	l                            listener
@@ -37,6 +39,9 @@ type session struct {
 	waveform                     bool
 	dataDir                      string
 	bufferMinutes, recordMinutes int
+	nextBuffer                   int
+	liveOnly                     bool
+	historyFloor                 int64
 }
 
 func (s *session) close() {
@@ -58,7 +63,15 @@ func (s *session) start(live bool) error {
 		s.halt = nil
 		s.p = nil
 	}
+	if live && s.nextBuffer != 0 {
+		s.bufferMinutes = s.nextBuffer
+	}
+	s.liveOnly = live && s.bufferMinutes == -1
+	s.historyFloor = 0
 	duration := engine.Seconds
+	if s.liveOnly {
+		duration = 15 * 60
+	}
 	if s.bufferMinutes > 0 {
 		duration = s.bufferMinutes * 60
 	}
@@ -81,10 +94,15 @@ func (s *session) start(live bool) error {
 	stop := watchEnvironment(ctx, p.RefreshStream, output.refresh)
 	done := make(chan struct{})
 	url := s.r.current.StreamURL
+	s.program.Store(nil)
+	var title func(string)
+	if s.waveform {
+		title = func(v string) { s.program.Store(&v) }
+	}
 	go func() {
 		defer close(done)
 		if live {
-			if err := p.Stream(ctx, url, func(err error, d time.Duration) { log.Printf("reconnecting in %v: %v", d, err) }); err != nil && ctx.Err() == nil {
+			if err := p.StreamWithTitle(ctx, url, func(err error, d time.Duration) { s.program.Store(nil); log.Printf("reconnecting in %v: %v", d, err) }, title); err != nil && ctx.Err() == nil {
 				log.Print(err)
 			}
 		}
@@ -117,6 +135,10 @@ func (s *session) toggle() error {
 	}
 	s.paused = !s.paused
 	s.p.Pause(s.paused)
+	if s.liveOnly && s.paused {
+		_, s.historyFloor, _ = s.p.Stats()
+		s.liveOnly = false
+	}
 	return nil
 }
 func (s *session) live() error {
@@ -124,8 +146,20 @@ func (s *session) live() error {
 		return s.tune(s.index)
 	}
 	s.p.Live()
+	if s.bufferMinutes == -1 {
+		s.liveOnly = true
+	}
 	s.paused = false
 	return nil
+}
+func (s *session) available(end int64) int64 {
+	if s.liveOnly {
+		return 0
+	}
+	if s.bufferMinutes == -1 {
+		return min(end-s.historyFloor, 15*60*sampleRate)
+	}
+	return min(end, s.capacity())
 }
 func (s *session) capacity() int64 {
 	if s.bufferMinutes > 0 {
@@ -140,7 +174,9 @@ func (s *session) seek(f float64) error {
 	}
 	if s.p != nil {
 		end, pos, _ := s.p.Stats()
-		s.p.SeekFrames(end - pos - int64(float64(min(end, s.capacity()))*(1-f)))
+		if !s.liveOnly {
+			s.p.SeekFrames(end - pos - int64(float64(s.available(end))*(1-f)))
+		}
 	}
 	return nil
 }
@@ -248,8 +284,12 @@ func (s *session) read() view {
 		if !s.paused {
 			v.play = "Pause"
 		}
-		size := min(end, s.capacity())
+		size := s.available(end)
 		v.detail = "Connecting…"
+		if s.liveOnly && end > 0 {
+			v.detail = "Live only   ·   Pause to start rewind"
+			v.fraction = 1
+		}
 		if size > 0 {
 			v.fraction = 1 - float64(end-pos)/float64(size)
 			v.detail = clock(size) + " buffered     −" + clock(end-pos) + " from live"

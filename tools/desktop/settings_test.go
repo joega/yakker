@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/joega/yakker/tools/go-player/engine"
 	"path/filepath"
 	"testing"
 )
@@ -51,5 +52,40 @@ func TestDesktopMetadataReview(t *testing.T) {
 	p.metadata("metadataRestore", "", "")
 	if p.settings.preview != nil || p.status != "Metadata updated" {
 		t.Fatal(p.status)
+	}
+}
+func TestTemporaryReplay(t *testing.T) {
+	p := testPanel(t)
+	player, err := engine.New(15 * 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer player.Close()
+	p.p = player
+	p.liveOnly = true
+	p.bufferMinutes = -1
+	pcm := make([]int16, 2*sampleRate)
+	if err = player.Append(pcm); err != nil {
+		t.Fatal(err)
+	}
+	player.SeekFrames(sampleRate)
+	p.skip("back")
+	if _, pos, _ := player.Stats(); pos != sampleRate {
+		t.Fatal(pos)
+	}
+	if err = p.toggle(); err != nil {
+		t.Fatal(err)
+	}
+	if err = player.Append(pcm); err != nil {
+		t.Fatal(err)
+	}
+	p.seek(1)
+	p.skip("back")
+	if _, pos, _ := player.Stats(); pos != sampleRate {
+		t.Fatal(pos)
+	}
+	p.live()
+	if !p.liveOnly || p.available(2*sampleRate) != 0 {
+		t.Fatal("old history still accessible")
 	}
 }

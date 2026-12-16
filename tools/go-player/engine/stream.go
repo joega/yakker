@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/asticode/go-astits"
@@ -36,12 +37,18 @@ var client = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnviro
 }}}
 
 func fetch(ctx context.Context, addr string) (*http.Response, error) {
+	return fetchRadio(ctx, addr, false)
+}
+func fetchRadio(ctx context.Context, addr string, metadata bool) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", addr, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Yakker/standalone-prototype")
 	req.Header.Set("Icy-MetaData", "0")
+	if metadata {
+		req.Header.Set("Icy-MetaData", "1")
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -56,6 +63,7 @@ func fetch(ctx context.Context, addr string) (*http.Response, error) {
 type icyReader struct {
 	r              io.Reader
 	interval, left int
+	title          func(string)
 }
 
 func (i *icyReader) Read(p []byte) (int, error) {
@@ -64,8 +72,18 @@ func (i *icyReader) Read(p []byte) (int, error) {
 		if _, err := io.ReadFull(i.r, n[:]); err != nil {
 			return 0, err
 		}
-		if _, err := io.CopyN(io.Discard, i.r, int64(n[0])*16); err != nil {
-			return 0, err
+		if n[0] != 0 {
+			data := make([]byte, int(n[0])*16)
+			if _, err := io.ReadFull(i.r, data); err != nil {
+				return 0, err
+			}
+			if i.title != nil {
+				if _, rest, ok := strings.Cut(string(data), "StreamTitle='"); ok {
+					if title, _, ok := strings.Cut(rest, "';"); ok {
+						i.title(strings.Join(strings.Fields(strings.ToValidUTF8(title, "�")), " "))
+					}
+				}
+			}
 		}
 		i.left = i.interval
 	}
@@ -75,14 +93,14 @@ func (i *icyReader) Read(p []byte) (int, error) {
 }
 
 func (h *playlistCursor) receive(ctx context.Context, addr string, sink sampleSink) error {
-	res, err := fetch(ctx, addr)
+	res, err := fetchRadio(ctx, addr, h.title != nil)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 	var body io.Reader = res.Body
 	if interval, _ := strconv.Atoi(res.Header.Get("icy-metaint")); interval > 0 {
-		body = &icyReader{body, interval, interval}
+		body = &icyReader{body, interval, interval, h.title}
 	}
 	r := bufio.NewReaderSize(body, 32768)
 	magic, err := r.Peek(7)
@@ -247,6 +265,7 @@ func segment(ctx context.Context, b []byte, out io.Writer) error {
 
 // Preserve the position in the HLS window across HTTP reconnects.
 type playlistCursor struct {
+	title   func(string)
 	next    uint64
 	started bool
 }
@@ -263,7 +282,13 @@ func (p *Player) RefreshStream(reason error) {
 // Stream keeps a single station running until cancellation. A network gap
 // adds no synthetic silence to the history and never resets a paused cursor.
 func (p *Player) Stream(ctx context.Context, addr string, report func(error, time.Duration)) error {
-	var h playlistCursor
+	return p.StreamWithTitle(ctx, addr, report, nil)
+}
+
+// StreamWithTitle requests optional ICY metadata on the primary stream only.
+// The callback runs on the stream reader and must not block.
+func (p *Player) StreamWithTitle(ctx context.Context, addr string, report func(error, time.Duration), title func(string)) error {
+	h := playlistCursor{title: title}
 	return p.reconnect(ctx, func(attempt context.Context, sink sampleSink) error { return h.receive(attempt, addr, sink) }, report, time.Second)
 }
 

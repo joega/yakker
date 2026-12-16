@@ -137,6 +137,7 @@ func (p *panel) frame(g C) {
 			}
 		}
 	}
+	p.shortcuts(g)
 	p.sub = blend(p.bg, p.fg, 69)
 	p.surface = blend(p.bg, p.fg, 6)
 	p.hover = blend(p.bg, p.fg, 11)
@@ -225,6 +226,9 @@ func (p *panel) playerView(g C, v view, big bool) {
 	if a := p.ids[id]; a != nil {
 		subtitle = a.Subtitle
 	}
+	if title := p.program.Load(); title != nil && *title != "" && p.p != nil {
+		subtitle = *title
+	}
 	if h.ID != "" {
 		subtitle = "Saved recording"
 		if p.l.clip {
@@ -259,8 +263,8 @@ func (p *panel) playerView(g C, v view, big bool) {
 	text := v.detail
 	if h.ID == "" && p.p != nil && p.status == "" {
 		end, pos, _ := p.p.Stats()
-		if end > 0 {
-			text = clock(min(end, p.capacity())) + " buffered"
+		if end > 0 && !p.liveOnly {
+			text = clock(p.available(end)) + " buffered"
 			if end-pos > sampleRate {
 				text += "    /    −" + clock(end-pos)
 			}
@@ -271,7 +275,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 		active := false
 		if p.p != nil && h.ID == "" && v.play == "Pause" {
 			end, pos, _ := p.p.Stats()
-			active = end > 0 && end-pos <= sampleRate
+			active = end > 0 && (p.liveOnly || end-pos <= sampleRate)
 		}
 		c := p.sub
 		caption := "Go live"
@@ -297,7 +301,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 		})
 
 	}
-	if p.p != nil {
+	if p.p != nil && !p.liveOnly {
 		p.chip(g, "cut", "Clip", w-margin-56, ctrl+8, 56, false, p.beginCut)
 	}
 	p.transport(g, v, ctrl)
@@ -308,20 +312,9 @@ func (p *panel) transport(g C, v view, y int) {
 	spacing := min(62, (width(g)-184)/4)
 	inner := min(71, spacing+6)
 	step := func(d int) { p.selectStation((p.index + d + len(p.r.stations)) % len(p.r.stations)) }
-	skip := func(direction string) {
-		if p.l.deck.Head().ID != "" {
-			p.check(p.l.adjust(direction, "30"))
-		} else if p.p != nil {
-			delta := 30 * sampleRate
-			if direction == "back" {
-				delta = -delta
-			}
-			p.p.SeekFrames(int64(delta))
-		}
-	}
 	p.symbol(g, "prev", "Previous station", center-spacing*2-22, y+4, 44, 26, p.sub, icons.AVSkipPrevious, func() { step(-1) })
-	p.symbol(g, "back", "Rewind 30 seconds", center-inner-22, y+4, 44, 26, p.fg, icons.AVReplay30, func() { skip("back") })
-	p.symbol(g, "forward", "Forward 30 seconds", center+inner-22, y+4, 44, 26, p.fg, icons.AVForward30, func() { skip("forward") })
+	p.symbol(g, "back", "Rewind 30 seconds", center-inner-22, y+4, 44, 26, p.fg, icons.AVReplay30, func() { p.skip("back") })
+	p.symbol(g, "forward", "Forward 30 seconds", center+inner-22, y+4, 44, 26, p.fg, icons.AVForward30, func() { p.skip("forward") })
 	p.symbol(g, "next", "Next station", center+spacing*2-22, y+4, 44, 26, p.sub, icons.AVSkipNext, func() { step(1) })
 	p.hit(g, "play", v.play, center-26, y, 52, 52, 26, func() { p.check(p.toggle()) }, func(g C) {
 		c := p.accent
@@ -354,7 +347,7 @@ func (p *panel) levels(g C, v view, m, y int) {
 		slider.Layout(g)
 	})
 	p.label(g, m+159, y, 48, 34, 12, p.sub, false, fmt.Sprintf("%d%%", p.volume))
-	p.hit(g, "record", "Record selected station for one hour or stop", w-m-115, y, 115, 34, 10, func() { p.check(p.record()) }, func(g C) {
+	p.hit(g, "record", v.rec+" · "+p.r.current.Name, w-m-115, y, 115, 34, 10, func() { p.check(p.record()) }, func(g C) {
 		c := p.red
 		box(g, 0, 0, 115, 34, 10, blend(p.bg, c, 12))
 		dot := icons.AVFiberManualRecord
@@ -364,4 +357,58 @@ func (p *panel) levels(g C, v view, m, y int) {
 		p.icon(g, 10, 8, 18, c, dot)
 		p.label(g, 33, 0, 82, 34, 13, c, true, v.rec)
 	})
+}
+
+func (p *panel) skip(direction string) {
+	if p.l.deck.Head().ID != "" {
+		p.check(p.l.adjust(direction, "30"))
+		return
+	}
+	if p.p == nil || p.liveOnly {
+		return
+	}
+	end, pos, _ := p.p.Stats()
+	delta := int64(30 * sampleRate)
+	if direction == "back" {
+		delta = max(-delta, end-p.available(end)-pos)
+	}
+	p.p.SeekFrames(delta)
+}
+
+func (p *panel) shortcuts(g C) {
+	if p.settings != nil || p.rule != nil || p.cut != nil || g.Focused(&p.search) || g.Focused(&p.filter) || g.Focused(&p.markName) || g.Focused(&p.clipPath) {
+		return
+	}
+	for {
+		ev, ok := g.Event(key.Filter{Name: "P"}, key.Filter{Name: "M"}, key.Filter{Name: "C"}, key.Filter{Name: "R"}, key.Filter{Name: "G"}, key.Filter{Name: "["}, key.Filter{Name: "]"}, key.Filter{Name: key.NameLeftArrow}, key.Filter{Name: key.NameRightArrow})
+		if !ok {
+			break
+		}
+		k, ok := ev.(key.Event)
+		if !ok || k.State != key.Press {
+			continue
+		}
+		switch k.Name {
+		case "P":
+			p.check(p.toggle())
+		case "M":
+			p.mute()
+		case "G":
+			p.check(p.live())
+		case "R":
+			if p.p == nil {
+				p.check(p.tune(p.index))
+			}
+		case "C":
+			p.action = p.beginCut
+		case "[":
+			p.skip("back")
+		case "]":
+			p.skip("forward")
+		case key.NameLeftArrow:
+			p.gain(max(0, p.volume-5))
+		case key.NameRightArrow:
+			p.gain(min(100, p.volume+5))
+		}
+	}
 }

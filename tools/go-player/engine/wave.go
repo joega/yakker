@@ -21,13 +21,21 @@ func (p *Player) EnableWaveform() {
 // Waveform fills bins from oldest to newest without decoding history or
 // allocating in the audio callback. Short histories repeat the nearest peak.
 func (p *Player) Waveform(bins []uint16) {
+	p.WaveformFrom(bins, 0)
+}
+
+// WaveformFrom hides packets preceding a temporary pause buffer.
+func (p *Player) WaveformFrom(bins []uint16, startFrame int64) {
 	clear(bins)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if len(p.peaks) == 0 || p.end == 0 {
 		return
 	}
-	first := p.first() / block
+	first := max(p.first(), startFrame) / block
+	if first >= p.end/block {
+		return
+	}
 	count := int(p.end/block - first)
 	for i := range bins {
 		start, end := i*count/len(bins), (i+1)*count/len(bins)

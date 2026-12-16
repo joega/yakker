@@ -82,7 +82,9 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 			peaks[idx] = max(peaks[idx], a)
 		}
 	} else if p.p != nil {
-		p.p.Waveform(peaks)
+		if !p.liveOnly {
+			p.p.WaveformFrom(peaks, p.historyFloor)
+		}
 	}
 	if p.timeline.Update(g) {
 		if h.ID == "" || !p.timeline.Dragging() {
