@@ -164,6 +164,21 @@ func (b Background) Serve(ctx context.Context, cfg Config) (err error) {
 	}
 	defer func() { err = errors.Join(err, manager.Close()) }()
 	manager.SetSleepProtection(prefs.SleepProtection)
+	return b.serveManager(ctx, manager, path, &prefs, identity)
+}
+
+// Serve exposes an already-open manager over the same private, same-user
+// socket as the desktop service, without systemd or background preferences.
+// The caller owns the manager and must close it after Serve returns.
+func (m *Manager) Serve(ctx context.Context, runtimeBase string) error {
+	path, err := recorderSocket(runtimeBase, m.config.DataDir, true)
+	if err != nil {
+		return err
+	}
+	return (Background{}).serveManager(ctx, m, path, nil, "")
+}
+
+func (b Background) serveManager(ctx context.Context, manager *Manager, path string, prefs *backgroundPreferences, identity string) error {
 	// With the index lock held no second service can own this socket.
 	if info, statErr := os.Lstat(path); statErr == nil {
 		if info.Mode()&os.ModeSocket == 0 {
@@ -193,7 +208,7 @@ func (b Background) Serve(ctx context.Context, cfg Config) (err error) {
 			}
 			return err
 		}
-		b.serveRequest(conn, manager, &prefs, identity)
+		b.serveRequest(conn, manager, prefs, identity)
 	}
 	return nil
 }
@@ -210,7 +225,7 @@ func (b Background) serveRequest(conn *net.UnixConn, manager *Manager, prefs *ba
 	}
 	response := serviceReply{Version: ServiceProtocol}
 	if incoming.Version == ServiceProtocol {
-		if incoming.Request.Action == "recordingSleepProtection" && prefs.SleepProtection != incoming.Request.Enabled {
+		if prefs != nil && incoming.Request.Action == "recordingSleepProtection" && prefs.SleepProtection != incoming.Request.Enabled {
 			next := *prefs
 			next.SleepProtection = incoming.Request.Enabled
 			if err := b.writePreferences(next); err != nil {

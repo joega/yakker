@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+var errNetworkChanged = errors.New("network addresses changed")
+
 // Use wall time here. On Linux the monotonic clock stops during suspend.
 // A large forward clock correction also causes a harmless refresh.
 type environment struct {
@@ -62,7 +64,7 @@ func watchEnvironment(ctx context.Context, refresh func(error), reopen func()) f
 					refresh(errors.New("resumed after clock gap"))
 					reopen()
 				} else if changed {
-					refresh(errors.New("network addresses changed"))
+					refresh(errNetworkChanged)
 				}
 			}
 		}

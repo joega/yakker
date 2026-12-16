@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gen2brain/malgo"
@@ -29,7 +30,10 @@ var resourceReport = func() string { return "" }
 
 type station struct{ ID, Name, StreamURL string }
 
-func run() error {
+func run() (runErr error) {
+	server := flag.Bool("recorder", false, "run the standalone scheduler without audio output")
+	ctl := flag.Bool("ctl", false, "send a command to the standalone recorder")
+	base := flag.String("data-dir", "", "parent directory for the isolated yakker-go library")
 	list := flag.Bool("list", false, "list embedded stations")
 	null := flag.Bool("null", false, "use a paced virtual audio device for headless tests")
 	verify := flag.Duration("verify", 0, "verify playback, rewind by this duration, export two seconds, then return to live")
@@ -50,6 +54,24 @@ func run() error {
 		}
 		return nil
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if *server || *ctl {
+		if *server && (*ctl || flag.NArg() != 0) {
+			return errors.New("use -recorder alone or -ctl COMMAND")
+		}
+		r, err := openRecorder(ctx, *base, stations, station{}, *server, *ctl)
+		if err != nil {
+			return err
+		}
+		defer func() { runErr = errors.Join(runErr, r.close()) }()
+		if *ctl {
+			return r.command(flag.Args())
+		}
+		return r.manager.Serve(ctx, r.runtimeDir)
+	}
 	if flag.NArg() != 1 {
 		return errors.New("usage: yakker-go [options] STATION-ID|URL (use -list for IDs)")
 	}
@@ -69,10 +91,6 @@ func run() error {
 	if selected.ID == "" {
 		return fmt.Errorf("unknown station %q", flag.Arg(0))
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	p, err := engine.New(engine.Seconds)
 	if err != nil {
 		return err
@@ -98,6 +116,16 @@ func run() error {
 		return verifyPlayback(ctx, p, done, *verify, *clipPath)
 	}
 	fmt.Println("Commands: pause, resume, back 30, forward 30, volume 75, mute, unmute, live, clip 2 filename.opus, status, quit")
+	var recorder *recorder
+	if !*null || *base != "" {
+		recorder, err = openRecorder(ctx, *base, stations, selected, false, false)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Recorder unavailable:", err)
+		} else {
+			defer func() { runErr = errors.Join(runErr, recorder.close()) }()
+			fmt.Println("Recorder:", recorderCommands)
+		}
+	}
 	input := make(chan string)
 	go func() {
 		defer close(input)
@@ -119,6 +147,13 @@ func run() error {
 		case line, ok := <-input:
 			if !ok || strings.TrimSpace(line) == "quit" {
 				return nil
+			}
+			fields := strings.Fields(line)
+			if recorder != nil && len(fields) > 0 && recordingCommand(fields[0]) {
+				if err := recorder.command(fields); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+				}
+				continue
 			}
 			if err := command(p, line); err != nil {
 				fmt.Fprintln(os.Stderr, err)
