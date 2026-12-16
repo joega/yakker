@@ -1,4 +1,4 @@
-# Yakker desktop • Phase 4C
+# Yakker desktop • Phase 4D
 
 Gio is the native Linux desktop prototype. It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app stays unchanged.
@@ -43,7 +43,7 @@ Yakker's menu entry and icon. The launcher starts the executable directly,
 so on a FUSE-less host you can instead extract once with `--appimage-extract`
 and run `squashfs-root/AppRun -launcher install` from a permanent location.
 
-The measured package is 8,129,016 bytes (7.75 MiB), including an 18,293,704-byte
+The measured package is 7,989,752 bytes (7.62 MiB), including an 18,071,368-byte
 Gio executable. The highest imported glibc symbol is 2.34. The package still
 uses system EGL, Wayland and X11 client libraries including xkbcommon-x11,
 a working PulseAudio or ALSA output and system CA certificates. See
@@ -63,6 +63,33 @@ and metadata backups. Choosing a path fills the field. Use the corresponding
 save, export or review action to proceed. Only local file URIs are accepted.
 Typed paths work without a portal. Show asks the desktop file manager to
 reveal a recording or clip over `org.freedesktop.FileManager1`.
+
+## Optional Omarchy Quickshell companion
+
+The **Yakker Desktop** bar widget controls only the standalone Gio player.
+It can coexist with the original Yakker widget. Left-click to launch via
+the installed menu entry or toggle playback, middle-click to rewind 30
+seconds, right-click for the next station and scroll for 5% volume steps.
+Hover for the title. The recording indicator depends on the open player's
+MPRIS metadata. Closing Gio hides the indicator even if a service keeps
+recording.
+
+From the repository root, install the launcher at a stable path first.
+The following commands add a new widget and leave existing copies alone.
+
+```sh
+./build/desktop/Yakker-x86_64.AppImage -launcher install
+id=io.github.joega.yakker-gio
+dest="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/$id"
+mkdir -p "$(dirname "$dest")"
+test ! -e "$dest" && cp -R "tools/desktop/$id" "$dest" &&
+    omarchy plugin enable "$id" --section right
+```
+
+The extracted AppImage also includes the widget under
+`squashfs-root/usr/share/omarchy/plugins/io.github.joega.yakker-gio`.
+Use that directory as the copy source without a checkout. To hide the
+widget, run `omarchy plugin disable io.github.joega.yakker-gio`.
 
 ## Recording after closing the window
 
@@ -121,7 +148,8 @@ file by fingerprint or remove a listing while leaving the file on disk.
 
 ## Artwork, waveform and theme
 
-All 37 logos are embedded from the repository artwork and decoded on demand.
+The build stages all 37 logos at up to 256 pixels on their longest side.
+Gio decodes them on demand. The original artwork stays at full resolution.
 Live peaks are measured before volume and mute, using two bytes per 20 ms
 packet (about 176 KiB for 30 minutes). Saved audio is scanned on a cancellable
 background reader into 1,024 peak bins. Long files may take time to populate.
@@ -134,6 +162,36 @@ A missing or malformed update preserves the last working palette. Only
 colours follow Omarchy. No desktop configuration is written. Theme overrides
 last for the session.
 
+## Phase 4D Linux checks
+
+[Measurements and limitations](phase4d.md) · [Raw samples](phase4d.json)
+
+The desktop harness starts private Wayland and D-Bus sessions. The GNOME and
+Plasma modes need bubblewrap, a render node and the corresponding Arch desktop
+packages. Hyprland mode uses a virtual KWin parent and Omarchy's Tokyo Night
+theme. Use a two-second, tag-free 128 kb/s MP3 as described below. Run from
+the repository root with a checkout visible outside /tmp and /run, which
+are private mounts inside the full shells.
+
+```sh
+export YAKKER_MP3="$PWD/build/go-player/tone.mp3"
+for desktop in hyprland gnome plasma; do
+    YAKKER_FRAME_TIMING=1 tools/desktop/compositor.sh "$desktop" \
+        python3 tools/desktop/compare.py "$YAKKER_MP3" gio gio || exit 1
+    tools/desktop/compositor.sh "$desktop" python3 tools/desktop/stability.py \
+        build/desktop/yakker-gio "$YAKKER_MP3" 120 || exit 1
+done
+# Uses the current systemd user manager and a temporary library.
+python3 tools/desktop/service-smoke.py
+# Uses a private Sway session with Quickshell and the Omarchy shell modules.
+YAKKER_TEST_COMPANION=1 APPIMAGE_EXTRACT_AND_RUN=1 \
+    tools/desktop/smoke.sh build/desktop/Yakker-x86_64.AppImage
+```
+
+For locally staged dependencies set `YAKKER_QA_PREFIX` to their absolute
+`usr` directory with schemas compiled. The GNOME paths target Mutter 51.
+Use `mutter` or `kwin` for compositor-only checks.
+
 ## Phase 4C verification
 
 The packaged player ran under isolated Sway with software graphics, a private
@@ -142,8 +200,7 @@ controls while hidden, recording growth after closing the window, and Opus
 finalization. A separate native GTK portal test opened the folder picker.
 Service tests use a temporary home, simulated systemctl and a real copied
 recorder process. They exercise a failed start, retry, digest check, disable
-and schedule preservation. Hardware audio, FUSE mounting, login on a real
-systemd session and GNOME/KDE desktop behavior still need field tests.
+and schedule preservation. See Phase 4D for subsequent desktop tests.
 
 ```sh
 # From the repository root, with a raw 128 kb/s MP3 fixture
