@@ -192,7 +192,8 @@ targets the single-stream mono and stereo Opus files Yakker produces.
 
 The timeline advances in 20 ms blocks of 48 kHz stereo audio. The last two
 seconds are also available as direct PCM. Older audio uses 128 kbps constant
-bitrate Opus, about 27.5 MiB for the packet ring. This trades an extra lossy
+bitrate Opus. The ring grows in 80 KiB pages every 5.12 seconds, reaching
+about 27.5 MiB at 30 minutes and reusing pages after wrap. This trades an extra lossy
 encode and some CPU for a fixed memory budget across input codecs. Queued
 audio more than two seconds behind the incoming edge, including HLS bursts,
 uses the compressed path. Seeking accounts for codec delay and warms the

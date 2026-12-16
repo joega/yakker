@@ -1,4 +1,4 @@
-# Yakker desktop • Phase 4D
+# Yakker desktop • Phase 4E
 
 Gio is the native Linux desktop prototype. It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app stays unchanged.
@@ -43,7 +43,7 @@ Yakker's menu entry and icon. The launcher starts the executable directly,
 so on a FUSE-less host you can instead extract once with `--appimage-extract`
 and run `squashfs-root/AppRun -launcher install` from a permanent location.
 
-The measured package is 7,989,752 bytes (7.62 MiB), including an 18,071,368-byte
+The measured package is 8,079,864 bytes (7.71 MiB), including an 18,242,856-byte
 Gio executable. The highest imported glibc symbol is 2.34. The package still
 uses system EGL, Wayland and X11 client libraries including xkbcommon-x11,
 a working PulseAudio or ALSA output and system CA certificates. See
@@ -70,9 +70,16 @@ The **Yakker Desktop** bar widget controls only the standalone Gio player.
 It can coexist with the original Yakker widget. Left-click to launch via
 the installed menu entry or toggle playback, middle-click to rewind 30
 seconds, right-click for the next station and scroll for 5% volume steps.
-Hover for the title. The recording indicator depends on the open player's
-MPRIS metadata. Closing Gio hides the indicator even if a service keeps
-recording.
+Hover for the title. The recording indicator stays on while a standalone
+background recorder is capturing, even with Gio closed. Each recording owner
+publishes a private expiry timestamp in `$XDG_RUNTIME_DIR` every three seconds
+during capture. The widget watches those files and also reads MPRIS while
+Gio is open. It needs no polling command. An abandoned timestamp expires
+after 15 seconds. No paths, station names or stream URLs go into the files.
+
+For a Phase 4D installation, update the companion files from version 0.2.0
+and use **Settings → Storage → Update recorder** when idle. The existing
+login service runs its own copy until updated.
 
 From the repository root, install the launcher at a stable path first.
 The following commands add a new widget and leave existing copies alone.
@@ -161,6 +168,36 @@ defaulting to `~/.local/state`, with a legacy config-directory fallback.
 A missing or malformed update preserves the last working palette. Only
 colours follow Omarchy. No desktop configuration is written. Theme overrides
 last for the session.
+
+## Phase 4E performance and recovery
+
+[Results and limitations](phase4e.md) · [Run measurements](phase4e.json)
+
+Use the dependencies and two-second MP3 fixture described below. Sway
+switches workspaces. Plasma uses a temporary KWin script in the isolated
+session to minimize and restore just the test window by PID.
+
+```sh
+export YAKKER_MP3="$PWD/build/go-player/tone.mp3"
+for desktop in sway plasma; do
+    YAKKER_HIDE=1 tools/desktop/compositor.sh "$desktop" python3 \
+        tools/desktop/stability.py build/desktop/yakker-gio "$YAKKER_MP3" 120 || exit 1
+done
+YAKKER_HIDE=1 YAKKER_COMPACT=1 YAKKER_STAY_LIVE=1 tools/desktop/compositor.sh sway \
+    python3 tools/desktop/stability.py build/desktop/yakker-gio "$YAKKER_MP3" 150
+tools/go-player/build.sh
+python3 tools/go-player/audit.py --all --rewind 10
+for codec in mp3 aac; do
+    python3 tools/go-player/soak.py "build/go-player/tone.$codec" --windows 12 || exit 1
+done
+python3 tools/go-player/recording_audit.py --playback
+dbus-run-session -- python3 tools/go-player/recovery.py
+python3 tools/go-player/network.py
+```
+
+The [engine notes](../go-player/README.md) cover audio fixtures, isolated
+network namespaces and test dependencies. Run the live audit with network
+access. The remaining checks use local fixtures.
 
 ## Phase 4D Linux checks
 

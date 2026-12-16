@@ -61,7 +61,46 @@ def window(samples):
                 rss=round(median(rss), 2), pss=round(median(pss), 2))
 
 
+def minimize_kde(pid, minimized):
+    # Only use the private compositor created by compositor.sh.
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    log = runtime / "compositor.log"
+    assert runtime == Path.home() and log.is_file()
+    marker = f"YAKKER_MINIMIZED_{pid}_{int(minimized)}"
+    script = runtime / (marker + ".js")
+    script.write_text(f"""
+        for (const win of workspace.windowList()) {{
+            if (win.pid !== {pid}) continue;
+            win.minimized = {json.dumps(minimized)};
+            if (win.minimized === {json.dumps(minimized)})
+                callDBus("{target}", "/org/mpris/MediaPlayer2", "{iface}", "Pause");
+        }}
+    """)
+    def invoke(path, method, *args):
+        return sp.check_output(["gdbus", "call", "--session", "--dest", "org.kde.KWin",
+                                "--object-path", path, "--method", method, *args],
+                               text=True, timeout=5)
+    prefix = "org.kde.kwin.Scripting."
+    loaded = invoke("/Scripting", prefix+"loadScript", str(script), marker)
+    index = int(re.search(r"\((-?\d+),", loaded)[1])
+    assert index >= 0
+    try:
+        invoke(f"/Scripting/Script{index}", "org.kde.kwin.Script.run")
+        for _ in range(40):
+            # KWin acknowledges the actual state through the test player's
+            # private MPRIS endpoint. Some shells suppress script logging.
+            if "Paused" in call("org.freedesktop.DBus.Properties.Get", iface, "PlaybackStatus"):
+                call(iface+".Play")
+                return
+            time.sleep(.05)
+        raise RuntimeError("KWin did not confirm the requested state")
+    finally:
+        invoke("/Scripting", prefix+"unloadScript", marker)
+
+
 def workspace(number, pid):
+    if os.environ["XDG_CURRENT_DESKTOP"] == "KDE":
+        return minimize_kde(pid, number == 2)
     sp.run(["swaymsg", "workspace", str(number)], check=True, stdout=sp.DEVNULL)
     tree = json.loads(sp.check_output(["swaymsg", "-t", "get_tree"]))
     def children(node):
