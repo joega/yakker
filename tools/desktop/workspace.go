@@ -17,7 +17,19 @@ import (
 func (p *panel) browser(g C) {
 	w := width(g)
 	p.label(g, 20, 12, 145, 32, 18, p.fg, true, "Stations")
-	p.field(g, &p.search, 16, 55, w-32, "Search stations or cities")
+	p.field(g, &p.search, 16, 51, w-32, "Station, city or country")
+	for i, label := range []string{"All", "Sports", "News", "★"} {
+		span := (w - 26) / 4
+		selected := p.category == label || (i == 0 && p.category == "") || (i == 3 && p.starsOnly)
+		p.chip(g, "category"+label, label, 16+i*span, 95, span-5, selected, func() {
+			if i == 3 {
+				p.starsOnly = !p.starsOnly
+			} else {
+				p.category = label
+			}
+			p.stations.Position = layout.Position{}
+		})
+	}
 	query := strings.ToLower(strings.TrimSpace(p.search.Text()))
 	if query != p.query {
 		p.query = query
@@ -25,9 +37,15 @@ func (p *panel) browser(g C) {
 	}
 	var matches []int
 	for i, s := range p.r.stations {
+		if p.starsOnly && !p.Favorites[s.ID] {
+			continue
+		}
+		if p.category != "" && p.category != "All" && (p.ids[s.ID] == nil || !strings.EqualFold(p.category, p.ids[s.ID].Category)) {
+			continue
+		}
 		text := s.Name
 		if a := p.ids[s.ID]; a != nil {
-			text += " " + a.Subtitle
+			text += " " + a.Subtitle + " " + a.Country
 		}
 		if strings.Contains(strings.ToLower(text), query) {
 			matches = append(matches, i)
@@ -35,21 +53,24 @@ func (p *panel) browser(g C) {
 	}
 	p.label(g, w-51, 13, 40, 32, 14, p.sub, false, fmt.Sprint(len(matches)))
 	if len(matches) == 0 {
-		p.label(g, 20, 116, w-40, 30, 14, p.sub, false, "No matching stations")
+		p.label(g, 20, 148, w-40, 30, 14, p.sub, false, "No matching stations")
 		return
 	}
-	at(g, 10, 106, w-20, height(g)-112, func(g C) {
+	at(g, 10, 140, w-20, height(g)-146, func(g C) {
 		material.List(p.th, &p.stations).Layout(g, len(matches), func(g C, j int) D {
 			index := matches[j]
 			st := p.r.stations[index]
-			span := width(g) - 6
+			span := width(g) - 42
 			p.hit(g, "station-"+st.ID, "Tune "+st.Name, 0, 0, span, 62, 10, func() {
 				if p.rule != nil {
+					if p.rule.label.Text() == p.rule.station.Name {
+						p.rule.label.SetText(st.Name)
+					}
 					p.rule.station = st
 					return
 				}
 				p.closeCut()
-				p.check(p.tune(index))
+				p.selectStation(index)
 			}, func(g C) {
 				active := p.index == index
 				if p.rule != nil {
@@ -67,6 +88,13 @@ func (p *panel) browser(g C) {
 					p.label(g, 64, 32, textWidth, 20, 12, p.sub, false, a.Subtitle)
 				}
 			})
+			star := icons.ActionFavoriteBorder
+			c := p.sub
+			if p.Favorites[st.ID] {
+				star = icons.ActionFavorite
+				c = p.accent
+			}
+			p.symbol(g, "favorite-"+st.ID, "Favorite "+st.Name, span, 13, 36, 18, c, star, func() { p.toggleFavorite(st.ID) })
 			return D{Size: image.Pt(g.Constraints.Max.X, px(g, 66))}
 		})
 	})
@@ -78,9 +106,15 @@ func (p *panel) library(g C, y int) {
 		p.tab = "Recordings"
 	}
 	x := 20
-	for _, tab := range []string{"Recordings", "Bookmarks", "Clips", "Schedule"} {
-		p.chip(g, "tab"+tab, tab, x, y+8, 108, p.tab == tab, func() { p.switchTab(tab) })
-		x += 112
+	for _, tab := range []string{"Recordings", "Bookmarks", "Clips", "Schedule", "Settings"} {
+		p.chip(g, "tab"+tab, tab, x, y+8, (w-40)/5-4, p.tab == tab, func() {
+			if tab == "Settings" {
+				p.openSettings()
+				return
+			}
+			p.switchTab(tab)
+		})
+		x += (w - 40) / 5
 	}
 	y += 54
 	if p.tab == "Clips" {

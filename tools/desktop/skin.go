@@ -22,8 +22,8 @@ import (
 var artwork embed.FS
 
 type identity struct {
-	ID, Subtitle, Artwork, ArtworkBackground string
-	logo                                     paint.ImageOp
+	ID, Subtitle, Artwork, ArtworkBackground, Country, Category string
+	logo                                                        paint.ImageOp
 }
 
 func identities() map[string]*identity {

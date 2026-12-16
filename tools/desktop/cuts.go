@@ -49,7 +49,7 @@ func (p *panel) prepareCut() error {
 	var first, last, pos int64
 	if h.ID == "" {
 		last, pos, _ = p.p.Stats()
-		first = max(0, last-engine.Seconds*sampleRate)
+		first = max(0, last-p.capacity())
 	} else {
 		last, pos = h.Length, h.Frame
 	}

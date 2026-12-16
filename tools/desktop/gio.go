@@ -23,6 +23,10 @@ var expanded = flag.Bool("expanded", false, "open station browser and recording 
 
 type panel struct {
 	*session
+	preferences
+	settings  *settingsForm
+	category  string
+	starsOnly bool
 	skin
 	exercise
 	w                         *app.Window
@@ -52,6 +56,7 @@ func runUI(s *session) {
 	s.waveform = true
 	go func() {
 		p := &panel{session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
+		p.check(p.loadPreferences())
 		p.list.Axis = layout.Vertical
 		p.stations.Axis = layout.Vertical
 		for _, e := range []*widget.Editor{&p.markName, &p.filter, &p.search} {
@@ -97,7 +102,7 @@ func (p *panel) resize() {
 	if p.expanded {
 		p.w.Option(app.MinSize(846, 648), app.Size(988, 726))
 	} else {
-		p.w.Option(app.MinSize(422, 322), app.Size(464, 330))
+		p.w.Option(app.MinSize(450, 322), app.Size(464, 330))
 	}
 }
 func (p *panel) expand() {
@@ -116,7 +121,7 @@ func (p *panel) frame(g C) {
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
 			switch k.Name {
 			case "C":
-				if p.rule == nil && p.cut == nil {
+				if p.rule == nil && p.cut == nil && p.settings == nil {
 					p.action = p.beginCut
 				}
 			case "P":
@@ -150,7 +155,7 @@ func (p *panel) frame(g C) {
 		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 144, 10, 78, true, func() { p.sleepUntil = time.Time{} })
 	}
 	if p.p != nil {
-		p.symbol(g, "stop", "Stop playback", w-198, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
+		p.symbol(g, "stop", "Stop playback", w-196, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
 	}
 	p.hit(g, "theme", "Cycle theme", w-164, 10, 104, 34, 9, p.cycle, func(g C) {
 		p.icon(g, 9, 8, 18, p.sub, icons.ImagePalette)
@@ -169,6 +174,10 @@ func (p *panel) frame(g C) {
 		if p.p != nil && p.read().play == "Pause" {
 			p.check(p.toggle())
 		}
+		p.l.preview.set(nil)
+		if p.cut != nil {
+			p.cut.loop = false
+		}
 	}
 	v := p.read()
 	if p.expanded {
@@ -178,6 +187,10 @@ func (p *panel) frame(g C) {
 		at(g, side+1, 55, w-side-1, h-55, func(g C) {
 			if p.cut != nil {
 				p.cutView(g)
+				return
+			}
+			if p.settings != nil {
+				p.settingsView(g)
 				return
 			}
 			if p.rule != nil {
@@ -247,7 +260,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 	if h.ID == "" && p.p != nil && p.status == "" {
 		end, pos, _ := p.p.Stats()
 		if end > 0 {
-			text = clock(min(end, 1800*sampleRate)) + " buffered"
+			text = clock(min(end, p.capacity())) + " buffered"
 			if end-pos > sampleRate {
 				text += "    /    −" + clock(end-pos)
 			}
@@ -294,7 +307,7 @@ func (p *panel) transport(g C, v view, y int) {
 	center := width(g) / 2
 	spacing := min(62, (width(g)-184)/4)
 	inner := min(71, spacing+6)
-	step := func(d int) { p.check(p.tune((p.index + d + len(p.r.stations)) % len(p.r.stations))) }
+	step := func(d int) { p.selectStation((p.index + d + len(p.r.stations)) % len(p.r.stations)) }
 	skip := func(direction string) {
 		if p.l.deck.Head().ID != "" {
 			p.check(p.l.adjust(direction, "30"))

@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/gen2brain/malgo"
@@ -21,17 +24,19 @@ var catalog []byte
 type station struct{ ID, Name, StreamURL string }
 
 type session struct {
-	ctx                 context.Context
-	r                   *recorder
-	l                   listener
-	p                   *player
-	halt                func()
-	null, paused, muted bool
-	volume, index       int
-	status              string
-	snapshot            *recording.Snapshot
-	lastRead            time.Time
-	waveform            bool
+	ctx                          context.Context
+	r                            *recorder
+	l                            listener
+	p                            *player
+	halt                         func()
+	null, paused, muted          bool
+	volume, index                int
+	status                       string
+	snapshot                     *recording.Snapshot
+	lastRead                     time.Time
+	waveform                     bool
+	dataDir                      string
+	bufferMinutes, recordMinutes int
 }
 
 func (s *session) close() {
@@ -53,7 +58,11 @@ func (s *session) start(live bool) error {
 		s.halt = nil
 		s.p = nil
 	}
-	p, err := engine.New(engine.Seconds)
+	duration := engine.Seconds
+	if s.bufferMinutes > 0 {
+		duration = s.bufferMinutes * 60
+	}
+	p, err := engine.New(duration)
 	if err != nil {
 		return err
 	}
@@ -118,6 +127,12 @@ func (s *session) live() error {
 	s.paused = false
 	return nil
 }
+func (s *session) capacity() int64 {
+	if s.bufferMinutes > 0 {
+		return int64(s.bufferMinutes * 60 * sampleRate)
+	}
+	return engine.Seconds * sampleRate
+}
 func (s *session) seek(f float64) error {
 	f = min(1, max(0, f))
 	if h := s.l.deck.Head(); h.ID != "" {
@@ -125,7 +140,7 @@ func (s *session) seek(f float64) error {
 	}
 	if s.p != nil {
 		end, pos, _ := s.p.Stats()
-		s.p.SeekFrames(end - pos - int64(float64(min(end, engine.Seconds*sampleRate))*(1-f)))
+		s.p.SeekFrames(end - pos - int64(float64(min(end, s.capacity()))*(1-f)))
 	}
 	return nil
 }
@@ -159,7 +174,11 @@ func (s *session) record() error {
 			return s.change("stop", r.ID)
 		}
 	}
-	return s.change("record", ".", "60")
+	minutes := s.recordMinutes
+	if minutes == 0 {
+		minutes = 60
+	}
+	return s.change("record", ".", fmt.Sprint(minutes))
 }
 func (s *session) change(args ...string) error {
 	if err := s.r.command(args); err != nil {
@@ -204,6 +223,9 @@ func (s *session) read() view {
 	if s.muted {
 		v.mute = "Unmute"
 	}
+	if s.recordMinutes > 0 && s.recordMinutes != 60 {
+		v.rec = fmt.Sprintf("Rec %dm", s.recordMinutes)
+	}
 	for _, r := range s.snapshot.Recordings {
 		if r.Status == "recording" && r.StationID == s.r.current.ID {
 			v.rec = "Stop rec"
@@ -226,7 +248,7 @@ func (s *session) read() view {
 		if !s.paused {
 			v.play = "Pause"
 		}
-		size := min(end, engine.Seconds*sampleRate)
+		size := min(end, s.capacity())
 		v.detail = "Connecting…"
 		if size > 0 {
 			v.fraction = 1 - float64(end-pos)/float64(size)
@@ -240,6 +262,7 @@ func (s *session) read() view {
 }
 
 func main() {
+	server := flag.Bool("recorder", false, "run the background recording service without a window")
 	base := flag.String("data", "", "recording data root")
 	null := flag.Bool("null", false, "use timed silent audio device")
 	url := flag.String("stream", "", "prepend a test stream URL")
@@ -257,11 +280,34 @@ func main() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	if *base == "" {
+		dir, err := recording.DataDirectory("")
+		if err != nil {
+			log.Fatal(err)
+		}
+		*base = filepath.Dir(dir)
+	}
+	if *server {
+		sig, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		r, err := openRecorder(sig, *base, list, list[0], true, false)
+		if err != nil {
+			log.Fatal(err)
+		}
+		err = r.manager.Serve(sig, r.runtimeDir)
+		if closeErr := r.close(); closeErr != nil {
+			log.Fatal(closeErr)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	r, err := openRecorder(ctx, *base, list, list[0], false, false)
 	if err != nil {
 		log.Fatal(err)
 	}
-	s := &session{ctx: ctx, r: r, volume: 75, null: *null}
+	s := &session{dataDir: filepath.Join(*base, "yakker-go"), ctx: ctx, r: r, volume: 75, null: *null}
 	s.l.backend = r.backend
 	if err = s.refresh(); err != nil {
 		log.Fatal(err)
