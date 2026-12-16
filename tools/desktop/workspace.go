@@ -43,8 +43,17 @@ func (p *panel) browser(g C) {
 			index := matches[j]
 			st := p.r.stations[index]
 			span := width(g) - 6
-			p.hit(g, "station-"+st.ID, "Tune "+st.Name, 0, 0, span, 62, 10, func() { p.check(p.tune(index)) }, func(g C) {
+			p.hit(g, "station-"+st.ID, "Tune "+st.Name, 0, 0, span, 62, 10, func() {
+				if p.rule != nil {
+					p.rule.station = st
+					return
+				}
+				p.check(p.tune(index))
+			}, func(g C) {
 				active := p.index == index
+				if p.rule != nil {
+					active = st.ID == p.rule.station.ID
+				}
 				textWidth := span - 73
 				if active {
 					box(g, 0, 0, span, 62, 10, blend(p.bg, p.accent, 15))
@@ -81,26 +90,7 @@ func (p *panel) library(g C, y int) {
 		p.recordings(g, y)
 		return
 	}
-	state := p.snapshot
-	{
-		p.label(g, 30, y, w-60, 22, 12, p.sub, false, "Once   ·   "+state.LocalTimezone+"   /   Date, start and end")
-		y += 26
-		p.field(g, &p.date, 30, y, 135, "YYYY-MM-DD")
-		p.field(g, &p.startTime, 175, y, 82, "Start")
-		p.field(g, &p.endTime, 267, y, 82, "End")
-		p.hit(g, "add", "Add schedule", 359, y, w-389, 38, 9, func() { p.check(p.schedule(p.date.Text(), p.startTime.Text(), p.endTime.Text())) }, func(g C) {
-			box(g, 0, 0, width(g), 38, 9, p.accent)
-			p.label(g, (width(g)-48)/2, 0, 65, 38, 14, on(p.accent), true, "+  Add")
-		})
-		y += 47
-
-	}
-
-	var rows []entry
-	for _, r := range state.Schedules {
-		rows = append(rows, entry{r.ID, r.Label, r.Date + "   " + r.StartTime + " – " + r.EndTime, r.StationID, []option{{"Cancel", func() { p.check(p.change("unschedule", r.ID)) }}}})
-	}
-	p.rows(g, y, rows, "No scheduled recordings.")
+	p.schedules(g, y)
 }
 
 type option struct {

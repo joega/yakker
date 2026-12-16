@@ -25,23 +25,24 @@ type panel struct {
 	*session
 	skin
 	exercise
-	w                                *app.Window
-	th                               *material.Theme
-	buttons                          map[string]*widget.Clickable
-	ids                              map[string]*identity
-	icons                            map[*byte]*widget.Icon
-	date, startTime, endTime, search widget.Editor
-	volumeSlider, timeline           widget.Float
-	list, stations                   widget.List
-	expanded                         bool
-	tab, confirm, parts              string
-	markName, filter                 widget.Editor
-	sleepUntil                       time.Time
-	sub, surface, hover, line        ink
-	action                           func()
-	query                            string
-	wave                             savedWave
-	pendingSeek                      bool
+	w                         *app.Window
+	th                        *material.Theme
+	buttons                   map[string]*widget.Clickable
+	ids                       map[string]*identity
+	icons                     map[*byte]*widget.Icon
+	search                    widget.Editor
+	rule                      *scheduleForm
+	volumeSlider, timeline    widget.Float
+	list, stations            widget.List
+	expanded                  bool
+	tab, confirm, parts       string
+	markName, filter          widget.Editor
+	sleepUntil                time.Time
+	sub, surface, hover, line ink
+	action                    func()
+	query                     string
+	wave                      savedWave
+	pendingSeek               bool
 }
 
 func runUI(s *session) {
@@ -50,12 +51,9 @@ func runUI(s *session) {
 		p := &panel{session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
 		p.list.Axis = layout.Vertical
 		p.stations.Axis = layout.Vertical
-		for _, e := range []*widget.Editor{&p.markName, &p.filter, &p.date, &p.startTime, &p.endTime, &p.search} {
+		for _, e := range []*widget.Editor{&p.markName, &p.filter, &p.search} {
 			e.SingleLine = true
 		}
-		p.date.SetText(time.Now().AddDate(0, 0, 1).Format(time.DateOnly))
-		p.startTime.SetText("09:00")
-		p.endTime.SetText("10:00")
 		p.w.Option(app.Title("Yakker"))
 		p.resize()
 		paths := themePaths()
@@ -161,6 +159,10 @@ func (p *panel) frame(g C) {
 		box(g, side, 55, 1, h-55, 0, p.line)
 		at(g, 0, 55, side, h-55, p.browser)
 		at(g, side+1, 55, w-side-1, h-55, func(g C) {
+			if p.rule != nil {
+				p.scheduleEditor(g)
+				return
+			}
 			p.playerView(g, v, true)
 			p.library(g, 355)
 		})
