@@ -14,7 +14,7 @@ func (p *Player) EnableWaveform() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.peaks == nil {
-		p.peaks = make([]uint16, len(p.packets))
+		p.peaks = make([]uint16, p.packets.slots)
 	}
 }
 

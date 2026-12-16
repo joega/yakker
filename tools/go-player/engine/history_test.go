@@ -139,3 +139,27 @@ func TestConcurrentPlaybackAndExport(t *testing.T) {
 		t.Fatal(cur, played)
 	}
 }
+
+func TestHistoryGrowsOnDemand(t *testing.T) {
+	p := newTestPlayer(t, Seconds)
+	pages := func() int {
+		n := 0
+		for _, page := range p.packets.pages {
+			if page != nil {
+				n++
+			}
+		}
+		return n
+	}
+	if pages() != 0 {
+		t.Fatal("preallocated history")
+	}
+	feed(t, p, 9)
+	if pages() != 2 {
+		t.Fatal(pages())
+	}
+	pcm, err := p.ClipRange(4*Rate, 7*Rate)
+	if err != nil || Peak(pcm[:Rate]) < 5000 || Peak(pcm[5*Rate:]) < 5000 {
+		t.Fatal("page boundary", err)
+	}
+}

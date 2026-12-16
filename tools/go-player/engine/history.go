@@ -33,6 +33,24 @@ const (
 )
 
 type packet [320]byte
+
+// Reserve indices for the full rewind window, but commit 5.12 seconds
+// at a time. Only the producer allocates pages, once per physical slot.
+const pageSize = 256
+
+type history struct {
+	slots int64
+	pages []*[pageSize]packet
+}
+
+func newHistory(slots int) history {
+	return history{int64(slots), make([]*[pageSize]packet, (slots+pageSize-1)/pageSize)}
+}
+func (h *history) at(index int64) *packet {
+	i := index % h.slots
+	return &h.pages[i/pageSize][i%pageSize]
+}
+
 type stereo [block * 2]int16
 
 type Player struct {
@@ -41,7 +59,8 @@ type Player struct {
 	encoder             *C.OpusEncoder
 	pending             stereo
 	filled              int
-	packets             []packet
+	packets             history
+	encoded             packet
 	peaks               []uint16
 	delay, capacity     int64
 	tail                [recent * 2]int16
@@ -55,7 +74,7 @@ func New(seconds int) (*Player, error) {
 	if seconds < 1 || seconds > Seconds {
 		return nil, errors.New("invalid history duration")
 	}
-	p := &Player{refresh: make(chan error, 1), capacity: int64(seconds) * Rate, volume: 100, packets: make([]packet, seconds*50+preroll+2)}
+	p := &Player{refresh: make(chan error, 1), capacity: int64(seconds) * Rate, volume: 100, packets: newHistory(seconds*50 + preroll + 2)}
 	var rc, delay C.int
 	p.encoder = C.opus_encoder_create(Rate, 2, C.OPUS_APPLICATION_AUDIO, &rc)
 	if rc != 0 {
@@ -97,7 +116,7 @@ func (p *Player) Append(samples []int16) error {
 			break
 		}
 		p.filled = 0
-		var pkt packet
+		pkt := &p.encoded
 		rc := C.opus_encode(p.encoder, (*C.opus_int16)(unsafe.Pointer(&p.pending[0])), block, (*C.uchar)(&pkt[0]), C.opus_int32(len(pkt)))
 		if rc < 0 {
 			return opusError(rc)
@@ -106,8 +125,11 @@ func (p *Player) Append(samples []int16) error {
 			return errors.New("unexpected Opus packet size")
 		}
 		p.mu.Lock()
-		idx := (p.end / block) % int64(len(p.packets))
-		p.packets[idx] = pkt
+		idx := (p.end / block) % p.packets.slots
+		if p.packets.pages[idx/pageSize] == nil {
+			p.packets.pages[idx/pageSize] = new([pageSize]packet)
+		}
+		*p.packets.at(idx) = *pkt
 		if p.peaks != nil {
 			p.peaks[idx] = Peak(p.pending[:])
 		}
@@ -143,15 +165,15 @@ func (r *reader) close() {
 
 // An Opus packet includes encoder delay. Warm the decoder on earlier packets
 // after a seek, even when the requested position is the oldest retained frame.
-func (r *reader) read(packets []packet, base, position int64) ([]int16, error) {
+func (r *reader) read(at func(int64) *packet, position int64) ([]int16, error) {
 	index := position / block
 	if index != r.index && index != r.index+1 {
 		C.reset_decoder(r.dec)
 		r.index = max(0, index-preroll) - 1
 	}
 	for r.index < index {
-		i := (r.index + 1 - base) % int64(len(packets))
-		rc := C.opus_decode(r.dec, (*C.uchar)(&packets[i][0]), C.opus_int32(len(packet{})), (*C.opus_int16)(unsafe.Pointer(&r.pcm[0])), block, 0)
+		pkt := at(r.index + 1)
+		rc := C.opus_decode(r.dec, (*C.uchar)(&pkt[0]), C.opus_int32(len(packet{})), (*C.opus_int16)(unsafe.Pointer(&r.pcm[0])), block, 0)
 		if rc != block {
 			return nil, opusError(rc)
 		}
@@ -174,7 +196,7 @@ func (p *Player) Render(out []byte) {
 			pcm = p.tail[p.cursor%recent*2:]
 		} else {
 			var err error
-			pcm, err = p.reader.read(p.packets, 0, p.cursor+p.delay)
+			pcm, err = p.reader.read(p.packets.at, p.cursor+p.delay)
 			if err != nil {
 				return
 			}
@@ -255,8 +277,9 @@ func (p *Player) clipAt(frames, end int64) ([]int16, error) {
 	}
 	base := max(0, (start+p.delay)/block-preroll)
 	snapshot := make([]packet, (split-1+p.delay)/block+1-base)
-	n := copy(snapshot, p.packets[base%int64(len(p.packets)):])
-	copy(snapshot[n:], p.packets)
+	for i := range snapshot {
+		snapshot[i] = *p.packets.at(base + int64(i))
+	}
 	p.mu.Unlock()
 	var r reader
 	if err := r.init(); err != nil {
@@ -264,7 +287,7 @@ func (p *Player) clipAt(frames, end int64) ([]int16, error) {
 	}
 	defer r.close()
 	for pos := start; pos < split; {
-		data, err := r.read(snapshot, base, pos+p.delay)
+		data, err := r.read(func(i int64) *packet { return &snapshot[i-base] }, pos+p.delay)
 		if err != nil {
 			return nil, err
 		}
