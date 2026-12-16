@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"github.com/joega/yakker/internal/recording"
 	"os"
 	"path/filepath"
@@ -46,7 +47,11 @@ esac
 case "$1" in
  enable) test "$2" = --now || { test -f "$2"; exit 0; };;
  start) test -e "$HOME/fail" && exit 1;;
- disable)
+ disable|restart)
+    if test "$1" = restart && test -e "$HOME/reject-once";then
+        mv "$HOME/reject-once" "$HOME/rejected"
+        exit 1
+    fi
     if test -s "$HOME/pid";then
         kill -TERM "$(cat "$HOME/pid")"
         for i in $(seq 1 100);do
@@ -54,7 +59,7 @@ case "$1" in
             sleep .03
         done
     fi
-    exit 0;;
+    test "$1" = restart || exit 0;;
  show) exit 0;;
  *) exit 3;;
 esac
@@ -102,6 +107,23 @@ echo $! > "$HOME/pid"
 	if err = os.Remove(fail); err != nil {
 		t.Fatal(err)
 	}
+	// Make the installed controller genuinely different. Without this,
+	// Refresh returns before exercising replacement or rollback.
+	installed := filepath.Join(dir, "background", "yakker-controller")
+	previous := os.Getenv("YAKKER_PREVIOUS_RECORDER")
+	var old []byte
+	if previous != "" {
+		old, err = os.ReadFile(previous)
+	} else {
+		old, err = os.ReadFile(installed)
+		old = append(old, []byte("previous-test-build")...)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(installed, old, 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err = p.manageService("retry"); err != nil {
 		log, _ := os.ReadFile(filepath.Join(root, "log"))
 		t.Fatal(err, string(log))
@@ -117,8 +139,40 @@ echo $! > "$HOME/pid"
 	if !strings.Contains(string(unit), "data %% test") {
 		t.Fatal(string(unit))
 	}
+	if err = os.WriteFile(filepath.Join(root, "reject-once"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.manageService("update"); err == nil {
+		t.Fatal("failed restart was not reported")
+	}
+	verify := func(expected []byte) {
+		t.Helper()
+		raw, readErr := os.ReadFile(installed)
+		if readErr != nil || !bytes.Equal(raw, expected) {
+			t.Fatal("wrong controller after upgrade", readErr)
+		}
+		deadline := time.Now().Add(8 * time.Second)
+		for {
+			if e := p.refresh(); e == nil && p.snapshot.Available && len(p.snapshot.Schedules) == 1 {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("recorder did not recover the schedule")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	verify(old)
 	if err = p.manageService("update"); err != nil {
 		t.Fatal(err)
+	}
+	current, err := os.ReadFile("/proc/self/exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify(current)
+	if err = p.manageService("update"); err != nil {
+		t.Fatal("repeat update", err)
 	}
 	if err = p.manageService("disable"); err != nil {
 		t.Fatal(err)
