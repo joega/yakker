@@ -3,14 +3,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import subprocess
-import sys
+import argparse
 import tempfile
 import threading
 import time
 
 from audit import binary, validate_clip
 
-fixture = Path(sys.argv[1]).read_bytes()
+parser = argparse.ArgumentParser()
+parser.add_argument("fixture", type=Path)
+parser.add_argument("--windows", type=int, default=1, help="number of 30-minute histories to ingest")
+args = parser.parse_args()
+if args.windows < 1:
+    parser.error("--windows must be positive")
+fixture = args.fixture.read_bytes()
 root = Path(tempfile.mkdtemp(prefix="soak-", dir=binary.parent))
 print(root, flush=True)
 finished = threading.Event()
@@ -28,7 +34,7 @@ class Stream(BaseHTTPRequestHandler):
             self.wfile.write(fixture)
             if Stream.attempts == 1:
                 return  # force a disconnect and a new HTTP request
-            for _ in range(910):
+            for _ in range(910 * args.windows):
                 self.wfile.write(fixture)
             sent.set()
             finished.wait(180)
@@ -54,11 +60,11 @@ with subprocess.Popen([binary, "-null", url], cwd=root, text=True, stdin=subproc
 
     try:
         send("pause")
-        deadline = time.monotonic() + 180
+        deadline = time.monotonic() + 180 * args.windows
         while not status().startswith("1800.0s buffered"):
             assert time.monotonic() < deadline, "buffer did not fill"
             time.sleep(0.25)
-        assert sent.wait(30), "fixture transmission timed out"
+        assert sent.wait(180 * args.windows), "fixture transmission timed out"
         # Wait for the decoder to drain the socket and enter its read loop.
         previous = None
         while True:
@@ -68,7 +74,7 @@ with subprocess.Popen([binary, "-null", url], cwd=root, text=True, stdin=subproc
             assert time.monotonic() < deadline, "decoder did not settle"
             previous = float(current)
             time.sleep(0.5)
-        assert Stream.attempts >= 2
+        assert Stream.attempts == 2, "unexpected reconnect count"
         send("forward 1800")
         send("back 1800")
         oldest = status()

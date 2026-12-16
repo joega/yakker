@@ -4,7 +4,6 @@ import concurrent.futures
 import ctypes
 import ctypes.util
 import json
-import os
 from pathlib import Path
 import re
 import struct
@@ -79,8 +78,12 @@ def check(station, rewind, root):
     start=time.monotonic()
     with (dest/"run.log").open("w") as log:
         with subprocess.Popen(command,stdout=log,stderr=subprocess.STDOUT) as p:
-            _, status, usage=os.wait4(p.pid,0)
-            p.returncode=os.waitstatus_to_exitcode(status)
+            try:
+                p.wait(timeout=rewind+65)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+                print("player exceeded verification deadline", file=log)
     elapsed=time.monotonic()-start
     result=dict(station=station,ok=p.returncode==0,elapsed_s=round(elapsed,2),exit_code=p.returncode)
     if result["ok"]:
