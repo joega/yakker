@@ -3,7 +3,7 @@ set -eu
 src=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$src/../.." && pwd)
 core="$repo/build/go-player"
-[[ -f "$core/native/lib/libopusenc.a" && -f "$core/native/lib/.opus-intrinsics" ]] || "$src/../go-player/build.sh"
+[[ -f "$core/native/lib/libopusenc.a" && -f "$core/native/lib/.opus-speed-v1" ]] || "$src/../go-player/build.sh"
 work="$repo/build/desktop"
 mkdir -p "$work"
 # Stage the CLI's package-main adapters without changing the production module.

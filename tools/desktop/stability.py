@@ -15,7 +15,7 @@ from compare import sample
 exe, fixture = map(Path, sys.argv[1:3])
 seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 120
 audio = fixture.read_bytes()
-assert 31000 <= len(audio) <= 33500 and seconds >= 60
+assert 31000 <= len(audio) <= 33500 and seconds >= (90 if os.getenv("YAKKER_HIDE") == "1" else 60)
 target = "org.mpris.MediaPlayer2.Yakker"
 iface = "org.mpris.MediaPlayer2.Player"
 attempts = []
@@ -58,6 +58,17 @@ def window(samples):
                 rss=round(median(rss), 2), pss=round(median(pss), 2))
 
 
+def workspace(number, pid):
+    sp.run(["swaymsg", "workspace", str(number)], check=True, stdout=sp.DEVNULL)
+    tree = json.loads(sp.check_output(["swaymsg", "-t", "get_tree"]))
+    def children(node):
+        yield node
+        for child in node["nodes"] + node["floating_nodes"]:
+            yield from children(child)
+    player, = [node for node in children(tree) if node.get("pid") == pid]
+    assert player["visible"] == (number == 1)
+
+
 def run(proc):
     sp.run(["gdbus", "wait", "--session", "--timeout", "10", target], check=True)
     owner = sp.check_output(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
@@ -67,7 +78,10 @@ def run(proc):
     call(iface+".Play")
     samples = []
     positions = []
+    hidden = os.getenv("YAKKER_HIDE") == "1"
     for i in range(seconds):
+        if hidden and i in (30, seconds-30):
+            workspace(2 if i == 30 else 1, proc.pid)
         time.sleep(1)
         assert proc.poll() is None
         samples.append(sample(proc.pid))
@@ -82,6 +96,9 @@ def run(proc):
             time.sleep(1)
             assert abs(paused-position()-5) < .1
             call(iface+".Play")
+    if hidden:
+        print(json.dumps(dict(visible=window(samples[6:28]), hidden=window(samples[48:-31]),
+                              restored=window(samples[-20:]))), flush=True)
     call(iface+".Stop")
     assert len(attempts) == 4, attempts
     assert positions[-1] > seconds-15, positions[-1]

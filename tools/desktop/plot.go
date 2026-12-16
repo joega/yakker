@@ -112,7 +112,7 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 		if x < pos {
 			c = p.accent
 		}
-		box(g, x, (height(g)-size)/2, 2, size, 1, c)
+		box(g, x, (height(g)-size)/2, 2, size, 0, c)
 	}
 	if p.p != nil {
 		box(g, min(width(g)-2, pos), 0, 2, height(g), 1, p.fg)

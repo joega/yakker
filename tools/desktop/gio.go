@@ -107,7 +107,9 @@ func runUI(s *session) {
 				p.skin.update(g.Now, paths)
 				p.frame(g)
 				interval := time.Second
-				if s.p != nil {
+				// Live counters use whole seconds. Input events still get an
+				// immediate frame. Keep fine timing for saved playback and cuts.
+				if p.cut != nil || p.l.deck.Head().ID != "" {
 					interval = 250 * time.Millisecond
 				}
 				g.Execute(op.InvalidateCmd{At: g.Now.Add(interval)})
