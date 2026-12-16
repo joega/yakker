@@ -89,3 +89,68 @@ func TestSavedCorruptPage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Build a long timeline by repeating one independently checksummed Opus
+// page. This exercises offsets beyond two billion frames without encoding
+// twelve hours of test data or allocating a matching PCM slice.
+func TestTwelveHourSeek(t *testing.T) {
+	if testing.Short() {
+		t.Skip("long recording fixture")
+	}
+	path := savedTone(t, Rate, false)
+	src, err := OpenSaved(path, Rate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = src.pageAt(2, true); err != nil {
+		t.Fatal(err)
+	}
+	start, end := src.index[2].offset, src.index[3].offset
+	span, skip := src.index[3].granule, src.skip
+	src.Close()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	large := filepath.Join(t.TempDir(), "long.partial")
+	f, err := os.Create(large)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err = f.Write(data[:start]); err != nil {
+		t.Fatal(err)
+	}
+	page := data[start:end]
+	count := (int64(12)*3600*Rate + skip) / span
+	for i := int64(1); i <= count; i++ {
+		le.PutUint32(page[18:], uint32(i+1))
+		le.PutUint64(page[6:], uint64(i*span))
+		clear(page[22:26])
+		var crc uint32
+		for _, v := range page {
+			crc = crc<<8 ^ oggTable[byte(crc>>24)^v]
+		}
+		le.PutUint32(page[22:], crc)
+		if _, err = f.Write(page); err != nil {
+			t.Fatal(err)
+		}
+	}
+	length := count*span - skip
+	s, err := OpenSaved(large, length)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var buf stereo
+	for _, p := range []int64{length - block, 0, length / 2, length - 48} {
+		if err = s.SeekFrames(p); err != nil {
+			t.Fatal(p, err)
+		}
+		n, err := s.ReadPCM(buf[:])
+		if n != min(block, int(length-p)) || err != nil && err != io.EOF {
+			t.Fatal(n, err)
+		}
+	}
+	t.Logf("%d frames, %d indexed pages, %d bytes of index capacity", length, len(s.index), cap(s.index)*16)
+}

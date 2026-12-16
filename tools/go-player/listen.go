@@ -94,6 +94,23 @@ func (l *listener) stop() error {
 	return err
 }
 
+func sortParts(group []recording.Recording) {
+	started := func(r recording.Recording) time.Time {
+		raw := r.StartedAt
+		if raw == "" {
+			raw = r.PlannedStart
+		}
+		t, _ := time.Parse(time.RFC3339Nano, raw)
+		return t
+	}
+	slices.SortFunc(group, func(a, b recording.Recording) int {
+		if n := started(a).Compare(started(b)); n != 0 {
+			return n
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+}
+
 func selectedParts(rows []recording.Recording, id string, restart bool) ([]recording.Recording, int64, error) {
 	var target recording.Recording
 	var group []recording.Recording
@@ -108,18 +125,7 @@ func selectedParts(rows []recording.Recording, id string, restart bool) ([]recor
 	}
 	if len(group) > 0 {
 		date := func(raw string) time.Time { t, _ := time.Parse(time.RFC3339Nano, raw); return t }
-		slices.SortFunc(group, func(a, b recording.Recording) int {
-			if a.StartedAt == "" {
-				a.StartedAt = a.PlannedStart
-			}
-			if b.StartedAt == "" {
-				b.StartedAt = b.PlannedStart
-			}
-			if n := date(a.StartedAt).Compare(date(b.StartedAt)); n != 0 {
-				return n
-			}
-			return strings.Compare(a.ID, b.ID)
-		})
+		sortParts(group)
 		latest := -1
 		for i, r := range group {
 			if target.ID == "" && r.Playable {
@@ -269,7 +275,7 @@ func (l *listener) command(a []string) (bool, error) {
 			return true, errors.New("specify a recording, show or clip ID")
 		}
 		return true, l.play(a[1], name == "restart", name == "play-clip")
-	case "clips", "source", "shows":
+	case "clips", "source", "shows", "parts", "locate-clip", "remove-clip":
 		return true, l.browse(a)
 	case "bookmark", "bookmarks", "jump", "unmark":
 		return true, l.marks(a, h)

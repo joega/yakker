@@ -43,6 +43,8 @@ def exercise(args, env, root, ctl, stop, start, url):
         rid = weekly["id"]
         shows, = run("shows recovery")
         assert len(shows) == 1 and shows[0]["playable"] == 4
+        ordered, = run("parts " + show)
+        assert [r["id"] for r in ordered] == [r["id"] for r in parts]
         marks, status = run(f"play {rid}", "pause", "seek 2.125", "speed 1.5",
                             "bookmark Opening argument", "status")
         assert status["paused"] and status["position"] == 2.125
@@ -75,6 +77,17 @@ def exercise(args, env, root, ctl, stop, start, url):
                              "source " + clip["id"], "pause", "status")
         assert status["clip"] and .1 < status["position"] < 1
         assert source["id"] == rid and abs(source["position"] - .25) < .15
+        child = root / "trimmed.opus"
+        child_list, = run("play-clip " + clip["id"], "pause", f"extract .25 .75 {child}", "clips")
+        subclip = next(c for c in child_list if c["title"] == "trimmed")
+        assert subclip["sourceRecordingId"] == rid and subclip["sourceStart"] == .5
+        assert validate_clip(child, 24000) > 0
+        moved = child.rename(root / "relocated.opus")
+        wrong = root / "wrong.opus"
+        wrong.write_bytes(path.read_bytes())
+        run(f'locate-clip {subclip["id"]} {wrong}', expect_error="match the saved clip")
+        run(f'locate-clip {subclip["id"]} {moved}', "remove-clip " + subclip["id"])
+        assert moved.is_file()
         previous = root / "last.opus"
         marks, = run(f"play {rid}", "pause", "seek 3", f"clip 2 {previous}",
                      "unmark " + mark["id"], "bookmarks")
@@ -102,6 +115,26 @@ def exercise(args, env, root, ctl, stop, start, url):
         assert done["id"] == last["id"] and done["completed"], done
         assert all(row["playbackCompleted"] for row in recovered())
         print("PASS four linked parts, missing middle part, crash audio, continuation and completion", flush=True)
+
+        # Kill only the client after its periodic checkpoint, without quit.
+        with subprocess.Popen([*args, "-null", "-library"], env=env, cwd=root,
+                              stdin=subprocess.PIPE, stdout=transcript, stderr=transcript,
+                              text=True) as client:
+            try:
+                print("restart " + rid, file=client.stdin, flush=True)
+                deadline = time.monotonic()+7
+                while time.monotonic() < deadline:
+                    time.sleep(.2)
+                    row = next(r for r in ctl("recordings") if r["id"] == rid)
+                    if row["resumePosition"] > 4:
+                        break
+                assert 4 < row["resumePosition"] < 7, row
+            finally:
+                client.kill()
+                client.wait()
+        restored, = run(f"play {rid}", "pause", "status")
+        assert abs(restored["position"]-row["resumePosition"]) < .15
+        print("PASS periodic checkpoint after abrupt player exit", flush=True)
 
         run(f"play {rid}", "pause", "seek 1.25", "live", 0.5, "status", station=url)
         assert "behind live" in (root / "listening.log").read_text()

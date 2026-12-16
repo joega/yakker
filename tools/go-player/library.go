@@ -123,6 +123,40 @@ func (l *listener) browse(a []string) error {
 	}
 	out := json.NewEncoder(os.Stdout)
 	switch a[0] {
+	case "parts":
+		if len(a) != 2 {
+			return errors.New("parts SHOW-ID")
+		}
+		var parts []recording.Recording
+		for _, r := range s.Recordings {
+			if r.ShowID == a[1] {
+				parts = append(parts, r)
+			}
+		}
+		if len(parts) == 0 {
+			return errors.New("show not found")
+		}
+		sortParts(parts)
+		return out.Encode(parts)
+	case "locate-clip":
+		if len(a) < 3 {
+			return errors.New("locate-clip CLIP-ID PATH.opus")
+		}
+		path, err := filepath.Abs(strings.Join(a[2:], " "))
+		if err != nil {
+			return err
+		}
+		_, err = l.backend.Request(recording.Request{Action: "locateClip", ID: a[1], Revision: s.Revision, Path: path})
+		return err
+	case "remove-clip":
+		if len(a) != 2 {
+			return errors.New("remove-clip CLIP-ID removes the index entry only")
+		}
+		if l.clip && l.deck.Head().ID == a[1] {
+			return errors.New("stop clip playback first")
+		}
+		_, err = l.backend.Request(recording.Request{Action: "removeClip", ID: a[1], Revision: s.Revision})
+		return err
 	case "source":
 		if len(a) != 2 {
 			return errors.New("source CLIP-ID")
@@ -196,14 +230,22 @@ func selection(a []string, h engine.Playhead) (start, end int64, path string, er
 }
 
 func (l *listener) extract(a []string, h engine.Playhead) error {
-	if l.clip {
-		return errors.New("select the source recording first")
-	}
 	start, end, path, err := selection(a, h)
 	if err != nil {
 		return err
 	}
-	src, err := l.path(h.ID, false)
+	var src string
+	var source recording.Clip
+	if l.clip {
+		reply, e := l.backend.Request(recording.Request{Action: "clipPath", ID: h.ID})
+		if e != nil {
+			return e
+		}
+		src = reply.Clip.Path
+		source = recording.Clip{StationName: reply.Clip.StationName, SourceRecordingID: reply.Clip.SourceRecordingID, SourceTitle: reply.Clip.SourceTitle, SourceStart: reply.Clip.SourceStart}
+	} else {
+		src, err = l.path(h.ID, false)
+	}
 	if err != nil {
 		return err
 	}
@@ -227,8 +269,12 @@ func (l *listener) extract(a []string, h engine.Playhead) error {
 	if i < 0 {
 		return errors.New("recording changed")
 	}
-	r := l.items[i]
-	return l.export(path, pcm, recording.Clip{SourceRecordingID: r.ID, StationName: r.StationName, SourceTitle: r.Label, SourceStart: seconds(start)})
+	if !l.clip {
+		r := l.items[i]
+		source = recording.Clip{SourceRecordingID: r.ID, StationName: r.StationName, SourceTitle: r.Label}
+	}
+	source.SourceStart += seconds(start)
+	return l.export(path, pcm, source)
 }
 
 func (l *listener) export(path string, pcm []int16, c recording.Clip) error {

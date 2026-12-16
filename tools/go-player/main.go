@@ -137,7 +137,7 @@ func run() (runErr error) {
 			listen.backend = recorder.backend
 			defer func() { runErr = errors.Join(runErr, listen.stop()) }()
 			fmt.Println("Recorder:", recorderCommands)
-			fmt.Println("Saved: shows, play ID, restart ID, seek SECONDS, speed 1.25, stop-playback, bookmark NAME, bookmarks, jump ID, unmark ID, extract START END FILE.opus, preview-clip START END, stop-preview, clips, play-clip ID, source ID")
+			fmt.Println("Saved: shows, parts SHOW-ID, play ID, restart ID, seek SECONDS, speed 1.25, stop-playback, bookmark NAME, bookmarks, jump ID, unmark ID, extract START END FILE.opus, preview-clip START END, stop-preview, clips, play-clip ID, source ID")
 		}
 	}
 	tick := time.NewTicker(250 * time.Millisecond)
@@ -170,6 +170,9 @@ func run() (runErr error) {
 			}
 			fields := strings.Fields(line)
 			if recorder != nil {
+				if len(fields) > 0 && fields[0] == "stop-playback" && listen.deck.Head().ID != "" {
+					p.Pause(true)
+				}
 				handled, err := listen.command(fields)
 				if err != nil {
 					fmt.Fprintln(os.Stderr, err)

@@ -2,12 +2,12 @@ package main
 
 import (
 	"errors"
-	"github.com/joega/yakker/tools/go-player/engine"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/joega/yakker/internal/recording"
+	"github.com/joega/yakker/tools/go-player/engine"
 )
 
 func TestResumeSelection(t *testing.T) {
@@ -94,5 +94,25 @@ func TestProgressUsesHeardPosition(t *testing.T) {
 	}
 	if last = b.writes[len(b.writes)-1]; last.Position != 1.75 || last.Completed {
 		t.Fatal(last)
+	}
+}
+
+func TestClipBounds(t *testing.T) {
+	h := engine.Playhead{Frame: frames(122), Length: frames(150)}
+	for _, tc := range []struct {
+		args []string
+		ok   bool
+	}{
+		{[]string{"clip", "120", "long.opus"}, true},
+		{[]string{"extract", "149.5", "150", "tail.opus"}, true},
+		{[]string{"extract", "-1", "1", "x.opus"}, false},
+		{[]string{"extract", "0", "120.1", "x.opus"}, false},
+		{[]string{"extract", "0", "NaN", "x.opus"}, false},
+		{[]string{"preview-clip", "149", "151"}, false},
+		{[]string{"clip", "0.49", "x.opus"}, false},
+	} {
+		if _, _, _, err := selection(tc.args, h); (err == nil) != tc.ok {
+			t.Fatal(tc, err)
+		}
 	}
 }
