@@ -4,11 +4,12 @@ package main
 
 import (
 	"context"
+	"io"
+	"math"
+
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"github.com/joega/yakker/tools/go-player/engine"
-	"io"
-	"math"
 )
 
 // Decode once on a separate reader. An abandoned seek or part never owns
@@ -58,6 +59,7 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 	peaks := make([]uint16, n)
 	w := &p.wave
 	if w.id != h.ID {
+		p.pendingSeek = false
 		w.stop()
 		w.id = h.ID
 		if h.ID != "" {

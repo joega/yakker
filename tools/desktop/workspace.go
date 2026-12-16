@@ -4,11 +4,13 @@ package main
 
 import (
 	"fmt"
+	"image"
+	"strings"
+	"time"
+
 	"gioui.org/layout"
 	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
-	"image"
-	"strings"
 )
 
 func (p *panel) browser(g C) {
@@ -115,8 +117,11 @@ func (p *panel) library(g C, y int) {
 			} else {
 				r := state.Recordings[i]
 				name, meta, station, id = r.Label, r.Status+"   ·   "+clock(frames(r.DurationSeconds)), r.StationID, r.ID
-				if len(r.StartedAt) >= 16 {
-					meta = strings.Replace(r.StartedAt[:16], "T", "  ", 1) + "   ·   " + meta
+				if start, err := time.Parse(time.RFC3339Nano, r.StartedAt); err == nil {
+					if r.Status == "recording" {
+						meta = "Recording   ·   " + clock(frames(max(0, time.Since(start).Seconds())))
+					}
+					meta = start.Local().Format("Jan 2, 2006  15:04") + "   ·   " + meta
 				}
 				if r.Playable {
 					cmd = "Listen"

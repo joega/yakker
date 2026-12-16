@@ -3,6 +3,8 @@
 package main
 
 import (
+	"image"
+
 	"gioui.org/font"
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
@@ -14,7 +16,6 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
-	"image"
 )
 
 type C = layout.Context

@@ -5,6 +5,9 @@ package main
 import (
 	"flag"
 	"fmt"
+	"os"
+	"time"
+
 	"gioui.org/app"
 	"gioui.org/io/key"
 	"gioui.org/io/system"
@@ -14,8 +17,6 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
-	"os"
-	"time"
 )
 
 var expanded = flag.Bool("expanded", false, "open station browser and recording workspace")
@@ -177,7 +178,18 @@ func (p *panel) playerView(g C, v view, big bool) {
 		subtitle = "Saved recording"
 	}
 	if big {
-		p.label(g, x, top+4, w-x-margin, 21, 11, p.accent, true, "N O W   P L A Y I N G")
+		label := "N O W   P L A Y I N G"
+		if p.p == nil {
+			label = "S E L E C T E D   S T A T I O N"
+		} else if v.play == "Play" {
+			label = "P A U S E D"
+		} else if h.ID == "" && v.played == 0 {
+			label = "C O N N E C T I N G"
+		}
+		if h.Completed {
+			label = "F I N I S H E D"
+		}
+		p.label(g, x, top+4, w-x-margin, 21, 11, p.accent, true, label)
 	}
 	middle := top + size/2
 	if big {

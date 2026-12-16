@@ -60,11 +60,11 @@ func hex(s string) ink {
 	if err != nil {
 		return ink{}
 	}
-	return ink{uint8(n >> 16), uint8(n >> 8), uint8(n), 255}
+	return ink{R: uint8(n >> 16), G: uint8(n >> 8), B: uint8(n), A: 255}
 }
 func blend(a, b ink, amount int) ink {
 	mix := func(x, y uint8) uint8 { return uint8((int(x)*(100-amount) + int(y)*amount) / 100) }
-	return ink{mix(a.R, b.R), mix(a.G, b.G), mix(a.B, b.B), 255}
+	return ink{R: mix(a.R, b.R), G: mix(a.G, b.G), B: mix(a.B, b.B), A: 255}
 }
 func on(c ink) ink {
 	if int(c.R)*299+int(c.G)*587+int(c.B)*114 > 138000 {

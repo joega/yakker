@@ -2,7 +2,7 @@
 
 Two Linux amd64 prototypes share the standalone Go player, timed audio device,
 30-minute history, recording manager and saved deck. Neither launches mpv or
-FFmpeg. The production Omarchy interface and CLI modules stay unchanged.
+FFmpeg. The production Omarchy interface stays unchanged. Peak tracking is opt-in.
 
 ## Try it
 
@@ -34,6 +34,31 @@ package-main adapters in the ignored build directory and imports the engine
 directly. Before shipping, extract those adapters into an importable package,
 move blocking session operations off the UI thread and unify session ownership.
 The saved player replaces the live session, so returning to live starts fresh.
+
+## Gio player
+
+Run `tools/desktop/build.sh gio gio-test` to build just Gio and test the UI
+helpers. Launch with `-expanded` for the searchable station browser and
+recording workspace. The mini player opens by default. Use the top-right
+control or Ctrl+E to switch modes without replacing the audio session.
+Selecting a station tunes it immediately. The 30-second skip buttons and the
+waveform operate on the live buffer or the current recording part.
+
+All 37 logos are embedded from the repository artwork and decoded on demand.
+Live peaks are measured before volume and mute, using two bytes per 20 ms
+packet (about 176 KiB for 30 minutes). Saved audio is scanned on a cancellable
+background reader into 1,024 peak bins. Long files may take time to populate.
+The waveform is an amplitude overview, not a spectrum or a loudness meter.
+
+The palette button cycles between Omarchy (when detected), Dark and Light.
+Gio reads `$XDG_STATE_HOME/omarchy/current/theme/colors.toml` once a second,
+defaulting to `~/.local/state`, with a legacy config-directory fallback.
+A missing or malformed update preserves the last working palette. Only
+colours follow Omarchy. No desktop configuration is written. Theme overrides
+last for the session.
+
+The polished Linux build measured 16,135,464 bytes (15.39 MiB). The original
+comparison below predates the new Gio interface and embedded artwork.
 
 ## Repeat the checks
 
