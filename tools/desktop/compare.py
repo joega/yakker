@@ -1,8 +1,9 @@
-"""Run on a dedicated Sway display with a 128 kb/s MP3 fixture."""
+"""Run on a dedicated display with a 128 kb/s MP3 fixture."""
 import gzip
 import json
 import os
 from pathlib import Path
+import selectors
 import re
 from statistics import median
 import subprocess
@@ -53,14 +54,29 @@ def measure(name):
         start = time.monotonic()
         with subprocess.Popen(args, stderr=subprocess.PIPE, text=True) as p:
             try:
-                while p.poll() is None:
-                    tree = subprocess.check_output(["swaymsg", "-rt", "get_tree"], text=True)
-                    if re.search(r'"pid":\s*'+str(p.pid)+r'\b', tree):
-                        result["map_ms"] = round(1000*(time.monotonic()-start))
-                        break
-                    if time.monotonic()-start > 6:
-                        raise TimeoutError("window not mapped")
-                    time.sleep(.005)
+                if os.environ.get("YAKKER_FRAME_TIMING"):
+                    # First Gio layout, independently of compositor-specific IPC.
+                    with selectors.DefaultSelector() as ready:
+                        ready.register(p.stderr, selectors.EVENT_READ)
+                        while ready.select(8):
+                            line = p.stderr.readline()
+                            if not line:
+                                raise RuntimeError("exited before layout")
+                            if "YAKKER_READY" in line:
+                                break
+                        else:
+                            raise TimeoutError("first layout")
+                    result["layout_ms"] = round(1000*(time.monotonic()-start))
+                    result["desktop"] = os.environ.get("XDG_CURRENT_DESKTOP")
+                else:
+                    while p.poll() is None:
+                        tree = subprocess.check_output(["swaymsg", "-rt", "get_tree"], text=True)
+                        if re.search(r'"pid":\s*'+str(p.pid)+r'\b', tree):
+                            result["map_ms"] = round(1000*(time.monotonic()-start))
+                            break
+                        if time.monotonic()-start > 6:
+                            raise TimeoutError("window not mapped")
+                        time.sleep(.005)
                 for phase, offset, duration in (("idle", 1.5, 3.5), ("live", 9, 4), ("expanded", 16.5, 3)):
                     time.sleep(max(0, start + offset - time.monotonic()))
                     if p.poll() is not None:
