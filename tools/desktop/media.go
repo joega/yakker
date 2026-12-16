@@ -71,7 +71,7 @@ func (t transport) step(n int) *dbus.Error {
 		p.check(p.tune((p.index + count + n) % count))
 	})
 }
-func (t transport) Seek(offset int64) *dbus.Error { return t.seek("", offset) }
+func (t transport) SeekRelative(offset int64) *dbus.Error { return t.seek("", offset) }
 func (t transport) SetPosition(track dbus.ObjectPath, pos int64) *dbus.Error {
 	return t.seek(track, pos)
 }
@@ -213,7 +213,7 @@ func startMedia(p *panel) *mediaBus {
 		return nil
 	}
 	v := dbus.MakeVariant
-	m := &mediaBus{bus: bus, panel: p, queue: p.events, state: map[string]values{rootIF: {"CanQuit": v(false), "CanRaise": v(false), "HasTrackList": v(false), "Identity": v("Yakker"), "DesktopEntry": v("io.github.joega.Yakker"), "SupportedUriSchemes": v([]string{}), "SupportedMimeTypes": v([]string{})}}}
+	m := &mediaBus{bus: bus, panel: p, queue: p.events, state: map[string]values{rootIF: {"CanQuit": v(false), "CanRaise": v(false), "HasTrackList": v(false), "Identity": v("Yakker"), "DesktopEntry": v(desktopID), "SupportedUriSchemes": v([]string{}), "SupportedMimeTypes": v([]string{})}}}
 	m.update()
 	t := transport{m}
 	node := introspect.Node{Name: string(mediaPath), Interfaces: []introspect.Interface{prop.IntrospectData}}
@@ -221,6 +221,11 @@ func startMedia(p *panel) *mediaBus {
 		i := introspect.Interface{Name: name}
 		if name == playerIF {
 			i.Methods = introspect.Methods(t)
+			for j := range i.Methods {
+				if i.Methods[j].Name == "SeekRelative" {
+					i.Methods[j].Name = "Seek"
+				}
+			}
 			i.Signals = []introspect.Signal{{Name: "Seeked", Args: []introspect.Arg{{Type: "x"}}}}
 		}
 		for key, val := range props {
@@ -233,7 +238,7 @@ func startMedia(p *panel) *mediaBus {
 		node.Interfaces = append(node.Interfaces, i)
 	}
 	for name, obj := range map[string]any{"org.freedesktop.DBus.Properties": m, playerIF: t, "org.freedesktop.DBus.Introspectable": introspect.NewIntrospectable(&node)} {
-		if err := bus.Export(obj, mediaPath, name); err != nil {
+		if err := bus.ExportWithMap(obj, map[string]string{"SeekRelative": "Seek"}, mediaPath, name); err != nil {
 			bus.Close()
 			return nil
 		}

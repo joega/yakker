@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Yakker
+GenericName=Radio player
+Comment=Listen, rewind and record internet radio
+Exec=yakker-gio
+Icon=io.github.joega.Yakker
+Terminal=false
+StartupWMClass=io.github.joega.Yakker
+Categories=AudioVideo;Audio;Player;
+Keywords=Radio;Record;Stream;
+X-Yakker-Gio=true

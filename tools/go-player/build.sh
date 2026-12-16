@@ -14,8 +14,12 @@ fetch opus.tar.gz https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz 65c
 fetch opusenc.tar.gz https://downloads.xiph.org/releases/opus/libopusenc-0.2.1.tar.gz 8298db61a8d3d63e41c1a80705baa8ce9ff3f50452ea7ec1c19a564fe106cbb9 libopusenc-0.2.1
 prefix="$work/native"
 jobs=${JOBS:-8}
-if [[ ! -f $prefix/lib/libopus.a ]]; then
-    (cd opus-1.5.2 && CFLAGS='-Os -fPIC' ./configure --prefix="$prefix" --disable-shared --enable-static --disable-extra-programs --disable-doc && make -j "$jobs" && make install)
+# Keep sqrtf intrinsic on x86-64. Newer glibc hosts otherwise import a
+# GLIBC_2.43 symbol even for the archive linked into portable desktop builds.
+if [[ ! -f $prefix/lib/libopus.a || ! -f $prefix/lib/.opus-intrinsics ]]; then
+    if [[ -f opus-1.5.2/Makefile ]]; then make -C opus-1.5.2 clean; fi
+    (cd opus-1.5.2 && CFLAGS='-Os -fPIC -fno-math-errno' ./configure --prefix="$prefix" --disable-shared --enable-static --disable-extra-programs --disable-doc && make -j "$jobs" && make install)
+    touch "$prefix/lib/.opus-intrinsics"
 fi
 if [[ ! -f $prefix/lib/libopusenc.a ]]; then
     (cd libopusenc-0.2.1 && PKG_CONFIG_PATH="$prefix/lib/pkgconfig" CFLAGS='-Os -fPIC' ./configure --prefix="$prefix" --disable-shared --enable-static && make -j "$jobs" && make install)
