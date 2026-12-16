@@ -27,6 +27,7 @@ type station struct{ ID, Name, StreamURL string }
 var watchNotices func(context.Context, *recording.Manager, string) func()
 
 type session struct {
+	managed, serviceDown         bool
 	sleepDeadline                atomic.Int64
 	program                      atomic.Pointer[string]
 	ctx                          context.Context
@@ -202,9 +203,10 @@ func (s *session) mute() {
 
 func (s *session) refresh() error {
 	state, err := s.l.snapshot()
+	s.serviceDown = err != nil
+	s.lastRead = time.Now()
 	if err == nil {
 		s.snapshot = state
-		s.lastRead = time.Now()
 	}
 	return err
 }
@@ -309,6 +311,7 @@ func (s *session) read() view {
 }
 
 func main() {
+	service := flag.String("recording-service", "", "run the installed login service for this library")
 	server := flag.Bool("recorder", false, "run the background recording service without a window")
 	base := flag.String("data", "", "recording data root")
 	null := flag.Bool("null", false, "use timed silent audio device")
@@ -334,6 +337,19 @@ func main() {
 		}
 		*base = filepath.Dir(dir)
 	}
+	abs, err := filepath.Abs(*base)
+	if err != nil {
+		log.Fatal(err)
+	}
+	*base = abs
+	if *service != "" {
+		sig, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := managedService(sig, *service); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *server {
 		sig, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -357,14 +373,18 @@ func main() {
 		}
 		return
 	}
-	r, err := openRecorder(ctx, *base, list, list[0], false, false)
+	r, managed, err := desktopRecorder(ctx, *base, list, list[0])
 	if err != nil {
 		log.Fatal(err)
 	}
-	s := &session{dataDir: filepath.Join(*base, "yakker-go"), ctx: ctx, r: r, volume: 75, null: *null}
+	s := &session{managed: managed, dataDir: filepath.Join(*base, "yakker-go"), ctx: ctx, r: r, volume: 75, null: *null}
 	s.l.backend = r.backend
 	if err = s.refresh(); err != nil {
-		log.Fatal(err)
+		if !managed {
+			log.Fatal(err)
+		}
+		s.snapshot = &recording.Snapshot{}
+		s.check(err)
 	}
 	runUI(s)
 }

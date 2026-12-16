@@ -133,7 +133,12 @@ func (c ServiceClient) Request(req Request) (Reply, error) {
 
 // Serve owns the scheduler for the lifetime of the systemd user unit. Its
 // callers must leave the shell's parent-death guard off for this entry point.
-func (b Background) Serve(ctx context.Context, cfg Config) (err error) {
+func (b Background) Serve(ctx context.Context, cfg Config) error {
+	return b.ServeObserved(ctx, cfg, nil)
+}
+
+// ServeObserved attaches desktop notifications for the lifetime of this owner.
+func (b Background) ServeObserved(ctx context.Context, cfg Config, observe func(*Manager) func()) (err error) {
 	if enabled, err := b.Enabled(); err != nil || !enabled {
 		return err
 	}
@@ -164,6 +169,10 @@ func (b Background) Serve(ctx context.Context, cfg Config) (err error) {
 	}
 	defer func() { err = errors.Join(err, manager.Close()) }()
 	manager.SetSleepProtection(prefs.SleepProtection)
+	if observe != nil {
+		stop := observe(manager)
+		defer stop()
+	}
 	return b.serveManager(ctx, manager, path, &prefs, identity)
 }
 

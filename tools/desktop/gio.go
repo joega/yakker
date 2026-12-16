@@ -30,9 +30,12 @@ func (p *panel) post(fn func()) {
 }
 
 type panel struct {
-	ui       sync.Mutex
-	events   chan func()
-	choosing bool
+	endNotices func()
+	changing   bool
+	handoff    sync.WaitGroup
+	ui         sync.Mutex
+	events     chan func()
+	choosing   bool
 	*session
 	preferences
 	settings  *settingsForm
@@ -68,10 +71,7 @@ func runUI(s *session) {
 	go func() {
 		p := &panel{events: make(chan func(), 32), session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
 		p.check(p.loadPreferences())
-		var endNotices func()
-		if s.r.manager != nil && !*bench {
-			endNotices = recordingNotices(s.ctx, s.r.manager, s.dataDir)
-		}
+		p.watchOwner()
 		p.list.Axis = layout.Vertical
 		p.stations.Axis = layout.Vertical
 		for _, e := range []*widget.Editor{&p.markName, &p.filter, &p.search} {
@@ -87,10 +87,11 @@ func runUI(s *session) {
 		for event := first; ; event = p.w.Event() {
 			switch e := event.(type) {
 			case app.DestroyEvent:
+				p.handoff.Wait()
 				close(done)
 				<-stopped
-				if endNotices != nil {
-					endNotices()
+				if p.endNotices != nil {
+					p.endNotices()
 				}
 				p.wave.stop()
 				s.close()

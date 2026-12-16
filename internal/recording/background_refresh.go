@@ -86,7 +86,7 @@ func (b Background) Refresh(ctx context.Context, desired string) error {
 			return err
 		}
 	}
-	if err = systemctl(ctx, "restart", BackgroundUnit); err == nil {
+	if err = b.systemctl(ctx, "restart", b.unitName()); err == nil {
 		err = b.waitForRefreshedService(ctx, desired)
 	}
 	if err == nil {
@@ -99,7 +99,7 @@ func (b Background) Refresh(ctx context.Context, desired string) error {
 	if restoreErr := writeServiceFile(b.dir(), backgroundExecutable, bytes.NewReader(previous), 0700); restoreErr != nil {
 		return errors.Join(err, restoreErr)
 	}
-	return errors.Join(err, systemctl(context.WithoutCancel(ctx), "restart", BackgroundUnit))
+	return errors.Join(err, b.systemctl(context.WithoutCancel(ctx), "restart", b.unitName()))
 }
 
 func (b Background) waitForRefreshedService(ctx context.Context, desired string) error {

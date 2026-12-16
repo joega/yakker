@@ -1,0 +1,129 @@
+//go:build gio
+
+package main
+
+import (
+	"github.com/joega/yakker/internal/recording"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The copied test executable also implements the installed unit entrypoint.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "--recording-service" {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func TestLoginOwnership(t *testing.T) {
+	if os.Getenv("YAKKER_TEST_BUS") != "1" {
+		t.Skip("needs isolated runtime and local sockets")
+	}
+	root, err := os.MkdirTemp("", "yg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	t.Setenv("HOME", root)
+	t.Setenv("XDG_RUNTIME_DIR", root)
+	t.Setenv("PATH", root+":"+os.Getenv("PATH"))
+	base := filepath.Join(root, "data % test")
+	dir := filepath.Join(base, "yakker-go")
+	t.Setenv("LIBRARY", dir)
+	// Replace only systemctl. The installed binary, config, file locks,
+	// same-user socket, requests and signal handling all run as shipped.
+	script := `#!/bin/sh
+set -eu
+shift 2
+case "$*" in
+ *yakker-recording.service*) exit 99;;
+esac
+case "$1" in
+ enable) test "$2" = --now || { test -f "$2"; exit 0; };;
+ start) test -e "$HOME/fail" && exit 1;;
+ disable)
+    if test -s "$HOME/pid";then
+        kill -TERM "$(cat "$HOME/pid")"
+        for i in $(seq 1 100);do
+            test -S "$(echo "$HOME"/yakker-recording/*.sock)" || break
+            sleep .03
+        done
+    fi
+    exit 0;;
+ show) exit 0;;
+ *) exit 3;;
+esac
+"$LIBRARY/background/yakker-controller" --recording-service "$LIBRARY" > "$HOME/log" 2>&1 &
+echo $! > "$HOME/pid"
+`
+	if err = os.WriteFile(filepath.Join(root, "systemctl"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	list := []station{{"test", "Local", "http://127.0.0.1:1/test"}}
+	r, managed, err := desktopRecorder(t.Context(), base, list, list[0])
+	if err != nil || managed {
+		t.Fatal(err)
+	}
+	p := &panel{session: &session{ctx: t.Context(), r: r, dataDir: dir}}
+	p.l.backend = r.backend
+	defer func() {
+		if p.endNotices != nil {
+			p.endNotices()
+		}
+		p.close()
+	}()
+	if err = p.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.schedule(time.Now().Add(48*time.Hour).Format(time.DateOnly), "09:00", "10:00"); err != nil {
+		t.Fatal(err)
+	}
+	b := recording.StandaloneBackground(dir)
+	defer func() {
+		if enabled, _ := b.Enabled(); enabled {
+			_ = p.manageService("disable")
+		}
+	}()
+	fail := filepath.Join(root, "fail")
+	if err = os.WriteFile(fail, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if p.manageService("enable") == nil {
+		t.Fatal("service failure hidden")
+	}
+	if p.reconnect() == nil || !p.managed || p.r.manager != nil {
+		t.Fatal("failed start took local ownership")
+	}
+	if err = os.Remove(fail); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.manageService("retry"); err != nil {
+		log, _ := os.ReadFile(filepath.Join(root, "log"))
+		t.Fatal(err, string(log))
+	}
+	if err = p.reconnect(); err != nil || len(p.snapshot.Schedules) != 1 {
+		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "background", "*.service"))
+	if len(files) != 1 || !strings.HasPrefix(filepath.Base(files[0]), "yakker-gio-") {
+		t.Fatal(files)
+	}
+	unit, _ := os.ReadFile(files[0])
+	if !strings.Contains(string(unit), "data %% test") {
+		t.Fatal(string(unit))
+	}
+	if err = p.manageService("update"); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.manageService("disable"); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.reconnect(); err != nil || p.r.manager == nil || p.managed || len(p.snapshot.Schedules) != 1 {
+		t.Fatal("local handoff failed", err)
+	}
+}

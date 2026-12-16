@@ -229,10 +229,17 @@ func (p *panel) settingsView(g C) {
 		if p.r.manager == nil {
 			owner = "Connected to the background recorder."
 		}
+		if p.managed {
+			owner = "Login recorder enabled"
+			if !p.snapshot.Available || p.serviceDown {
+				owner = "Login recorder unavailable · retry or disable"
+			}
+		}
 		title(402, owner)
-		title(443, p.snapshot.SleepProtection)
-		p.chip(g, "alert", "Recording alerts", 24, 487, 166, !p.Quiet, func() { p.Quiet = !p.Quiet; p.check(p.savePreferences()) })
-		p.chip(g, "alertStart", "Include starts", 202, 487, 150, !p.Quiet && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
+		p.serviceControls(g)
+		title(432, p.snapshot.SleepProtection)
+		p.chip(g, "alert", "Recording alerts", 24, 464, 166, !p.Quiet, func() { p.Quiet = !p.Quiet; p.check(p.savePreferences()) })
+		p.chip(g, "alertStart", "Include starts", 202, 464, 150, !p.Quiet && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
 	case "Stations":
 		title(128, "Custom station   ·   use a direct audio stream")
 		p.field(g, &f.name, 24, 162, w-48, "Station name")

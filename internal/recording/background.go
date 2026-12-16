@@ -2,6 +2,7 @@ package recording
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,20 @@ const BackgroundUnit = "yakker-recording.service"
 
 type Background struct {
 	DataDir, RuntimeBase string
+	standalone           bool
+}
+
+// StandaloneBackground gives each standalone library its own login unit.
+// The Omarchy widget continues to own yakker-recording.service.
+func StandaloneBackground(dir string) Background {
+	return Background{DataDir: filepath.Clean(dir), standalone: true}
+}
+
+func (b Background) unitName() string {
+	if !b.standalone {
+		return BackgroundUnit
+	}
+	return fmt.Sprintf("yakker-gio-%x.service", sha256.Sum256([]byte(b.DataDir)))
 }
 
 type backgroundPreferences struct {
@@ -147,7 +162,7 @@ func (b Background) Enable(ctx context.Context, manager *Manager, controllerPath
 	}
 	// Register the unit before transferring ownership. If the user manager
 	// cannot register it, the widget continues to own the index.
-	if err := systemctl(ctx, "enable", filepath.Join(b.dir(), BackgroundUnit)); err != nil {
+	if err := b.systemctl(ctx, "enable", filepath.Join(b.dir(), b.unitName())); err != nil {
 		return err
 	}
 	prefs := backgroundPreferences{Enabled: true, SleepProtection: manager.Snapshot().SleepProtectionEnabled, Protocol: ServiceProtocol}
@@ -159,7 +174,7 @@ func (b Background) Enable(ctx context.Context, manager *Manager, controllerPath
 	if err := manager.Close(); err != nil {
 		return fmt.Errorf("Could not finish handing off recording storage: %w", err)
 	}
-	if err := systemctl(ctx, "start", BackgroundUnit); err != nil {
+	if err := b.systemctl(ctx, "start", b.unitName()); err != nil {
 		return err
 	}
 	return b.waitForService(ctx)
@@ -179,12 +194,12 @@ func (b Background) Start(ctx context.Context) error {
 	if protocol != ServiceProtocol {
 		return ErrServiceProtocol
 	}
-	if inspectBackgroundUnit(ctx).result == "start-limit-hit" {
-		if err := systemctl(ctx, "reset-failed", BackgroundUnit); err != nil {
+	if b.inspectBackgroundUnit(ctx).result == "start-limit-hit" {
+		if err := b.systemctl(ctx, "reset-failed", b.unitName()); err != nil {
 			return err
 		}
 	}
-	if err := systemctl(ctx, "enable", "--now", filepath.Join(b.dir(), BackgroundUnit)); err != nil {
+	if err := b.systemctl(ctx, "enable", "--now", filepath.Join(b.dir(), b.unitName())); err != nil {
 		return err
 	}
 	return b.waitForService(ctx)
@@ -235,7 +250,7 @@ func (b Background) Disable(ctx context.Context) error {
 	} else {
 		defer client.Request(Request{Action: "releaseHandoff"})
 	}
-	stopErr := systemctl(ctx, "disable", "--now", BackgroundUnit)
+	stopErr := b.systemctl(ctx, "disable", "--now", b.unitName())
 	if stopErr != nil && index == nil {
 		return stopErr
 	}
@@ -290,7 +305,7 @@ UMask=0077
 [Install]
 WantedBy=default.target
 `
-	return writeServiceFile(b.dir(), BackgroundUnit, strings.NewReader(unit), 0600)
+	return writeServiceFile(b.dir(), b.unitName(), strings.NewReader(unit), 0600)
 }
 
 func quoteUnitArgument(value string) (string, error) {
@@ -330,7 +345,7 @@ func writeServiceFile(dir, name string, body io.Reader, mode os.FileMode) error 
 	return directory.Sync()
 }
 
-func systemctl(ctx context.Context, args ...string) error {
+func (b Background) systemctl(ctx context.Context, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "systemctl", append([]string{"--user", "--no-ask-password"}, args...)...)
@@ -343,7 +358,7 @@ func systemctl(ctx context.Context, args ...string) error {
 		if len(message) > 300 {
 			message = message[:300]
 		}
-		return fmt.Errorf("Could not manage %s: %s", BackgroundUnit, message)
+		return fmt.Errorf("Could not manage %s: %s", b.unitName(), message)
 	}
 	return nil
 }
