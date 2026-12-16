@@ -187,6 +187,14 @@ func (p *panel) frame(g C) {
 	if !p.sleepUntil.IsZero() {
 		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 144, 10, 78, true, func() { p.setTimer(0) })
 	}
+	if n := p.snapshot.ActiveCount; n > 0 {
+		x := 141
+		if !p.sleepUntil.IsZero() {
+			x = 225
+		}
+		p.icon(g, x, 19, 16, p.red, icons.AVFiberManualRecord)
+		p.label(g, x+17, 10, 36, 34, 12, p.red, true, fmt.Sprint(n))
+	}
 	if p.p != nil {
 		p.symbol(g, "stop", "Stop playback", w-196, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
 	}
@@ -262,6 +270,8 @@ func (p *panel) playerView(g C, v view, big bool) {
 		label := "N O W   P L A Y I N G"
 		if p.p == nil {
 			label = "S E L E C T E D   S T A T I O N"
+		} else if v.reconnecting {
+			label = "R E C O N N E C T I N G"
 		} else if v.play == "Play" {
 			label = "P A U S E D"
 		} else if h.ID == "" && v.played == 0 {
@@ -284,7 +294,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 	}
 	at(g, margin, plot, w-2*margin, plotHeight, func(g C) { p.plot(g, v, h) })
 	text := v.detail
-	if h.ID == "" && p.p != nil && p.status == "" {
+	if h.ID == "" && p.p != nil && p.status == "" && !v.reconnecting {
 		end, pos, _ := p.p.Stats()
 		if end > 0 && !p.liveOnly {
 			text = clock(p.available(end)) + " buffered"
@@ -298,7 +308,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 		active := false
 		if p.p != nil && h.ID == "" && v.play == "Pause" {
 			end, pos, _ := p.p.Stats()
-			active = end > 0 && (p.liveOnly || end-pos <= sampleRate)
+			active = !v.reconnecting && end > 0 && (p.liveOnly || end-pos <= sampleRate)
 		}
 		c := p.sub
 		caption := "Go live"
@@ -333,7 +343,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 func (p *panel) transport(g C, v view, y int) {
 	center := width(g) / 2
 	spacing := min(62, (width(g)-184)/4)
-	inner := min(71, spacing+6)
+	inner := spacing
 	step := func(d int) { p.selectStation((p.index + d + len(p.r.stations)) % len(p.r.stations)) }
 	p.symbol(g, "prev", "Previous station", center-spacing*2-22, y+4, 44, 26, p.sub, icons.AVSkipPrevious, func() { step(-1) })
 	p.symbol(g, "back", "Rewind 30 seconds", center-inner-22, y+4, 44, 26, p.fg, icons.AVReplay30, func() { p.skip("back") })

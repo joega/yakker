@@ -4,6 +4,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"flag"
 	"fmt"
 	"math"
 	"os"
@@ -23,6 +24,8 @@ const (
 	playerIF                  = rootIF + ".Player"
 	mediaName                 = rootIF + ".Yakker"
 )
+
+var diagnostics = flag.Bool("diagnostics", false, "write live frame counters to stdout every five seconds")
 
 type values = map[string]dbus.Variant
 type mediaBus struct {
@@ -271,6 +274,7 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 	}
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
+	var nextReport time.Time
 	for {
 		var action func()
 		select {
@@ -296,7 +300,16 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 		if reclaim {
 			p.lastFrame = time.Time{}
 		}
+		var counters [3]int64
+		report := *diagnostics && p.p != nil && time.Now().After(nextReport)
+		if report {
+			counters[0], counters[1], counters[2] = p.p.Stats()
+			nextReport = time.Now().Add(5 * time.Second)
+		}
 		p.ui.Unlock()
+		if report {
+			fmt.Printf("frames %d %d %d\n", counters[0], counters[1], counters[2])
+		}
 		if reclaim {
 			debug.FreeOSMemory()
 		}

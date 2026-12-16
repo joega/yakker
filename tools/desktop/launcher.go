@@ -12,6 +12,7 @@ import (
 	"strings"
 )
 
+const desktopVersion = "2.0.0-rc.1"
 const desktopID = "io.github.joega.Yakker"
 
 //go:embed yakker.svg
@@ -21,6 +22,11 @@ var launcherIcon string
 var launcherTemplate string
 
 func init() {
+	flag.BoolFunc("version", "print the desktop release and exit", func(string) error {
+		fmt.Println("Yakker", desktopVersion)
+		os.Exit(0)
+		return nil
+	})
 	flag.Func("launcher", "install or remove the user menu entry", func(mode string) error {
 		exe := os.Getenv("APPIMAGE")
 		if exe == "" {

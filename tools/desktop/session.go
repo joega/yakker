@@ -29,6 +29,7 @@ var watchNotices func(context.Context, *recording.Manager, string) func()
 type session struct {
 	managed, serviceDown         bool
 	sleepDeadline                atomic.Int64
+	retryFrame                   atomic.Int64
 	program                      atomic.Pointer[string]
 	ctx                          context.Context
 	r                            *recorder
@@ -103,6 +104,7 @@ func (s *session) start(live bool) error {
 	done := make(chan struct{})
 	url := s.r.current.StreamURL
 	s.program.Store(nil)
+	s.retryFrame.Store(0)
 	var title func(string)
 	if s.waveform {
 		title = func(v string) { s.program.Store(&v) }
@@ -110,7 +112,12 @@ func (s *session) start(live bool) error {
 	go func() {
 		defer close(done)
 		if live {
-			if err := p.StreamWithTitle(ctx, url, func(err error, d time.Duration) { s.program.Store(nil); log.Printf("reconnecting in %v: %v", d, err) }, title); err != nil && ctx.Err() == nil {
+			if err := p.StreamWithTitle(ctx, url, func(err error, d time.Duration) {
+				s.program.Store(nil)
+				end, _, _ := p.Stats()
+				s.retryFrame.Store(end + 1)
+				log.Printf("reconnecting in %v: %v", d, err)
+			}, title); err != nil && ctx.Err() == nil {
 				log.Print(err)
 			}
 		}
@@ -252,6 +259,7 @@ type view struct {
 	title, detail, play, rec, mute string
 	fraction                       float64
 	played                         int64
+	reconnecting                   bool
 }
 
 func clock(n int64) string { return fmt.Sprintf("%02d:%02d", n/sampleRate/60, n/sampleRate%60) }
@@ -290,6 +298,7 @@ func (s *session) read() view {
 	} else if s.p != nil {
 		end, pos, n := s.p.Stats()
 		v.played = n
+		v.reconnecting = s.retryFrame.Load() == end+1
 		if !s.paused {
 			v.play = "Pause"
 		}
@@ -303,6 +312,9 @@ func (s *session) read() view {
 			v.fraction = 1 - float64(end-pos)/float64(size)
 			v.detail = clock(size) + " buffered     −" + clock(end-pos) + " from live"
 		}
+	}
+	if v.reconnecting {
+		v.detail = "Stream interrupted · reconnecting…"
 	}
 	if s.status != "" {
 		v.detail = s.status

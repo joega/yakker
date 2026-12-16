@@ -154,6 +154,7 @@ func (p *panel) settingsView(g C) {
 	f := p.settings
 	w := width(g)
 	p.label(g, 24, 14, 240, 42, 23, p.fg, true, "Settings")
+	p.label(g, 145, 16, w-270, 40, 13, p.sub, false, "Yakker "+desktopVersion)
 	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = "" })
 	for i, label := range []string{"Listening", "Storage", "Stations", "Backups"} {
 		p.chip(g, "page"+label, label, 24+i*124, 74, 118, f.page == label, func() {

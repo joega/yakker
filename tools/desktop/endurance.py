@@ -1,0 +1,134 @@
+"""Run inside compositor.sh sway. The default duration is eight real hours."""
+import argparse
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import selectors
+import subprocess as sp
+import threading
+import time
+
+from compare import sample
+
+parser = argparse.ArgumentParser()
+parser.add_argument("binary", type=Path)
+parser.add_argument("fixture", type=Path)
+parser.add_argument("--seconds", type=int, default=8*3600)
+parser.add_argument("--drop", type=int, default=900)
+args = parser.parse_args()
+audio = args.fixture.read_bytes()
+assert 31000 <= len(audio) <= 33500 and args.seconds >= 60 and args.drop >= 15
+assert os.environ["XDG_CURRENT_DESKTOP"] == "sway" and os.environ["HOME"] == os.environ["XDG_RUNTIME_DIR"]
+connections = []
+
+
+class Radio(BaseHTTPRequestHandler):
+    def do_GET(self):
+        start = time.monotonic()
+        connections.append(start)
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/mpeg")
+        self.end_headers()
+        deadline = start
+        try:
+            while deadline-start < args.drop:
+                for offset in range(0, len(audio), 1600):
+                    block = audio[offset:offset+1600]
+                    self.wfile.write(block)
+                    deadline += len(block)/16000
+                    time.sleep(max(0, deadline-time.monotonic()))
+        except ConnectionError:
+            pass
+
+
+name = "org.mpris.MediaPlayer2.Yakker"
+
+
+def command(method, *args):
+    sp.run(["gdbus", "call", "--session", "--dest", name, "--object-path",
+            "/org/mpris/MediaPlayer2", "--method", "org.mpris.MediaPlayer2.Player."+method,
+            "--", *args], check=True, timeout=5, stdout=sp.DEVNULL)
+
+
+def log(**values):
+    print(json.dumps(dict(utc=time.strftime("%FT%TZ", time.gmtime()), **values)), flush=True)
+
+
+def monitor(player):
+    sp.run(["gdbus", "wait", "--session", "--timeout", "12", name], check=True)
+    command("Play")
+    start, cpu, _, _ = sample(player.pid)
+    log(started=True, seconds=args.seconds, pid=player.pid, sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
+    last = last_input = played = received = peak = 0
+    pending = False
+    checks = 0
+    next_check = min(30, args.seconds/3)
+    next_visible = args.seconds-12
+    hidden = False
+    with selectors.DefaultSelector() as ready:
+        ready.register(player.stdout, selectors.EVENT_READ)
+        while True:
+            if not ready.select(20):
+                raise RuntimeError("missing frame report")
+            line = player.stdout.readline()
+            if not line:
+                raise RuntimeError("player exited")
+            if not line.startswith("frames "):
+                continue
+            end, cursor, rendered = [int(n)/48000 for n in line.split()[1:]]
+            now, ticks, rss, pss = sample(player.pid)
+            elapsed = now-start
+            peak = max(peak, rss)
+            assert 0 <= end-cursor <= 1800.01
+            assert player.poll() is None
+            if end > received:
+                received = end
+                last_input = elapsed
+            if rendered > played:
+                played = rendered
+                last = elapsed
+            if elapsed-last > 20 or elapsed-last_input > 20:
+                raise RuntimeError("playback or ingestion stalled")
+            if elapsed >= 10 and not hidden and elapsed < next_visible:
+                sp.run(["swaymsg", "workspace", "2"], check=True, stdout=sp.DEVNULL)
+                hidden = True
+            if elapsed >= next_visible and hidden:
+                sp.run(["swaymsg", "workspace", "1"], check=True, stdout=sp.DEVNULL)
+                hidden = False
+            if elapsed >= next_check and elapsed < next_visible:
+                command("Seek", "-10000000")
+                next_check += 1800
+                checks += 1
+                pending = True
+            elif checks and pending:
+                assert end-cursor > 6, "rewind failed"
+                command("Seek", "1800000000")
+                pending = False
+            if int(elapsed//60) != int((elapsed-5)//60) or elapsed >= args.seconds or elapsed < 12:
+                log(elapsed=round(elapsed, 1), received=round(end, 1), rendered=round(rendered, 1),
+                    behind=round(end-cursor, 2), rss=round(rss, 1), pss=round(pss, 1),
+                    fds=len(list(Path(f"/proc/{player.pid}/fd").iterdir())),
+                    cpu=round(100*(ticks-cpu)/max(elapsed, .01), 2), connections=len(connections))
+            if elapsed >= args.seconds:
+                break
+    assert checks and not pending and not hidden
+    assert played >= .94*elapsed-5 and received >= .94*elapsed-5
+    assert len(connections) >= max(1, int(elapsed/(args.drop+5)))
+    command("Stop")
+    sp.run(["swaymsg", f"[pid={player.pid}] kill"], check=True, stdout=sp.DEVNULL)
+    assert player.wait(timeout=12) == 0
+    log(passed=True, duration=round(elapsed, 1), checks=checks, peak_rss=round(peak, 1),
+        connections=len(connections), rendered=round(played, 1))
+
+
+with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with sp.Popen([args.binary.resolve(), "-null", "-diagnostics", "-expanded", "-stream",
+                   f"http://127.0.0.1:{server.server_port}/tone.mp3"], text=True, stdout=sp.PIPE) as player:
+        try:
+            monitor(player)
+        finally:
+            if player.poll() is None:
+                player.kill()
