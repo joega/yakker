@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.joega.yakker-gio",
   "name": "Yakker Desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Joe G",
   "description": "Control the standalone Yakker player over MPRIS.",
   "kinds": ["bar-widget"],

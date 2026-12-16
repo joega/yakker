@@ -29,6 +29,13 @@ ShellRoot {
         return
       }
       const w = root.widget
+      if (root.step === 4 && !w.player && w.recording) {
+        console.log("HEADLESS_ACTIVE")
+        root.step++
+      } else if (root.step === 5 && !w.player && !w.recording) {
+        console.log("HEADLESS_CLEAR")
+        Qt.quit()
+      }
       if (!w.player) return
       if (root.step === 0 && w.playing && w.station === "Test stream" && w.recording) {
         console.log("CAPTURE_VISIBLE", w.title)
@@ -43,7 +50,7 @@ ShellRoot {
         root.step++
       } else if (root.step === 3 && w.playing) {
         console.log("COMPANION_PASS")
-        Qt.quit()
+        root.step++
       }
     }
   }

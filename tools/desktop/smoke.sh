@@ -16,7 +16,7 @@ printf '%s\n' 'output * mode 1280x900' 'xwayland disable' 'for_window [title="Ya
 sway -c "$work/sway.conf" >"$work/sway.log" 2>&1 &
 compositor=$!
 cleanup(){
-    for pid in ${client:-} ${server:-} ${owner:-} "$compositor";do kill "$pid" 2>/dev/null || true; done
+    for pid in ${companion:-} ${client:-} ${server:-} ${owner:-} "$compositor";do kill "$pid" 2>/dev/null || true; done
     wait || true
     if [[ ${passed:-} == yes ]];then rm -rf -- "$work";else echo "Smoke test logs in $work" >&2;fi
 }
@@ -120,7 +120,15 @@ else:
         raise RuntimeError("capture did not finalize")
 PYTHON
 }
-capture start
+wait_for_widget(){
+    for i in {1..150}; do
+        if grep -q "$1" "$work/qs.log"; then echo "$1"; return; fi
+        kill -0 "$companion" 2>/dev/null || break
+        sleep .1
+    done
+    tail -20 "$work/qs.log" >&2
+    return 1
+}
 if [[ ${YAKKER_TEST_COMPANION:-0} == 1 ]];then
     src=$(cd "$(dirname "$0")" && pwd)
     config="$work/qs"
@@ -133,8 +141,12 @@ if [[ ${YAKKER_TEST_COMPANION:-0} == 1 ]];then
     call "$player.Play"
     check PlaybackStatus Playing
     check CanSeek true
-    QT_QUICK_BACKEND=software timeout 15 qs -p "$config" --no-color >"$work/qs.log" 2>&1 || { tail -20 "$work/qs.log"; exit 1; }
-    grep COMPANION_PASS "$work/qs.log" || { tail -20 "$work/qs.log"; exit 1; }
+    QT_QUICK_BACKEND=software timeout 55 qs -p "$config" --no-color >"$work/qs.log" 2>&1 &
+    companion=$!
+fi
+capture start
+if [[ -n ${companion:-} ]];then
+    wait_for_widget COMPANION_PASS
     get Volume | python3 -c 'import sys; assert abs(float(sys.stdin.read().split("<")[1].split(">")[0])-.55)<.001'
     check PlaybackStatus Playing
     call "$player.Stop"
@@ -144,6 +156,17 @@ swaymsg '[title="^Yakker$"] kill' >/dev/null
 wait "$client"
 client=
 kill -0 "$owner"
+if [[ -n ${companion:-} ]];then
+    wait_for_widget HEADLESS_ACTIVE
+    # Require a renewal beyond the initial lease, not just a cached flag.
+    sleep 16
+    grep -q HEADLESS_CLEAR "$work/qs.log" && exit 1
+fi
 capture finish
+if [[ -n ${companion:-} ]];then
+    wait_for_widget HEADLESS_CLEAR
+    wait "$companion"
+    companion=
+fi
 passed=yes
 echo "Passed window, recorder, local stream and hidden-workspace MPRIS checks"
