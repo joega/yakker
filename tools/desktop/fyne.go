@@ -83,7 +83,10 @@ func runUI(s *session) {
 	bar := container.NewHBox(widget.NewLabelWithStyle("Y A K K E R", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), layout.NewSpacer(), colors, mode)
 	top := container.NewVBox(bar, title, detail, timeline, buttons, container.NewBorder(nil, nil, mute, level, volume))
 	w.SetContent(container.NewPadded(container.NewBorder(top, nil, nil, nil, library)))
-	w.Resize(fyne.NewSize(480, 310))
+	// Let GLFW receive the Wayland output scale before committing the final
+	// compact size. Fyne 2.8.5 can otherwise clip its initial framebuffer.
+	initial := fyne.NewSize(479, 310)
+	w.Resize(initial)
 	var last view
 	var loaded time.Time
 	update = func() {
@@ -136,6 +139,7 @@ func runUI(s *session) {
 	update()
 	done := make(chan struct{})
 	var b exercise
+	first := true
 	go func() {
 		tick := time.NewTicker(500 * time.Millisecond)
 		defer tick.Stop()
@@ -144,7 +148,16 @@ func runUI(s *session) {
 			case <-done:
 				return
 			case <-tick.C:
-				fyne.Do(func() { b.tick(s, mode.OnTapped, w.Close); update() })
+				fyne.Do(func() {
+					if first {
+						first = false
+						if !library.Visible() && w.Canvas().Size() == initial {
+							w.Resize(fyne.NewSize(480, 310))
+						}
+					}
+					b.tick(s, mode.OnTapped, w.Close)
+					update()
+				})
 			}
 		}
 	}()
