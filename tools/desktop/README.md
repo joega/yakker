@@ -1,4 +1,4 @@
-# Yakker desktop • Phase 4B
+# Yakker desktop • Phase 4C
 
 Gio is the native Linux desktop prototype. It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app stays unchanged.
@@ -19,10 +19,68 @@ Use `-data "$(mktemp -d)"` for a fresh test library. By default Gio shares
 the standalone CLI library under `$XDG_DATA_HOME/yakker-go` (normally
 `~/.local/share/yakker-go`).
 
+## Linux x86-64 AppImage
+
+The package build also uses curl, binutils and rsvg-convert. It checks hashes
+for appimagetool and the Type 2 runtime, builds and tests Gio, packages the
+executable and notices, extracts the result and tests launcher installation
+in an isolated data directory. Set `YAKKER_APPIMAGE_TOOLS` to a directory
+containing the pinned `appimagetool` and `runtime` for an offline packaging
+step. If a continuous download changes, verify the new upstream build before
+updating the hashes.
+
+```sh
+tools/desktop/appimage.sh
+cd build/desktop
+sha256sum -c Yakker-x86_64.AppImage.sha256
+./Yakker-x86_64.AppImage -expanded
+```
+
+Without FUSE, use `./Yakker-x86_64.AppImage --appimage-extract-and-run -expanded`.
+For a menu entry, keep the AppImage at a stable path and run it once with
+`-launcher install`. Repeat after moving it. Use `-launcher remove` to remove
+Yakker's menu entry and icon. The launcher starts the executable directly,
+so on a FUSE-less host you can instead extract once with `--appimage-extract`
+and run `squashfs-root/AppRun -launcher install` from a permanent location.
+
+The measured package is 8,129,016 bytes (7.75 MiB), including an 18,293,704-byte
+Gio executable. The highest imported glibc symbol is 2.34. The package still
+uses system EGL, Wayland and X11 client libraries including xkbcommon-x11,
+a working PulseAudio or ALSA output and system CA certificates. See
+`usr/share/doc/yakker` in the extracted image for linked libraries, module
+licenses, codec notices and station artwork credits.
+
+## Desktop controls and file dialogs
+
+The first Gio player on the session bus publishes `org.mpris.MediaPlayer2.Yakker`.
+Media controls can play, pause, stop, change stations, seek, adjust volume and
+read the title and playback state. They keep working on hidden workspaces.
+Omarchy's existing Yakker widget retains its own playback session. General
+MPRIS clients can control Gio independently.
+
+Browse and Save as use the XDG Desktop Portal for recording folders, clips
+and metadata backups. Choosing a path fills the field. Use the corresponding
+save, export or review action to proceed. Only local file URIs are accepted.
+Typed paths work without a portal. Show asks the desktop file manager to
+reveal a recording or clip over `org.freedesktop.FileManager1`.
+
+## Recording after closing the window
+
 **Closing the window stops locally owned recordings and schedule checks.**
-For background recording, start the following command first and leave it
-running. Launch the player in a second terminal with the same data root.
-Settings shows which process owns recording. No service is installed at login.
+Choose Settings → Storage → Run at login to opt into a systemd user service.
+Yakker copies the executable to the library's private background directory,
+enables a separate unit for that library and switches the window to the
+recorder socket. The original Omarchy service keeps its own name and data.
+The service follows your user login session. It does not wake a sleeping PC.
+
+Use Retry if the service is unavailable. After replacing the AppImage, choose
+Update recorder to refresh the copied executable. Disable login returns
+recording to the window. Ownership changes wait for an idle scheduler. Try
+again after active captures, pending recovery or shows due within three minutes.
+Disable the service before moving or deleting its library.
+
+On desktops without systemd, start the following command first and leave it
+running. Open the player in another terminal with the same data root.
 
 ```sh
 build/desktop/yakker-gio -recorder
@@ -76,6 +134,28 @@ A missing or malformed update preserves the last working palette. Only
 colours follow Omarchy. No desktop configuration is written. Theme overrides
 last for the session.
 
+## Phase 4C verification
+
+The packaged player ran under isolated Sway with software graphics, a private
+session bus, a local MP3 stream and timed silent output. Tests covered media
+controls while hidden, recording growth after closing the window, and Opus
+finalization. A separate native GTK portal test opened the folder picker.
+Service tests use a temporary home, simulated systemctl and a real copied
+recorder process. They exercise a failed start, retry, digest check, disable
+and schedule preservation. Hardware audio, FUSE mounting, login on a real
+systemd session and GNOME/KDE desktop behavior still need field tests.
+
+```sh
+# From the repository root, with a raw 128 kb/s MP3 fixture
+export YAKKER_MP3="$PWD/build/go-player/tone.mp3"
+dbus-run-session -- env YAKKER_TEST_BUS=1 tools/desktop/build.sh gio-test
+APPIMAGE_EXTRACT_AND_RUN=1 tools/desktop/smoke.sh build/desktop/Yakker-x86_64.AppImage
+```
+
+The smoke test needs Sway, swaymsg, Python 3, dbus-run-session and gdbus.
+Only set YAKKER_TEST_BUS inside a disposable bus. The portal test temporarily
+claims the desktop portal name there.
+
 ## Phase 4B checks and limits
 
 The stripped Linux amd64 build measured 16,418,184 bytes (15.66 MiB).
@@ -87,10 +167,8 @@ and Gio vet passed. The historical results below predate these changes.
 
 The prototype still uses system graphics libraries and stages CLI adapters
 in the build directory. Clip editing can hold about 22 MiB of decoded audio.
-Decoding and export can briefly block the window. Paths use text fields.
-Program titles depend on ICY metadata. MPRIS, the Quickshell session bridge,
-login service management, distribution packaging and toolkit notices remain
-open. Use `tools/desktop/build.sh gio fyne` to build both comparison targets.
+Decoding and export can briefly block the window. Program titles depend on
+ICY metadata. Use `tools/desktop/build.sh gio fyne` to build both comparison targets.
 
 ## Repeat the checks
 

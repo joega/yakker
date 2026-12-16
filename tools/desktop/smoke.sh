@@ -73,10 +73,59 @@ call "$player.PlayPause"
 check PlaybackStatus Playing
 call "$player.Stop"
 check PlaybackStatus Stopped
+# Exercise the same private recorder protocol the window uses.
+capture(){
+    python3 - "$work" "$1" <<'PYTHON'
+import json,socket,sys,time
+from pathlib import Path
+root=Path(sys.argv[1])
+path=next((root/"yakker-recording").glob("*.sock"))
+def request(action,**args):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(5)
+        sock.connect(str(path))
+        payload={"Version":1,"Request":{"Action":action,**args}}
+        sock.sendall(json.dumps(payload).encode()+b"\n")
+        data=json.load(sock.makefile())
+        if data["Error"]:
+            raise RuntimeError(data["Error"])
+        return data["Reply"]
+state=request("snapshot")["Snapshot"]
+folder=Path(state["settings"]["folder"])
+if sys.argv[2]=="start":
+    url="http://127.0.0.1:"+ (root/"port").read_text()+"/radio.mp3"
+    request("startRecording",Revision=state["revision"],Minutes=1,
+            Schedule=dict(stationId="fixture",stationName="Fixture",streamUrl=url,label="Background"))
+    for _ in range(100):
+        if any(f.stat().st_size>0 for f in folder.glob("*.partial")):
+            break
+        time.sleep(.1)
+    else:
+        raise RuntimeError("capture did not start")
+else:
+    part=next(folder.glob("*.partial"))
+    before=part.stat().st_size
+    for _ in range(100):
+        time.sleep(.1)
+        if part.stat().st_size>before:
+            break
+    else:
+        raise RuntimeError("capture stalled after window closed")
+    request("stopRecording",Revision=state["revision"],ID=state["recordings"][0]["id"])
+    for _ in range(100):
+        if any(f.stat().st_size>=before for f in folder.glob("*.opus")):
+            break
+        time.sleep(.1)
+    else:
+        raise RuntimeError("capture did not finalize")
+PYTHON
+}
+capture start
 swaymsg workspace 1 >/dev/null
 swaymsg '[title="^Yakker$"] kill' >/dev/null
 wait "$client"
 client=
 kill -0 "$owner"
+capture finish
 passed=yes
 echo "Passed window, recorder, local stream and hidden-workspace MPRIS checks"
