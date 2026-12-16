@@ -75,13 +75,7 @@ func probeOpus(ctx context.Context, path string) (recording.CaptureResult, error
 		if _, err := io.ReadFull(f, body); err != nil {
 			break
 		}
-		expected := le.Uint32(page[22:])
-		clear(page[22:26])
-		var crc uint32
-		for _, v := range page[:size] {
-			crc = crc<<8 ^ oggTable[byte(crc>>24)^v]
-		}
-		if expected != crc {
+		if !oggChecksum(page[:size]) {
 			break
 		}
 		if seq == 0 {
