@@ -262,6 +262,8 @@ type inputLine struct {
 }
 
 type controller struct {
+	incrementalLibrary bool
+	sentLibrary        *recording.Snapshot
 	cfg                Config
 	state              Status
 	stations           []Station
@@ -570,7 +572,16 @@ func (r *controller) publish() error {
 	r.state.UpdateHold = r.updateHold()
 	r.state.UpdateReady = time.Now().Before(r.updateUntil)
 	if r.writeErr == nil {
-		r.writeErr = r.output.Encode(r.state)
+		// Snapshots are replaced, never mutated, even for changes that
+		// do not advance Revision (a moved file or a failed service).
+		state := r.state
+		if r.incrementalLibrary && state.Recordings == r.sentLibrary {
+			state.Recordings = nil
+		}
+		r.writeErr = r.output.Encode(state)
+		if r.incrementalLibrary {
+			r.sentLibrary = r.state.Recordings
+		}
 	}
 	return r.writeErr
 }
@@ -696,6 +707,10 @@ func (r *controller) command(ctx context.Context, raw []byte) (bool, error) {
 				}
 			}
 		}
+		// Every configure establishes a new full baseline. Older clients
+		// continue to receive the complete library on every message.
+		r.incrementalLibrary = string(data["incrementalLibrary"]) == "true"
+		r.sentLibrary = nil
 		// Station IDs are unique across the current merged catalogue.
 		bufferChanged := window != r.cfg.DVRWindow
 		stationChanged := station["id"] != r.state.Station["id"]
