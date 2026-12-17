@@ -165,13 +165,16 @@ func (p *panel) chip(g C, id, label string, x, y, w int, selected bool, fn func(
 	})
 }
 func (p *panel) rows(g C, y int, entries []entry, empty string) {
-	if len(entries) == 0 {
+	p.lazyRows(g, y, len(entries), empty, func(i int) entry { return entries[i] })
+}
+func (p *panel) lazyRows(g C, y, count int, empty string, row func(int) entry) {
+	if count == 0 {
 		p.label(g, 26, y, width(g)-52, 38, 14, p.sub, false, empty)
 		return
 	}
 	at(g, 22, y, width(g)-39, height(g)-y-6, func(g C) {
-		material.List(p.th, &p.list).Layout(g, len(entries), func(g C, i int) D {
-			r := entries[i]
+		material.List(p.th, &p.list).Layout(g, count, func(g C, i int) D {
+			r := row(i)
 			x := width(g) - 10
 			for j := len(r.actions) - 1; j >= 0; j-- {
 				a := r.actions[j]
@@ -252,29 +255,75 @@ func (p *panel) filterRows(g C, y int, hint string) string {
 	p.field(g, &p.filter, 24, y, width(g)-48, hint)
 	return strings.ToLower(strings.TrimSpace(p.filter.Text()))
 }
-func (p *panel) recordings(g C, y int) {
-	q := p.filterRows(g, y, "Search recordings by show or station")
-	groups := map[string][]recording.Recording{}
-	var order []string
-	for _, r := range p.snapshot.Recordings {
-		key := r.ShowID
-		if key == "" {
-			key = r.ID
+
+// Snapshot rows are immutable. Keep singletons as subslices and copy only
+// multipart groups before sorting them in playback order.
+type recordingGroup struct {
+	key   string
+	parts []recording.Recording
+}
+type recordingRow struct{ group, part int }
+type recordingIndex struct {
+	snapshot        *recording.Snapshot
+	groups          []recordingGroup
+	query, expanded string
+	rows            []recordingRow
+}
+
+func (idx *recordingIndex) filter(snapshot *recording.Snapshot, q, expanded string) {
+	if idx.snapshot != snapshot {
+		*idx = recordingIndex{snapshot: snapshot, groups: make([]recordingGroup, 0, len(snapshot.Recordings))}
+		lookup := make(map[string]int, len(snapshot.Recordings))
+		for i, r := range snapshot.Recordings {
+			key := r.ShowID
+			if key == "" {
+				key = r.ID
+			}
+			if j, ok := lookup[key]; ok {
+				g := &idx.groups[j]
+				g.parts = append(g.parts, r)
+			} else {
+				lookup[key] = len(idx.groups)
+				idx.groups = append(idx.groups, recordingGroup{key, snapshot.Recordings[i : i+1 : i+1]})
+			}
 		}
-		if groups[key] == nil {
-			order = append(order, key)
+		for _, g := range idx.groups {
+			if len(g.parts) > 1 {
+				sortParts(g.parts)
+			}
 		}
-		groups[key] = append(groups[key], r)
+		idx.rows = make([]recordingRow, 0, len(idx.groups))
+	} else if idx.query == q && idx.expanded == expanded {
+		return
 	}
-	var rows []entry
-	for _, key := range order {
-		parts := groups[key]
-		sortParts(parts)
-		first := parts[0]
-		if !strings.Contains(strings.ToLower(first.Label+" "+first.StationName), q) {
+	idx.query, idx.expanded = q, expanded
+	idx.rows = idx.rows[:0]
+	for j, g := range idx.groups {
+		first := g.parts[0]
+		if q != "" && !strings.Contains(strings.ToLower(first.Label+" "+first.StationName), q) {
 			continue
 		}
-		if len(parts) > 1 {
+		if len(g.parts) > 1 {
+			idx.rows = append(idx.rows, recordingRow{j, -1})
+			if expanded != g.key {
+				continue
+			}
+		}
+		for i := range g.parts {
+			idx.rows = append(idx.rows, recordingRow{j, i})
+		}
+	}
+}
+func (p *panel) recordings(g C, y int) {
+	q := p.filterRows(g, y, "Search recordings by show or station")
+	idx := &p.libraryRows
+	idx.filter(p.snapshot, q, p.parts)
+	p.lazyRows(g, y+47, len(idx.rows), "No matching recordings. Record a station or schedule a show.", func(n int) entry {
+		row := idx.rows[n]
+		group := idx.groups[row.group]
+		key, parts, i := group.key, group.parts, row.part
+		if i < 0 {
+			first := parts[0]
 			actions := []option{{"Parts", func() {
 				if p.parts == key {
 					p.parts = ""
@@ -288,53 +337,48 @@ func (p *panel) recordings(g C, y int) {
 					break
 				}
 			}
-			rows = append(rows, entry{key, first.Label, fmt.Sprintf("%d parts   ·   %s", len(parts), first.StationName), first.StationID, actions})
-			if p.parts != key {
-				continue
-			}
+			return entry{key, first.Label, fmt.Sprintf("%d parts   ·   %s", len(parts), first.StationName), first.StationID, actions}
 		}
-		for i, r := range parts {
-			name := r.Label
-			if len(parts) > 1 {
-				name = fmt.Sprintf("Part %d   ·   %s", i+1, name)
-			}
-			meta := r.Status + "   ·   " + clock(frames(r.DurationSeconds))
-			if start, err := time.Parse(time.RFC3339Nano, r.StartedAt); err == nil {
-				if r.Status == "recording" {
-					meta = "Recording   ·   " + clock(frames(max(0, time.Since(start).Seconds())))
-				}
-				meta = start.Local().Format("Jan 2  15:04") + "   ·   " + meta
-			}
-			if r.Reason != "" {
-				meta += "   ·   " + r.Reason
-			}
-			var actions []option
+		r := parts[i]
+		name := r.Label
+		if len(parts) > 1 {
+			name = fmt.Sprintf("Part %d   ·   %s", i+1, name)
+		}
+		meta := r.Status + "   ·   " + clock(frames(r.DurationSeconds))
+		if start, err := time.Parse(time.RFC3339Nano, r.StartedAt); err == nil {
 			if r.Status == "recording" {
-				actions = append(actions, option{"Stop", func() { p.check(p.change("stop", r.ID)) }})
-			} else {
-				if r.Playable {
-					caption := "Listen"
-					if r.ResumePosition > 0 {
-						caption = "Resume"
-					}
-					actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }}, option{"Restart", func() { p.check(p.openSaved(func() error { return p.l.play(r.ID, true, false) })) }})
-				}
-				if r.Playable {
-					actions = append(actions, option{"Show", func() {
-						path, err := p.l.path(r.ID, false)
-						if err != nil {
-							p.check(err)
-							return
-						}
-						p.reveal(path)
-					}})
-				}
-				if p.l.deck.Head().ID != r.ID {
-					actions = append(actions, p.destructive(r.ID, "Delete", func() { p.check(p.change("delete-recording", r.ID, "confirm")) }))
-				}
+				meta = "Recording   ·   " + clock(frames(max(0, time.Since(start).Seconds())))
 			}
-			rows = append(rows, entry{r.ID, name, meta, r.StationID, actions})
+			meta = start.Local().Format("Jan 2  15:04") + "   ·   " + meta
 		}
-	}
-	p.rows(g, y+47, rows, "No matching recordings. Record a station or schedule a show.")
+		if r.Reason != "" {
+			meta += "   ·   " + r.Reason
+		}
+		var actions []option
+		if r.Status == "recording" {
+			actions = append(actions, option{"Stop", func() { p.check(p.change("stop", r.ID)) }})
+		} else {
+			if r.Playable {
+				caption := "Listen"
+				if r.ResumePosition > 0 {
+					caption = "Resume"
+				}
+				actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }}, option{"Restart", func() { p.check(p.openSaved(func() error { return p.l.play(r.ID, true, false) })) }})
+			}
+			if r.Playable {
+				actions = append(actions, option{"Show", func() {
+					path, err := p.l.path(r.ID, false)
+					if err != nil {
+						p.check(err)
+						return
+					}
+					p.reveal(path)
+				}})
+			}
+			if p.l.deck.Head().ID != r.ID {
+				actions = append(actions, p.destructive(r.ID, "Delete", func() { p.check(p.change("delete-recording", r.ID, "confirm")) }))
+			}
+		}
+		return entry{r.ID, name, meta, r.StationID, actions}
+	})
 }

@@ -40,3 +40,20 @@ func BenchmarkRecordingRows(b *testing.B) {
 		})
 	}
 }
+
+func TestRecordingIndex(t *testing.T) {
+	s := &recording.Snapshot{Recordings: []recording.Recording{{ID: "b", ShowID: "s", Label: "News"}, {ID: "a", ShowID: "s", Label: "News"}, {ID: "c", Label: "Sports"}}}
+	var idx recordingIndex
+	idx.filter(s, "", "")
+	if len(idx.rows) != 2 || idx.groups[0].parts[0].ID != "a" || s.Recordings[0].ID != "b" {
+		t.Fatal(idx)
+	}
+	idx.filter(s, "news", "s")
+	if len(idx.rows) != 3 || idx.rows[0].part != -1 || idx.rows[2].part != 1 {
+		t.Fatal(idx)
+	}
+	idx.filter(&recording.Snapshot{}, "news", "s")
+	if len(idx.rows) != 0 {
+		t.Fatal("stale rows")
+	}
+}

@@ -220,14 +220,36 @@ func managedName(id, name string) bool { return name == id+".opus" || name == id
 // OpenRoot anchors operations to the retained folder. A final symlink is never
 // accepted as audio, even when its target is also inside that folder.
 func managedInfo(r entry) (os.FileInfo, string, error) {
+	var scan folderScan
+	defer scan.close()
+	return scan.info(r)
+}
+
+// Keep at most one anchored directory open, and only for this scan.
+type folderScan struct {
+	path string
+	root *os.Root
+}
+
+func (s *folderScan) close() {
+	if s.root != nil {
+		s.root.Close()
+		s.root = nil
+	}
+}
+func (s *folderScan) info(r entry) (os.FileInfo, string, error) {
 	if r.Filename == "" || !managedName(r.ID, r.Filename) || !filepath.IsAbs(r.Folder) {
 		return nil, "", errors.New("recording has no managed audio file")
 	}
-	root, err := os.OpenRoot(r.Folder)
-	if err != nil {
-		return nil, "", errors.New("recording folder is unavailable")
+	if s.root == nil || s.path != r.Folder {
+		s.close()
+		root, err := os.OpenRoot(r.Folder)
+		if err != nil {
+			return nil, "", errors.New("recording folder is unavailable")
+		}
+		s.root, s.path = root, r.Folder
 	}
-	defer root.Close()
+	root := s.root
 	info, err := root.Lstat(r.Filename)
 	if errors.Is(err, os.ErrNotExist) && r.Filename == r.ID+".partial" {
 		info, err = root.Lstat(r.ID + ".opus")

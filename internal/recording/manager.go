@@ -271,7 +271,7 @@ func (m *Manager) writable(revision int64) error {
 func (m *Manager) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := Snapshot{Revision: m.state.Revision, Settings: m.state.Settings, Schedules: []Schedule{}, Recordings: []Recording{}, Available: !m.readOnly && !m.closed && m.dependencyError == "", Error: m.err, ActiveCount: len(m.jobs), LocalTimezone: machineTimezone()}
+	s := Snapshot{Revision: m.state.Revision, Settings: m.state.Settings, Schedules: []Schedule{}, Recordings: make([]Recording, 0, len(m.state.Recordings)), Available: !m.readOnly && !m.closed && m.dependencyError == "", Error: m.err, ActiveCount: len(m.jobs), LocalTimezone: machineTimezone()}
 	m.refreshReadinessLocked(m.config.Now())
 	s.SchedulerReadiness, s.SleepProtection = m.schedulerReadiness, m.sleepStatusLocked()
 	s.SleepProtectionEnabled = m.sleepEnabled
@@ -290,13 +290,15 @@ func (m *Manager) Snapshot() Snapshot {
 		r.Weekdays = append([]int{}, r.Weekdays...)
 		s.Schedules = append(s.Schedules, preview(r, m.config.Now()))
 	}
+	var scan folderScan
+	defer scan.close()
 	showIDs := recordingShowIDs(m.state.Recordings)
 	for _, r := range m.state.Recordings {
 		rec := r.Recording
 		rec.Bookmarks = append([]Bookmark(nil), rec.Bookmarks...)
 		rec.ShowID = showIDs[r.ID]
 		rec.Playable = false
-		if info, _, err := managedInfo(r); err == nil {
+		if info, _, err := scan.info(r); err == nil {
 			rec.Bytes = info.Size()
 			s.UsedBytes += info.Size()
 			rec.Playable = r.Status != "recording" && r.DurationSeconds > 0 && info.Size() > 0

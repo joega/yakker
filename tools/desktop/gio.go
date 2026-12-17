@@ -30,13 +30,14 @@ func (p *panel) post(fn func()) {
 }
 
 type panel struct {
-	lastFrame  time.Time
-	endNotices func()
-	changing   bool
-	handoff    sync.WaitGroup
-	ui         sync.Mutex
-	events     chan func()
-	choosing   bool
+	libraryRows recordingIndex
+	lastFrame   time.Time
+	endNotices  func()
+	changing    bool
+	handoff     sync.WaitGroup
+	ui          sync.Mutex
+	events      chan func()
+	choosing    bool
 	*session
 	preferences
 	settings  *settingsForm
