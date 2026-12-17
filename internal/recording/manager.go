@@ -41,6 +41,7 @@ type activeJob struct {
 }
 
 type Manager struct {
+	order                  snapshotOrder
 	mu                     sync.Mutex
 	config                 Config
 	state                  diskState
@@ -292,11 +293,12 @@ func (m *Manager) Snapshot() Snapshot {
 	}
 	var scan folderScan
 	defer scan.close()
-	showIDs := recordingShowIDs(m.state.Recordings)
-	for _, r := range m.state.Recordings {
+	m.order.update(m.state.Recordings)
+	for _, i := range m.order.indices {
+		r := m.state.Recordings[i]
 		rec := r.Recording
 		rec.Bookmarks = append([]Bookmark(nil), rec.Bookmarks...)
-		rec.ShowID = showIDs[r.ID]
+		rec.ShowID = m.order.shows[i]
 		rec.Playable = false
 		if info, _, err := scan.info(r); err == nil {
 			rec.Bytes = info.Size()
@@ -323,17 +325,6 @@ func (m *Manager) Snapshot() Snapshot {
 	}
 	sort.SliceStable(s.Clips, func(i, j int) bool {
 		return parseTime(s.Clips[i].CreatedAt).After(parseTime(s.Clips[j].CreatedAt))
-	})
-	sort.SliceStable(s.Recordings, func(i, j int) bool {
-		a, b := s.Recordings[i], s.Recordings[j]
-		ta, tb := a.StartedAt, b.StartedAt
-		if ta == "" {
-			ta = a.PlannedStart
-		}
-		if tb == "" {
-			tb = b.PlannedStart
-		}
-		return parseTime(ta).After(parseTime(tb))
 	})
 	return s
 }

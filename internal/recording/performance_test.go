@@ -47,3 +47,22 @@ func TestNoticeBaseline(t *testing.T) {
 		t.Fatal("removing final recording must clear baseline")
 	}
 }
+
+func TestSnapshotOrderInvalidation(t *testing.T) {
+	m := Manager{config: Config{Now: time.Now}}
+	m.state.Recordings = []entry{{Recording: Recording{ID: "a"}}, {Recording: Recording{ID: "b"}}}
+	first := m.Snapshot()
+	if first.Recordings[0].ID != "a" {
+		t.Fatal("unstable order")
+	}
+	m.state.Recordings[1].StartedAt = "2026-01-01T00:00:00Z"
+	m.state.Recordings[1].ParentID = "a"
+	next := m.Snapshot()
+	if next.Recordings[0].ID != "b" || next.Recordings[0].ShowID != next.Recordings[1].ShowID {
+		t.Fatal("stale order or part group")
+	}
+	m.state.Recordings[0].ResumePosition = 12
+	if m.Snapshot().Recordings[1].ResumePosition != 12 {
+		t.Fatal("progress was cached")
+	}
+}

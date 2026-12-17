@@ -222,7 +222,11 @@ func managedName(id, name string) bool { return name == id+".opus" || name == id
 func managedInfo(r entry) (os.FileInfo, string, error) {
 	var scan folderScan
 	defer scan.close()
-	return scan.info(r)
+	info, name, err := scan.info(r)
+	if err != nil {
+		return nil, "", err
+	}
+	return info, filepath.Join(r.Folder, name), nil
 }
 
 // Keep at most one anchored directory open, and only for this scan.
@@ -263,7 +267,7 @@ func (s *folderScan) info(r entry) (os.FileInfo, string, error) {
 	if !info.Mode().IsRegular() {
 		return nil, "", errors.New("recording file is not a regular file")
 	}
-	return info, filepath.Join(r.Folder, r.Filename), nil
+	return info, r.Filename, nil
 }
 
 func removeManaged(r entry) error {

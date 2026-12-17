@@ -90,7 +90,12 @@ func (r *controller) pollRecorder() bool {
 		// Moved clip files can change availability without a recorder event.
 		r.refreshRecordings()
 	}
-	return mode != r.state.BackgroundRecording || refresh != r.state.BackgroundRefresh || !reflect.DeepEqual(previous, r.state.Recordings)
+	changed := mode != r.state.BackgroundRecording || refresh != r.state.BackgroundRefresh || !reflect.DeepEqual(previous, r.state.Recordings)
+	if !changed {
+		// Preserve identity so the next position tick stays incremental.
+		r.state.Recordings = previous
+	}
+	return changed
 }
 
 func (r *controller) refreshRecordings() {
