@@ -17,6 +17,8 @@ parser.add_argument("binary", type=Path)
 parser.add_argument("fixture", type=Path)
 parser.add_argument("--seconds", type=int, default=8*3600)
 parser.add_argument("--drop", type=int, default=900)
+parser.add_argument("--live-only", action="store_true",
+                    help="measure live-only playback and exercise temporary rewind near the end")
 args = parser.parse_args()
 audio = args.fixture.read_bytes()
 assert 31000 <= len(audio) <= 33500 and args.seconds >= 60 and args.drop >= 15
@@ -66,6 +68,12 @@ def monitor(player):
     checks = 0
     next_check = min(30, args.seconds/3)
     next_visible = args.seconds-12
+    paused = False
+    pause_at = None
+    if args.live_only:
+        assert args.seconds >= 120
+        pause_at = args.seconds-55
+        next_check = args.seconds-35
     hidden = False
     with selectors.DefaultSelector() as ready:
         ready.register(player.stdout, selectors.EVENT_READ)
@@ -89,7 +97,7 @@ def monitor(player):
             if rendered > played:
                 played = rendered
                 last = elapsed
-            if elapsed-last > 20 or elapsed-last_input > 20:
+            if (not paused and elapsed-last > 20) or elapsed-last_input > 20:
                 raise RuntimeError("playback or ingestion stalled")
             if elapsed >= 10 and not hidden and elapsed < next_visible:
                 sp.run(["swaymsg", "workspace", "2"], check=True, stdout=sp.DEVNULL)
@@ -97,7 +105,21 @@ def monitor(player):
             if elapsed >= next_visible and hidden:
                 sp.run(["swaymsg", "workspace", "1"], check=True, stdout=sp.DEVNULL)
                 hidden = False
+            if pause_at is not None and elapsed >= pause_at:
+                command("Pause")
+                paused = True
+                pause_at = None
+                log(before_pause=True, duration=round(elapsed, 1), cpu=round(100*(ticks-cpu)/elapsed, 2),
+                    rss=round(rss, 1), pss=round(pss, 1))
             if elapsed >= next_check and elapsed < next_visible:
+                if args.live_only:
+                    assert end-cursor > 12, "temporary pause did not retain audio"
+                    command("Play")
+                    paused = False
+                    last = elapsed
+                    command("Seek", "1800000000")
+                    # Allow the desktop loop to publish the new position.
+                    time.sleep(1)
                 command("Seek", "-10000000")
                 next_check += 1800
                 checks += 1
@@ -114,7 +136,8 @@ def monitor(player):
             if elapsed >= args.seconds:
                 break
     assert checks and not pending and not hidden
-    assert played >= .94*elapsed-5 and received >= .94*elapsed-5
+    listening = elapsed - (20 if args.live_only else 0)
+    assert played >= .94*listening-5 and received >= .94*elapsed-5
     assert len(connections) >= max(1, int(elapsed/(args.drop+5)))
     command("Stop")
     sp.run(["swaymsg", f"[pid={player.pid}] kill"], check=True, stdout=sp.DEVNULL)
@@ -122,6 +145,14 @@ def monitor(player):
     log(passed=True, duration=round(elapsed, 1), checks=checks, peak_rss=round(peak, 1),
         connections=len(connections), rendered=round(played, 1))
 
+
+if args.live_only:
+    data = Path(os.environ["XDG_DATA_HOME"])
+    assert data.parent == Path.home() and not data.is_symlink()
+    library = data / "yakker-go"
+    library.mkdir(parents=True, exist_ok=True)
+    with (library / "desktop.json").open("x") as f:
+        json.dump({"Buffer": -1}, f)
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
