@@ -116,3 +116,17 @@ func TestClipBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestAsyncCompletionOrdering(t *testing.T) {
+	b := &testLibrary{}
+	l := listener{backend: b, asyncProgress: true, pending: []string{"first", "second"}}
+	if err := l.checkpoint(false); err != nil || l.writing == nil {
+		t.Fatal(err)
+	}
+	if err := l.stop(); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.writes) != 2 || b.writes[0].ID != "first" || b.writes[1].ID != "second" || !b.writes[1].Completed {
+		t.Fatal(b.writes)
+	}
+}

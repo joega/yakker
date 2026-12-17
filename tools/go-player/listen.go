@@ -70,7 +70,10 @@ func (l *listener) checkpoint(force bool) error {
 		return nil
 	}
 	l.pending = append(l.pending, ids...)
-	if !force && l.asyncProgress && (len(l.pending) > 0 || h.ID != "" && !h.Completed && (h.ID != l.last.ID || h.Frame != l.last.Frame && time.Since(l.saved) >= 5*time.Second)) {
+	if !force && l.asyncProgress {
+		if len(l.pending) == 0 && !l.progressDue(h, false) {
+			return nil
+		}
 		// The next checkpoint joins this write before touching pending/last/saved.
 		// Capture the backend so a service replacement cannot redirect this write.
 		done := make(chan error, 1)
@@ -81,21 +84,23 @@ func (l *listener) checkpoint(force bool) error {
 	}
 	return l.flushProgress(l.backend, h, force)
 }
+func (l *listener) progressDue(h engine.Playhead, force bool) bool {
+	if h.ID == "" || h.Completed {
+		return false
+	}
+	if h.ID != l.last.ID {
+		return true
+	}
+	return h.Frame != l.last.Frame && (force || time.Since(l.saved) >= 5*time.Second)
+}
 func (l *listener) flushProgress(backend recording.Backend, h engine.Playhead, force bool) error {
-
 	for len(l.pending) > 0 {
 		if err := saveProgress(backend, l.pending[0], 0, true); err != nil {
 			return err
 		}
 		l.pending = l.pending[1:]
 	}
-	if h.ID == "" || h.Completed {
-		return nil
-	}
-	if h.ID == l.last.ID && h.Frame == l.last.Frame {
-		return nil
-	}
-	if !force && h.ID == l.last.ID && time.Since(l.saved) < 5*time.Second {
+	if !l.progressDue(h, force) {
 		return nil
 	}
 	if err := saveProgress(backend, h.ID, h.Frame, false); err != nil {

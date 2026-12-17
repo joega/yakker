@@ -3,8 +3,9 @@
 package main
 
 import (
-	"github.com/joega/yakker/internal/recording"
 	"time"
+
+	"github.com/joega/yakker/internal/recording"
 )
 
 type refreshResult struct {
