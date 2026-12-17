@@ -85,6 +85,7 @@ func (s *session) start(live bool) error {
 		return err
 	}
 	s.p = p
+	p.SetLiveOnly(s.liveOnly)
 	if s.waveform {
 		p.EnableWaveform()
 	}
@@ -153,6 +154,7 @@ func (s *session) toggle() error {
 	if s.liveOnly && s.paused {
 		_, s.historyFloor, _ = s.p.Stats()
 		s.liveOnly = false
+		s.p.SetLiveOnly(false)
 	}
 	return nil
 }
@@ -163,6 +165,7 @@ func (s *session) live() error {
 	s.p.Live()
 	if s.bufferMinutes == -1 {
 		s.liveOnly = true
+		s.p.SetLiveOnly(true)
 	}
 	s.paused = false
 	return nil

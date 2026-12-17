@@ -68,6 +68,8 @@ type Player struct {
 	reader              reader
 	end, cursor, played int64
 	paused, muted       bool
+	liveOnly, deferred  bool
+	floor               int64
 	volume              int
 }
 
@@ -117,29 +119,71 @@ func (p *Player) Append(samples []int16) error {
 			break
 		}
 		p.filled = 0
-		pkt := &p.encoded
-		rc := C.opus_encode(p.encoder, (*C.opus_int16)(unsafe.Pointer(&p.pending[0])), block, (*C.uchar)(&pkt[0]), C.opus_int32(len(pkt)))
-		if rc < 0 {
-			return opusError(rc)
+		p.mu.Lock()
+		// Keep a short PCM runway in live-only mode. If input bursts ahead
+		// of playback, retain the backlog rather than dropping unheard audio.
+		if p.liveOnly && !p.paused && p.end+block-p.cursor <= recent-preroll*block {
+			if !p.deferred {
+				clear(p.packets.pages)
+				p.reader.index = -1
+				p.deferred = true
+			}
+			p.floor = max(0, p.end+block-recent+preroll*block)
+			p.publishBlock()
+			p.mu.Unlock()
+			continue
 		}
-		if int(rc) != len(pkt) {
-			return errors.New("unexpected Opus packet size")
+		deferred, end := p.deferred, p.end
+		p.mu.Unlock()
+		if deferred {
+			// Only this producer writes tail. Fill all needed decoder preroll
+			// before publishing a frame that would overwrite an older PCM block.
+			for pos := max(0, end-recent); pos < end; pos += block {
+				if err := p.encodeBlock(pos, p.tail[2*(pos%recent):]); err != nil {
+					return err
+				}
+			}
+		}
+		if err := p.encodeBlock(end, p.pending[:]); err != nil {
+			return err
 		}
 		p.mu.Lock()
-		idx := (p.end / block) % p.packets.slots
-		if p.packets.pages[idx/pageSize] == nil {
-			p.packets.pages[idx/pageSize] = new([pageSize]packet)
-		}
-		*p.packets.at(idx) = *pkt
-		if p.peaks != nil {
-			p.peaks[idx] = Peak(p.pending[:])
-		}
-		copy(p.tail[(p.end%recent)*2:], p.pending[:])
-		p.end += block
-		p.cursor = max(p.cursor, p.first())
+		p.deferred = false
+		p.publishBlock()
 		p.mu.Unlock()
 	}
 	return nil
+}
+
+// SetLiveOnly permits discarding played audio until a pause. It never
+// changes the configured rewind capacity or the quality of retained audio.
+func (p *Player) SetLiveOnly(v bool) { p.mu.Lock(); p.liveOnly = v; p.mu.Unlock() }
+
+func (p *Player) encodeBlock(pos int64, pcm []int16) error {
+	pkt := &p.encoded
+	rc := C.opus_encode(p.encoder, (*C.opus_int16)(unsafe.Pointer(&pcm[0])), block, (*C.uchar)(&pkt[0]), C.opus_int32(len(pkt)))
+	if rc < 0 {
+		return opusError(rc)
+	}
+	if int(rc) != len(pkt) {
+		return errors.New("unexpected Opus packet size")
+	}
+	p.mu.Lock()
+	idx := (pos / block) % p.packets.slots
+	if p.packets.pages[idx/pageSize] == nil {
+		p.packets.pages[idx/pageSize] = new([pageSize]packet)
+	}
+	*p.packets.at(idx) = *pkt
+	p.mu.Unlock()
+	return nil
+}
+func (p *Player) publishBlock() {
+	if p.peaks != nil {
+		p.peaks[(p.end/block)%p.packets.slots] = Peak(p.pending[:])
+	}
+	copy(p.tail[(p.end%recent)*2:], p.pending[:])
+	p.end += block
+	p.cursor = max(p.cursor, p.first())
 }
 
 type reader struct {
@@ -183,7 +227,7 @@ func (r *reader) read(at func(int64) *packet, position int64) ([]int16, error) {
 	return r.pcm[position%block*2:], nil
 }
 
-func (p *Player) first() int64 { return max(0, p.end-p.capacity) }
+func (p *Player) first() int64 { return max(p.floor, p.end-p.capacity) }
 func (p *Player) Render(out []byte) {
 	clear(out)
 	p.mu.Lock()

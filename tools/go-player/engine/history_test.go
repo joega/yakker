@@ -163,3 +163,45 @@ func TestHistoryGrowsOnDemand(t *testing.T) {
 		t.Fatal("page boundary", err)
 	}
 }
+
+func TestLiveOnlyDefersEncoding(t *testing.T) {
+	p := newTestPlayer(t, 8)
+	p.SetLiveOnly(true)
+	out := make([]byte, Rate*4)
+	for range 12 {
+		feed(t, p, 1)
+		p.Render(out)
+	}
+	for _, page := range p.packets.pages {
+		if page != nil {
+			t.Fatal("retained played history")
+		}
+	}
+	p.Pause(true)
+	p.SetLiveOnly(false)
+	feed(t, p, 5)
+	p.Pause(false)
+	p.Render(out)
+	if end, pos, _ := p.Stats(); end != 17*Rate || pos != 13*Rate {
+		t.Fatal(end, pos)
+	}
+	if v := int16(binary.LittleEndian.Uint16(out[20*4:])); math.Abs(float64(v-tone(20))) > 1800 {
+		t.Fatal("lost pause boundary", v)
+	}
+	p.Live()
+	p.SetLiveOnly(true)
+	feed(t, p, 1)
+	for _, page := range p.packets.pages {
+		if page != nil {
+			t.Fatal("temporary rewind retained")
+		}
+	}
+	feed(t, p, 4)
+	if _, pos, _ := p.Stats(); pos != 17*Rate-Rate/8 {
+		t.Fatal("dropped unheard burst", pos)
+	}
+	p.Render(out)
+	if _, pos, _ := p.Stats(); pos != 18*Rate-Rate/8 {
+		t.Fatal("failed to play backlog")
+	}
+}

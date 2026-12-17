@@ -6,6 +6,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,7 +19,22 @@ type environment struct {
 	network string
 }
 
+// Playback and the local recorder poll independently. Share successful
+// probes briefly without sharing callbacks or masking a wall-clock jump.
+var addresses struct {
+	sync.Mutex
+	at  time.Time
+	key string
+}
+
 func networkKey() (string, error) {
+	addresses.Lock()
+	defer addresses.Unlock()
+	now := time.Now().Round(0)
+	if elapsed := now.Sub(addresses.at); elapsed >= 0 && elapsed < 500*time.Millisecond {
+		return addresses.key, nil
+	}
+
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return "", err
@@ -30,7 +46,8 @@ func networkKey() (string, error) {
 		}
 	}
 	slices.Sort(keys)
-	return strings.Join(keys, ","), nil
+	addresses.at, addresses.key = now, strings.Join(keys, ",")
+	return addresses.key, nil
 }
 
 func (e *environment) check(now time.Time, key string, err error) (wake, changed bool) {
