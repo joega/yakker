@@ -17,6 +17,7 @@ static void reset_decoder(OpusDecoder *d) { opus_decoder_ctl(d, OPUS_RESET_STATE
 import "C"
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -203,8 +204,10 @@ func (p *Player) Render(out []byte) {
 		}
 		n := min(int64(len(pcm)/2), int64(len(out)/4), p.end-p.cursor)
 		if !p.muted {
+			dst := out[:4*n]
+			gain := int32(p.volume)
 			for i, v := range pcm[:2*n] {
-				binary.LittleEndian.PutUint16(out[2*i:], uint16(int(v)*p.volume/100))
+				binary.LittleEndian.PutUint16(dst[2*i:], uint16(int32(v)*gain/100))
 			}
 		}
 		out = out[4*n:]
@@ -251,48 +254,12 @@ func (p *Player) clipAt(frames, end int64) ([]int16, error) {
 	if frames <= 0 || frames > 120*Rate {
 		return nil, errors.New("clip must be at most 120 seconds")
 	}
-	pcm := make([]int16, frames*2)
-	p.mu.Lock()
 	if end < 0 {
-		end = p.cursor
+		_, end, _ = p.Stats()
 	}
-	if end > p.end {
-		p.mu.Unlock()
-		return nil, errors.New("clip extends beyond live audio")
-	}
-	start := end - frames
-	if start < p.first() {
-		p.mu.Unlock()
-		return nil, errors.New("insufficient audio before playhead")
-	}
-	split := min(end, max(start, p.end-recent))
-	if split < end {
-		dst := pcm[(split-start)*2:]
-		n := copy(dst, p.tail[split%recent*2:])
-		copy(dst[n:], p.tail[:])
-	}
-	if split == start {
-		p.mu.Unlock()
-		return pcm, nil
-	}
-	base := max(0, (start+p.delay)/block-preroll)
-	snapshot := make([]packet, (split-1+p.delay)/block+1-base)
-	for i := range snapshot {
-		snapshot[i] = *p.packets.at(base + int64(i))
-	}
-	p.mu.Unlock()
-	var r reader
-	if err := r.init(); err != nil {
+	a, err := p.Freeze(end-frames, end)
+	if err != nil {
 		return nil, err
 	}
-	defer r.close()
-	for pos := start; pos < split; {
-		data, err := r.read(func(i int64) *packet { return &snapshot[i-base] }, pos+p.delay)
-		if err != nil {
-			return nil, err
-		}
-		n := copy(pcm[(pos-start)*2:(split-start)*2], data)
-		pos += int64(n / 2)
-	}
-	return pcm, nil
+	return a.Samples(context.Background(), 0, frames)
 }

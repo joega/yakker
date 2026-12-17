@@ -39,8 +39,16 @@ func (p *Player) WaveformFrom(bins []uint16, startFrame int64) {
 	count := int(p.end/block - first)
 	for i := range bins {
 		start, end := i*count/len(bins), (i+1)*count/len(bins)
-		for j := start; j < max(start+1, end); j++ {
-			bins[i] = max(bins[i], p.peaks[(first+int64(j))%int64(len(p.peaks))])
+		offset := int((first + int64(start)) % int64(len(p.peaks)))
+		size := max(1, end-start)
+		n := min(len(p.peaks)-offset, size)
+		var peak uint16
+		for _, v := range p.peaks[offset : offset+n] {
+			peak = max(peak, v)
 		}
+		for _, v := range p.peaks[:size-n] {
+			peak = max(peak, v)
+		}
+		bins[i] = peak
 	}
 }

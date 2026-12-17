@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -30,6 +31,8 @@ func (p *panel) post(fn func()) {
 }
 
 type panel struct {
+	peakCache   peakCache
+	cutCancel   context.CancelFunc
 	libraryRows recordingIndex
 	lastFrame   time.Time
 	endNotices  func()
@@ -467,6 +470,7 @@ func (p *panel) checkSleep() {
 		}
 		p.l.preview.set(nil)
 		if p.cut != nil {
+			p.cut.previewID++
 			p.cut.loop = false
 		}
 	}

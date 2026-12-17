@@ -6,6 +6,8 @@ import (
 	"context"
 	"io"
 	"math"
+	"os"
+	"sync"
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -27,6 +29,46 @@ func (w *savedWave) stop() {
 	}
 	*w = savedWave{}
 }
+
+// Cache a small number of completed waveforms, never an open reader.
+type peakEntry struct {
+	file   os.FileInfo
+	length int64
+	peaks  []uint16
+}
+type peakCache struct {
+	mu    sync.Mutex
+	slots [8]peakEntry
+	next  int
+}
+
+func (c *peakCache) load(ctx context.Context, path string, length int64) []uint16 {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	same := func(other os.FileInfo) bool {
+		return other != nil && os.SameFile(info, other) && info.ModTime() == other.ModTime() && info.Size() == other.Size()
+	}
+	c.mu.Lock()
+	for _, slot := range c.slots {
+		if slot.length == length && same(slot.file) {
+			c.mu.Unlock()
+			return slot.peaks
+		}
+	}
+	c.mu.Unlock()
+	peaks := savedPeaks(ctx, path, length)
+	after, err := os.Stat(path)
+	if ctx.Err() != nil || err != nil || !same(after) || len(peaks) == 0 {
+		return nil
+	}
+	c.mu.Lock()
+	c.slots[c.next] = peakEntry{info, length, peaks}
+	c.next = (c.next + 1) % len(c.slots)
+	c.mu.Unlock()
+	return peaks
+}
 func savedPeaks(ctx context.Context, path string, length int64) []uint16 {
 	f, err := engine.OpenSaved(path, length)
 	if err != nil {
@@ -42,7 +84,7 @@ func savedPeaks(ctx context.Context, path string, length int64) []uint16 {
 		n, err := f.ReadPCM(pcm[:2*min(limit-pos, int64(len(pcm)/2))])
 		peaks[index] = max(peaks[index], engine.Peak(pcm[:2*n]))
 		pos += int64(n)
-		if err == io.EOF {
+		if err == io.EOF && pos == length {
 			break
 		}
 		if err != nil || n == 0 {
@@ -63,12 +105,18 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 		w.stop()
 		w.id = h.ID
 		if h.ID != "" {
-			if path, err := p.l.path(h.ID, p.l.clip); err == nil {
-				ctx, cancel := context.WithCancel(p.ctx)
-				out := make(chan []uint16, 1)
-				w.cancel, w.result = cancel, out
-				go func() { out <- savedPeaks(ctx, path, h.Length) }()
-			}
+			worker := listener{backend: p.l.backend, clip: p.l.clip}
+			ctx, cancel := context.WithCancel(p.ctx)
+			out := make(chan []uint16, 1)
+			w.cancel, w.result = cancel, out
+			go func() {
+				path, err := worker.path(h.ID, worker.clip)
+				if err != nil {
+					out <- nil
+					return
+				}
+				out <- p.peakCache.load(ctx, path, h.Length)
+			}()
 		}
 	}
 	if h.ID != "" {

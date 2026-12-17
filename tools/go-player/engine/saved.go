@@ -18,6 +18,7 @@ import (
 // Only page offsets and granules are indexed. PCM stays bounded even for
 // a 12-hour show. The caller supplies the validated length from the library.
 type SavedFile struct {
+	capture     *FrozenAudio
 	f           *os.File
 	dec         *C.OpusDecoder
 	serial      uint32
@@ -154,6 +155,13 @@ func (s *SavedFile) packet() error {
 	if size == 0 || size > len(s.body) {
 		return errPage
 	}
+	if a := s.capture; a != nil {
+		if len(a.packets)+size > 12<<20 || len(a.sizes) >= 65536 {
+			return errPage
+		}
+		a.packets = append(a.packets, s.body[:size]...)
+		a.sizes = append(a.sizes, uint16(size))
+	}
 	n := C.opus_decode(s.dec, (*C.uchar)(&s.body[0]), C.opus_int32(size), (*C.opus_int16)(unsafe.Pointer(&s.pcm[0])), 5760, 0)
 	if n < 0 {
 		return opusError(n)
@@ -184,6 +192,9 @@ func (s *SavedFile) SeekFrames(frame int64) error {
 	s.laces, s.pending = nil, nil
 	s.next = seq
 	s.position = s.index[seq].granule - s.skip
+	if s.capture != nil {
+		s.capture.skip = frame - s.position
+	}
 	for s.position < frame {
 		if err := s.packet(); err != nil {
 			return err

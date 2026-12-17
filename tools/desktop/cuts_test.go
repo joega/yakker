@@ -92,3 +92,26 @@ func TestCutRoundTrip(t *testing.T) {
 		t.Fatal("unlisting deleted audio")
 	}
 }
+
+func TestCancelledCutDoesNotReopen(t *testing.T) {
+	p := testPanel(t)
+	player, err := engine.New(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer player.Close()
+	p.p = player
+	p.events = make(chan func(), 2)
+	if err = player.Append(make([]int16, 2*sampleRate)); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.prepareCut(); err != nil {
+		t.Fatal(err)
+	}
+	p.closeCut()
+	p.handoff.Wait()
+	(<-p.events)()
+	if p.cut != nil {
+		t.Fatal("stale cut opened")
+	}
+}

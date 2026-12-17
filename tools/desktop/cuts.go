@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -19,7 +20,11 @@ import (
 // Freeze a bounded window so the incoming stream cannot move either marker.
 // Frame offsets are relative to this immutable snapshot until export.
 type cutEditor struct {
-	pcm                   []int16
+	ctx                   context.Context
+	audio                 *engine.FrozenAudio
+	detail                []uint16
+	saving                bool
+	previewID             int
 	source                recording.Clip
 	base, in, out, cursor int64
 	end                   bool
@@ -30,18 +35,30 @@ type cutEditor struct {
 	bars                  []uint16
 }
 
-func (p *panel) beginCut() {
-	if err := p.prepareCut(); err != nil {
-		p.check(err)
-		return
-	}
-	if !p.expanded {
-		p.expandForEditor()
-	}
-	p.status = ""
-}
+func (p *panel) beginCut()        { p.check(p.prepareCut()) }
 func (p *panel) expandForEditor() { p.expanded = true; p.resize() }
+
+// UI state is captured before dispatch. Only the desktop loop can publish a
+// result. Tests without an event loop run the same work synchronously.
+func (p *panel) cutWork(work func() error, finish func(error)) error {
+	if p.events == nil {
+		err := work()
+		finish(err)
+		return err
+	}
+	p.handoff.Add(1)
+	go func() {
+		defer p.handoff.Done()
+		err := work()
+		p.post(func() { finish(err) })
+	}()
+	return nil
+}
+
 func (p *panel) prepareCut() error {
+	if p.cutCancel != nil {
+		return nil
+	}
 	if p.p == nil {
 		return errors.New("start playback before making a clip")
 	}
@@ -62,60 +79,97 @@ func (p *panel) prepareCut() error {
 	c := &cutEditor{base: base, cursor: pos - base}
 	c.out = max(sampleRate/2, c.cursor)
 	c.in = max(0, c.out-30*sampleRate)
-	if h.ID == "" {
-		pcm, err := p.p.ClipRange(base, limit)
-		if err != nil {
-			return err
-		}
-		c.pcm = pcm
-		c.source.StationName = p.r.current.Name
-	} else {
-		path, err := p.l.path(h.ID, p.l.clip)
-		if err != nil {
-			return err
-		}
-		file, err := engine.OpenSaved(path, h.Length)
-		if err != nil {
-			return err
-		}
-		defer file.Close()
-		if err = file.SeekFrames(base); err != nil {
-			return err
-		}
-		c.pcm = make([]int16, (limit-base)*2)
-		if _, err = file.ReadPCM(c.pcm); err != nil {
-			return err
-		}
-		if p.l.clip {
-			reply, err := p.r.backend.Request(recording.Request{Action: "clipPath", ID: h.ID})
-			if err != nil {
-				return err
-			}
-			original := reply.Clip
-			c.source = recording.Clip{StationName: original.StationName, SourceRecordingID: original.SourceRecordingID, SourceTitle: original.SourceTitle, SourceStart: original.SourceStart}
+	ctx, cancel := context.WithCancel(p.ctx)
+	p.cutCancel = cancel
+	c.ctx = ctx
+	player, owner := p.p, p.r
+	l := listener{backend: p.l.backend, clip: p.l.clip, items: p.l.items}
+	name := p.r.current.Name
+	c.path = input(filepath.Join(p.snapshot.Settings.Folder, time.Now().Format("Yakker-20060102-150405.opus")))
+	return p.cutWork(func() error {
+		var err error
+		if h.ID == "" {
+			c.audio, err = player.Freeze(base, limit)
+			c.source.StationName = name
 		} else {
-			c.source.SourceRecordingID = h.ID
-			for _, item := range p.l.items {
-				if item.ID == h.ID {
-					c.source.StationName = item.StationName
-					c.source.SourceTitle = item.Label
+			path, e := l.path(h.ID, l.clip)
+			if e != nil {
+				return e
+			}
+			file, e := engine.OpenSaved(path, h.Length)
+			if e != nil {
+				return e
+			}
+			defer file.Close()
+			c.audio, err = file.Freeze(ctx, base, limit)
+			if l.clip {
+				reply, e := l.backend.Request(recording.Request{Action: "clipPath", ID: h.ID})
+				if e != nil {
+					return e
+				}
+				original := reply.Clip
+				c.source = recording.Clip{StationName: original.StationName, SourceRecordingID: original.SourceRecordingID, SourceTitle: original.SourceTitle, SourceStart: original.SourceStart}
+			} else {
+				c.source.SourceRecordingID = h.ID
+				for _, item := range l.items {
+					if item.ID == h.ID {
+						c.source.StationName = item.StationName
+						c.source.SourceTitle = item.Label
+					}
 				}
 			}
 		}
-	}
-	c.path = input(filepath.Join(p.snapshot.Settings.Folder, time.Now().Format("Yakker-20060102-150405.opus")))
-	c.bars = waveBins(c.pcm, 600)
-	p.cut = c
-	return nil
+		if err != nil {
+			return err
+		}
+		return c.analyze(ctx)
+	}, func(err error) {
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil || p.p != player || p.r != owner || p.l.deck.Head().ID != h.ID || p.settings != nil || p.rule != nil {
+			cancel()
+			p.cutCancel = nil
+			p.check(err)
+			return
+		}
+		p.cut = c
+		p.status = ""
+		if !p.expanded && p.w != nil {
+			p.expandForEditor()
+		}
+	})
 }
-func waveBins(samples []int16, n int) []uint16 {
-	bins := make([]uint16, n)
+
+const binFrames = sampleRate / 200
+
+func (c *cutEditor) analyze(ctx context.Context) error {
+	c.detail = make([]uint16, (c.length()+binFrames-1)/binFrames)
+	var pos int
+	err := c.audio.Walk(ctx, 0, c.length(), func(samples []int16) {
+		for len(samples) > 0 {
+			i := pos / binFrames
+			n := min(len(samples)/2, binFrames-pos%binFrames)
+			c.detail[i] = max(c.detail[i], engine.Peak(samples[:2*n]))
+			pos += n
+			samples = samples[2*n:]
+		}
+	})
+	c.bars = c.bins(0, c.length(), 600)
+	return err
+}
+func (c *cutEditor) bins(start, span int64, n int) []uint16 {
+	bins := make([]uint16, max(1, n))
 	for i := range bins {
-		bins[i] = engine.Peak(samples[i*len(samples)/n : (i+1)*len(samples)/n])
+		a := (start + int64(i)*span/int64(len(bins))) / binFrames
+		b := (start + int64(i+1)*span/int64(len(bins)) + binFrames - 1) / binFrames
+		for _, x := range c.detail[a:b] {
+			bins[i] = max(bins[i], x)
+		}
 	}
 	return bins
 }
-func (c *cutEditor) length() int64 { return int64(len(c.pcm) / 2) }
+func (c *cutEditor) length() int64 { return c.audio.Frames() }
 func (c *cutEditor) marker() int64 {
 	if c.end {
 		return c.out
@@ -130,6 +184,10 @@ func (c *cutEditor) move(pos int64) {
 	}
 }
 func (p *panel) closeCut() {
+	if p.cutCancel != nil {
+		p.cutCancel()
+		p.cutCancel = nil
+	}
 	if p.cut != nil {
 		p.l.preview.set(nil)
 		p.cut = nil
@@ -138,6 +196,7 @@ func (p *panel) closeCut() {
 }
 func (p *panel) previewCut(which string) {
 	c := p.cut
+	c.previewID++
 	if which == "Loop" && c.loop {
 		p.l.preview.set(nil)
 		c.loop = false
@@ -151,12 +210,27 @@ func (p *panel) previewCut(which string) {
 	case "End":
 		a = max(a, b-3*sampleRate)
 	}
-	samples := c.pcm[2*a : 2*b]
-	if c.loop {
-		p.l.preview.set(samples)
-	} else {
-		p.l.preview.playOnce(samples)
-	}
+	id := c.previewID
+	var samples []int16
+	p.cutWork(func() error {
+		var err error
+		samples, err = c.audio.Samples(c.ctx, a, b)
+		return err
+	}, func(err error) {
+		if p.cut != c || c.previewID != id {
+			return
+		}
+		if err != nil {
+			c.loop = false
+			p.check(err)
+			return
+		}
+		if c.loop {
+			p.l.preview.set(samples)
+		} else {
+			p.l.preview.playOnce(samples)
+		}
+	})
 }
 func (p *panel) saveCut() error {
 	c := p.cut
@@ -168,12 +242,31 @@ func (p *panel) saveCut() error {
 	if !filepath.IsAbs(path) {
 		return errors.New("enter an absolute .opus file path")
 	}
-	if err := p.l.export(path, c.pcm[2*c.in:2*c.out], source); err != nil {
-		return err
+	if c.saving {
+		return nil
 	}
-	p.closeCut()
-	p.switchTab("Clips")
-	return p.refresh()
+	c.saving = true
+	first, last := c.in, c.out
+	l := listener{backend: p.l.backend}
+	return p.cutWork(func() error {
+		return l.publishClip(path, last-first, source, func(abs string) error { return c.audio.Export(c.ctx, abs, first, last) })
+	}, func(err error) {
+		if p.cut != c {
+			return
+		}
+		c.saving = false
+		if err != nil {
+			p.check(err)
+			return
+		}
+		p.closeCut()
+		p.switchTab("Clips")
+		if p.events == nil {
+			p.check(p.refresh())
+		} else {
+			p.lastRead = time.Time{}
+		}
+	})
 }
 func (p *panel) cutPlot(g C, zoom bool) {
 	c := p.cut
@@ -190,7 +283,7 @@ func (p *panel) cutPlot(g C, zoom bool) {
 			c.zoomStart = max(0, min(marker-span/2, c.length()-span))
 		}
 		start = c.zoomStart
-		bins = waveBins(c.pcm[2*start:2*(start+span)], width(g)/3)
+		bins = c.bins(start, span, width(g)/3)
 	}
 	if slider.Update(g) {
 		marker = start + int64(float64(slider.Value)*float64(span))
@@ -218,6 +311,7 @@ func (p *panel) cutPlot(g C, zoom bool) {
 }
 func (p *panel) moveCut(pos int64) {
 	p.l.preview.set(nil)
+	p.cut.previewID++
 	p.cut.loop = false
 	p.cut.move(pos)
 }
@@ -274,7 +368,11 @@ func (p *panel) cutView(g C) {
 	p.label(g, 24, 423, w-48, 22, 13, p.sub, false, "Save as  ·  Opus audio")
 	p.field(g, &c.path, 24, 450, w-156, "Absolute path ending in .opus")
 	p.chip(g, "pickcut", "Save as…", w-120, 452, 96, false, func() { p.browse("save", "Export Opus clip", &c.path) })
-	p.chip(g, "saveClip", "Save clip", 24, 508, 115, true, func() { p.check(p.saveCut()) })
+	if c.saving {
+		p.label(g, 24, 508, 115, 34, 13, p.sub, false, "Saving…")
+	} else {
+		p.chip(g, "saveClip", "Save clip", 24, 508, 115, true, func() { p.check(p.saveCut()) })
+	}
 	p.label(g, 151, 508, w-175, 34, 13, p.red, false, p.status)
 }
 func (p *panel) clips(g C, y int) {

@@ -7,23 +7,19 @@ package engine
 #include <opusenc.h>
 #include <yakker_mp3.h>
 
-static int save_opus(const char *path, short *pcm, int frames, int rate) {
-    int err = OPE_OK;
-    OggOpusComments *tags = ope_comments_create();
-    if (!tags) return OPE_ALLOC_FAIL;
-    OggOpusEnc *enc = ope_encoder_create_file(path, tags, rate, 2, 0, &err);
-    ope_comments_destroy(tags);
-    if (!enc) return err;
-    err = ope_encoder_write(enc, pcm, frames);
-    if (err == OPE_OK) err = ope_encoder_drain(enc);
-    ope_encoder_destroy(enc);
-    return err;
+static OggOpusEnc *clip_encoder(const char *path, int rate, int *err) {
+ OggOpusComments *tags = ope_comments_create();
+ if (!tags) { *err=OPE_ALLOC_FAIL; return NULL; }
+ OggOpusEnc *enc = ope_encoder_create_file(path, tags, rate, 2, 0, err);
+ ope_comments_destroy(tags);
+ return enc;
 }
 */
 import "C"
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -209,6 +205,12 @@ func SaveClip(path string, pcm []int16, rate int) error {
 	if len(pcm) == 0 {
 		return errors.New("empty clip")
 	}
+	return saveStream(context.Background(), path, rate, func(emit func([]int16)) error { emit(pcm); return nil })
+}
+func (a *FrozenAudio) Export(ctx context.Context, path string, from, to int64) error {
+	return saveStream(ctx, path, Rate, func(emit func([]int16)) error { return a.Walk(ctx, from, to, emit) })
+}
+func saveStream(ctx context.Context, path string, rate int, stream func(func([]int16)) error) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".yakker-*.opus")
 	if err != nil {
 		return err
@@ -219,9 +221,28 @@ func SaveClip(path string, pcm []int16, rate int) error {
 	}
 	name := C.CString(f.Name())
 	defer C.free(unsafe.Pointer(name))
-	rc := C.save_opus(name, (*C.short)(unsafe.Pointer(&pcm[0])), C.int(len(pcm)/2), C.int(rate))
+	var rc C.int
+	enc := C.clip_encoder(name, C.int(rate), &rc)
+	if enc == nil {
+		return opeError(rc)
+	}
+	err = stream(func(chunk []int16) {
+		if rc == 0 && len(chunk) > 0 {
+			rc = C.ope_encoder_write(enc, (*C.opus_int16)(unsafe.Pointer(&chunk[0])), C.int(len(chunk)/2))
+		}
+	})
+	if err == nil && rc == 0 {
+		rc = C.ope_encoder_drain(enc)
+	}
+	C.ope_encoder_destroy(enc)
+	if err != nil {
+		return err
+	}
 	if rc != 0 {
-		return errors.New(C.GoString(C.ope_strerror(rc)))
+		return opeError(rc)
+	}
+	if err = ctx.Err(); err != nil {
+		return err
 	}
 	return os.Link(f.Name(), path) // Publish only complete clips; never replace a user's file.
 }

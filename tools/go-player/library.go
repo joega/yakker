@@ -297,6 +297,9 @@ func (l *listener) extract(a []string, h engine.Playhead) error {
 }
 
 func (l *listener) export(path string, pcm []int16, c recording.Clip) error {
+	return l.publishClip(path, int64(len(pcm)/2), c, func(abs string) error { return engine.SaveClip(abs, pcm, sampleRate) })
+}
+func (l *listener) publishClip(path string, length int64, c recording.Clip, write func(string) error) error {
 	if !strings.EqualFold(filepath.Ext(path), ".opus") {
 		return errors.New("use an .opus filename")
 	}
@@ -308,8 +311,8 @@ func (l *listener) export(path string, pcm []int16, c recording.Clip) error {
 	if strings.TrimSpace(c.Title) == "" || len(c.Title) > 256 {
 		return errors.New("choose a clip name between 1 and 256 bytes")
 	}
-	c.Path, c.DurationSeconds = abs, seconds(int64(len(pcm)/2))
-	if err = engine.SaveClip(abs, pcm, sampleRate); err != nil {
+	c.Path, c.DurationSeconds = abs, seconds(length)
+	if err = write(abs); err != nil {
 		return err
 	}
 	if _, err = l.backend.Request(recording.Request{Action: "addClip", Clip: &c}); err != nil {
