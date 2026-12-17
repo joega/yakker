@@ -1,0 +1,135 @@
+{
+  "version": "2.0.0-rc.1",
+  "environment": "Private Sway, loopback MP3, timed silent output, hidden workspace during playback",
+  "units": {
+    "time": "seconds",
+    "rss": "MiB",
+    "pss": "MiB",
+    "cpu": "cumulative percent of one logical core"
+  },
+  "start": {
+    "utc": "2026-12-16T23:12:46Z",
+    "started": true,
+    "seconds": 28800,
+    "sha256": "11483bc89604259639d5412aa297863e3807d4c98ead3562268cdc46106921fd"
+  },
+  "samples": [
+    {
+      "utc": "2026-12-16T23:42:51Z",
+      "elapsed": 1804.5,
+      "received": 1802.4,
+      "rendered": 1802.2,
+      "behind": 0.07,
+      "rss": 266.4,
+      "pss": 197.2,
+      "fds": 17,
+      "cpu": 2.24,
+      "connections": 3
+    },
+    {
+      "utc": "2026-12-17T00:12:49Z",
+      "elapsed": 3603.0,
+      "received": 3599.9,
+      "rendered": 3599.6,
+      "behind": 0.11,
+      "rss": 270.2,
+      "pss": 201.1,
+      "fds": 17,
+      "cpu": 2.19,
+      "connections": 4
+    },
+    {
+      "utc": "2026-12-17T01:12:48Z",
+      "elapsed": 7202.0,
+      "received": 7195.0,
+      "rendered": 7194.6,
+      "behind": 0.11,
+      "rss": 270.3,
+      "pss": 201.2,
+      "fds": 17,
+      "cpu": 2.18,
+      "connections": 8
+    },
+    {
+      "utc": "2026-12-17T02:12:47Z",
+      "elapsed": 10800.5,
+      "received": 10789.5,
+      "rendered": 10789.0,
+      "behind": 0.04,
+      "rss": 270.4,
+      "pss": 201.8,
+      "fds": 17,
+      "cpu": 2.23,
+      "connections": 12
+    },
+    {
+      "utc": "2026-12-17T03:12:48Z",
+      "elapsed": 14402.0,
+      "received": 14387.1,
+      "rendered": 14386.4,
+      "behind": 0.09,
+      "rss": 270.5,
+      "pss": 201.9,
+      "fds": 17,
+      "cpu": 2.3,
+      "connections": 16
+    },
+    {
+      "utc": "2026-12-17T04:12:48Z",
+      "elapsed": 18002.0,
+      "received": 17983.3,
+      "rendered": 17982.3,
+      "behind": 0.14,
+      "rss": 270.5,
+      "pss": 201.9,
+      "fds": 17,
+      "cpu": 2.34,
+      "connections": 20
+    },
+    {
+      "utc": "2026-12-17T05:12:49Z",
+      "elapsed": 21603.0,
+      "received": 21580.3,
+      "rendered": 21579.6,
+      "behind": 0.07,
+      "rss": 270.5,
+      "pss": 201.9,
+      "fds": 17,
+      "cpu": 2.37,
+      "connections": 24
+    },
+    {
+      "utc": "2026-12-17T06:12:48Z",
+      "elapsed": 25202.0,
+      "received": 25175.4,
+      "rendered": 25175.5,
+      "behind": 0.14,
+      "rss": 270.5,
+      "pss": 201.9,
+      "fds": 17,
+      "cpu": 2.39,
+      "connections": 28
+    },
+    {
+      "utc": "2026-12-17T07:12:48Z",
+      "elapsed": 28801.5,
+      "received": 28771.0,
+      "rendered": 28770.9,
+      "behind": 0.14,
+      "rss": 271.8,
+      "pss": 203.2,
+      "fds": 17,
+      "cpu": 2.41,
+      "connections": 32
+    }
+  ],
+  "result": {
+    "utc": "2026-12-17T07:12:48Z",
+    "passed": true,
+    "duration": 28801.5,
+    "checks": 16,
+    "peak_rss": 271.8,
+    "connections": 32,
+    "rendered": 28770.9
+  }
+}

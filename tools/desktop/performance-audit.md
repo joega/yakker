@@ -3,7 +3,7 @@
 **First reduce work per recording on the UI thread.** Then reduce repeated
 library scans in the shared recorder. For distribution, the best measured
 compromise is a **7.21 MiB AppImage** with normal Go inlining. RC1 retains
-the original build flags while its endurance test runs.
+the original build flags and passed its [eight-hour endurance test](phase4f.json).
 
 This review covers the three Go modules, the original Omarchy QML and
 controller, the Gio companion, and Linux packaging. It combines source

@@ -84,6 +84,26 @@ a disconnect every 15 minutes and exercises rewind and return to live every
 A short smoke run can use `--seconds 90 --drop 20`. This does not exercise
 physical suspend, hotplug or an upstream station.
 
+### RC1 results • 2026-12-17
+
+The [eight-hour run](phase4f.json) passed. Gio rendered 28,770.9 seconds in
+28,801.5 seconds, recovered from 31 forced EOFs, passed 16 rewind checks
+and exited cleanly. Mean CPU was 2.41% of one logical core. RSS was 270.2
+MiB at one hour, 270.5 MiB at seven hours and peaked at 271.8 MiB after
+restoring the window. Final PSS was 203.2 MiB. Every logged sample after
+the first minute had 17 open descriptors. These figures include the test
+rendering environment and should not be used as a hardware memory target.
+
+The Phase 4E launcher upgrade, rollback, reinstall and removal passed,
+as did the recorder replacement and failed-restart recovery tests. The
+host denied FUSE mounts, so the AppImage checks used extraction. Verify
+mounted startup on a FUSE-capable host before release.
+
+A separate KWin smoke test recorded amdgpu graphics activity and routed
+496,320 frames of digital silence through PipeWire to a C-Media USB output
+at 48 kHz. Audible quality, physical hotplug, suspend and resume, and full
+hardware sessions on each target desktop still need qualification.
+
 ## Desktop controls and file dialogs
 
 The first Gio player on the session bus publishes `org.mpris.MediaPlayer2.Yakker`.
