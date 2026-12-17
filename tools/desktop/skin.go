@@ -103,13 +103,22 @@ type skin struct {
 	mode      int
 	next      time.Time
 	automatic palette
+	loaded    os.FileInfo
 }
 
 func (t *skin) update(now time.Time, paths []string) {
 	if !now.Before(t.next) {
 		t.next = now.Add(time.Second)
 		for _, path := range paths {
+			info, err := os.Stat(path)
+			if err != nil {
+				continue
+			}
+			if t.loaded != nil && os.SameFile(t.loaded, info) && info.Size() == t.loaded.Size() && info.ModTime() == t.loaded.ModTime() {
+				break
+			}
 			if v, ok := readPalette(path); ok {
+				t.loaded = info
 				t.automatic = v
 				break
 			}

@@ -71,7 +71,7 @@ func updates(last, next recording.Snapshot, prefs preferences) []notice {
 func recordingNotices(ctx context.Context, m *recording.Manager, dir string) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	last := m.Snapshot()
+	last := m.NoticeSnapshot(nil)
 	go func() {
 		defer close(done)
 		var marker captureMarker
@@ -85,8 +85,11 @@ func recordingNotices(ctx context.Context, m *recording.Manager, dir string) fun
 				return
 			case <-tick.C:
 			}
-			next := m.Snapshot()
+			next := m.NoticeSnapshot(&last)
 			marker.publish(next.ActiveCount > 0, time.Now())
+			if next.Recordings == nil {
+				continue
+			}
 			var prefs preferences
 			if b, err := os.ReadFile(filepath.Join(dir, "desktop.json")); err == nil {
 				_ = json.Unmarshal(b, &prefs)

@@ -182,7 +182,7 @@ func (m *mediaBus) update() {
 	}
 	if p.p != nil {
 		status = "Playing"
-		if p.read().play == "Play" {
+		if h := p.l.deck.Head(); (h.ID == "" && p.paused) || (h.ID != "" && (h.Paused || h.Completed)) {
 			status = "Paused"
 		}
 		meta["mpris:trackid"] = v(id)
@@ -275,20 +275,36 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	var nextReport time.Time
+	var pending <-chan refreshResult
+	defer func() {
+		if pending != nil {
+			<-pending
+		}
+	}()
 	for {
 		var action func()
+		var result *refreshResult
 		select {
 		case <-done:
 			return
 		case action = <-p.events:
+		case value := <-pending:
+			result = &value
+			pending = nil
 		case <-tick.C:
 		}
 		p.ui.Lock()
 		if action != nil {
 			action()
-		} else if p.p != nil {
-			p.checkSleep()
-			p.read()
+		} else if result != nil {
+			p.applyRefresh(*result)
+		} else {
+			if p.p != nil {
+				p.checkSleep()
+			}
+			if pending == nil && !p.changing && time.Since(p.lastRead) >= 3*time.Second {
+				pending = p.requestRefresh()
+			}
 		}
 		if media != nil {
 			media.update()

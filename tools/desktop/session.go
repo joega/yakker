@@ -27,26 +27,26 @@ type station struct{ ID, Name, StreamURL string }
 var watchNotices func(context.Context, *recording.Manager, string) func()
 
 type session struct {
-	managed, serviceDown         bool
-	sleepDeadline                atomic.Int64
-	retryFrame                   atomic.Int64
-	program                      atomic.Pointer[string]
-	ctx                          context.Context
-	r                            *recorder
-	l                            listener
-	p                            *player
-	halt                         func()
-	null, paused, muted          bool
-	volume, index                int
-	status                       string
-	snapshot                     *recording.Snapshot
-	lastRead                     time.Time
-	waveform                     bool
-	dataDir                      string
-	bufferMinutes, recordMinutes int
-	nextBuffer                   int
-	liveOnly                     bool
-	historyFloor                 int64
+	managed, serviceDown, desktopPolling bool
+	sleepDeadline                        atomic.Int64
+	retryFrame                           atomic.Int64
+	program                              atomic.Pointer[string]
+	ctx                                  context.Context
+	r                                    *recorder
+	l                                    listener
+	p                                    *player
+	halt                                 func()
+	null, paused, muted                  bool
+	volume, index                        int
+	status                               string
+	snapshot                             *recording.Snapshot
+	lastRead                             time.Time
+	waveform                             bool
+	dataDir                              string
+	bufferMinutes, recordMinutes         int
+	nextBuffer                           int
+	liveOnly                             bool
+	historyFloor                         int64
 }
 
 func (s *session) close() {
@@ -264,7 +264,7 @@ type view struct {
 
 func clock(n int64) string { return fmt.Sprintf("%02d:%02d", n/sampleRate/60, n/sampleRate%60) }
 func (s *session) read() view {
-	if time.Since(s.lastRead) > 3*time.Second {
+	if !s.desktopPolling && time.Since(s.lastRead) > 3*time.Second {
 		if err := s.refresh(); err != nil {
 			s.check(err)
 		}
@@ -279,9 +279,12 @@ func (s *session) read() view {
 	if s.recordMinutes > 0 && s.recordMinutes != 60 {
 		v.rec = fmt.Sprintf("Rec %dm", s.recordMinutes)
 	}
-	for _, r := range s.snapshot.Recordings {
-		if r.Status == "recording" && r.StationID == s.r.current.ID {
-			v.rec = "Stop rec"
+	if s.snapshot.ActiveCount > 0 {
+		for _, r := range s.snapshot.Recordings {
+			if r.Status == "recording" && r.StationID == s.r.current.ID {
+				v.rec = "Stop rec"
+				break
+			}
 		}
 	}
 	if h := s.l.deck.Head(); h.ID != "" {

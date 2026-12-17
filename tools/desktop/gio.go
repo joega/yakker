@@ -70,6 +70,8 @@ type panel struct {
 
 func runUI(s *session) {
 	s.waveform = true
+	s.desktopPolling = true
+	s.l.asyncProgress = true
 	go func() {
 		p := &panel{events: make(chan func(), 32), session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
 		p.check(p.loadPreferences())

@@ -1224,3 +1224,28 @@ func checkDependencies(ctx context.Context, ffmpeg, ffprobe string) string {
 	}
 	return ""
 }
+
+// NoticeSnapshot reports capture transitions without probing audio files,
+// previewing schedules or sorting the library. A nil row slice means reuse
+// the last baseline. Always report activity to renew the shell's lease.
+func (m *Manager) NoticeSnapshot(last *Snapshot) Snapshot {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := Snapshot{Revision: m.state.Revision, ActiveCount: len(m.jobs), Error: m.err}
+	if s.Error == "" {
+		s.Error = m.dependencyError
+	}
+	if last != nil && s.Revision == last.Revision && last.Error == s.Error && last.ActiveCount == s.ActiveCount {
+		return s
+	}
+	s.Recordings = make([]Recording, 0, len(m.state.Recordings))
+	for _, r := range m.state.Recordings {
+		rec := Recording{ID: r.ID, Label: r.Label, Reason: r.Reason, Status: r.Status}
+		if r.Status == "recording" && m.readOnly && m.jobs[r.ID] == nil {
+			rec.Status = "partial"
+			rec.Reason = "Capture stopped because recording metadata could not be saved"
+		}
+		s.Recordings = append(s.Recordings, rec)
+	}
+	return s
+}

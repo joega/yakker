@@ -16,14 +16,16 @@ import (
 )
 
 type listener struct {
-	preview previewLoop
-	deck    engine.Deck
-	backend recording.Backend
-	items   []recording.Recording
-	clip    bool
-	last    engine.Playhead
-	saved   time.Time
-	pending []string
+	preview       previewLoop
+	deck          engine.Deck
+	backend       recording.Backend
+	items         []recording.Recording
+	clip          bool
+	last          engine.Playhead
+	saved         time.Time
+	pending       []string
+	writing       chan error
+	asyncProgress bool
 }
 
 func frames(s float64) int64  { return int64(math.Round(s * sampleRate)) }
@@ -45,14 +47,21 @@ func (l *listener) snapshot() (*recording.Snapshot, error) {
 	}
 	return reply.Snapshot, nil
 }
-func (l *listener) save(id string, pos int64, completed bool) error {
-	_, err := l.backend.Request(recording.Request{Action: "playbackProgress", ID: id, Position: seconds(pos), Completed: completed})
+func saveProgress(backend recording.Backend, id string, pos int64, completed bool) error {
+	_, err := backend.Request(recording.Request{Action: "playbackProgress", ID: id, Position: seconds(pos), Completed: completed})
 	return err
 }
 
 // Called by the command loop, never the audio device. Keep failed completion
 // writes for retry so a transient service failure cannot reorder the parts.
 func (l *listener) checkpoint(force bool) error {
+	if l.writing != nil {
+		err := <-l.writing
+		l.writing = nil
+		if err != nil && !force {
+			return err
+		}
+	}
 	h, ids, warnings := l.deck.Drain()
 	for _, err := range warnings {
 		fmt.Fprintln(os.Stderr, err)
@@ -61,8 +70,21 @@ func (l *listener) checkpoint(force bool) error {
 		return nil
 	}
 	l.pending = append(l.pending, ids...)
+	if !force && l.asyncProgress && (len(l.pending) > 0 || h.ID != "" && !h.Completed && (h.ID != l.last.ID || h.Frame != l.last.Frame && time.Since(l.saved) >= 5*time.Second)) {
+		// The next checkpoint joins this write before touching pending/last/saved.
+		// Capture the backend so a service replacement cannot redirect this write.
+		done := make(chan error, 1)
+		l.writing = done
+		backend := l.backend
+		go func() { done <- l.flushProgress(backend, h, false) }()
+		return nil
+	}
+	return l.flushProgress(l.backend, h, force)
+}
+func (l *listener) flushProgress(backend recording.Backend, h engine.Playhead, force bool) error {
+
 	for len(l.pending) > 0 {
-		if err := l.save(l.pending[0], 0, true); err != nil {
+		if err := saveProgress(backend, l.pending[0], 0, true); err != nil {
 			return err
 		}
 		l.pending = l.pending[1:]
@@ -76,7 +98,7 @@ func (l *listener) checkpoint(force bool) error {
 	if !force && h.ID == l.last.ID && time.Since(l.saved) < 5*time.Second {
 		return nil
 	}
-	if err := l.save(h.ID, h.Frame, false); err != nil {
+	if err := saveProgress(backend, h.ID, h.Frame, false); err != nil {
 		return err
 	}
 	l.last, l.saved = h, time.Now()

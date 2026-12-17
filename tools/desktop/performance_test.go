@@ -57,3 +57,33 @@ func TestRecordingIndex(t *testing.T) {
 		t.Fatal("stale rows")
 	}
 }
+
+type blockedRecorder struct{ gate chan struct{} }
+
+func (b blockedRecorder) Request(recording.Request) (recording.Reply, error) {
+	<-b.gate
+	return recording.Reply{Snapshot: &recording.Snapshot{Revision: 1}}, nil
+}
+
+func TestDelayedRefresh(t *testing.T) {
+	b := blockedRecorder{make(chan struct{})}
+	p := panel{session: &session{r: &recorder{}, snapshot: &recording.Snapshot{Revision: 2}}}
+	p.l.backend = b
+	pending := p.requestRefresh()
+	p.lastRead = time.Now()
+	close(b.gate)
+	p.applyRefresh(<-pending)
+	if p.snapshot.Revision != 2 {
+		t.Fatal("stale refresh replaced a user change")
+	}
+	result := <-p.requestRefresh()
+	p.r = &recorder{runtimeDir: "new"}
+	p.applyRefresh(result)
+	if p.snapshot.Revision != 2 {
+		t.Fatal("previous owner replaced current state")
+	}
+	p.applyRefresh(<-p.requestRefresh())
+	if p.snapshot.Revision != 1 {
+		t.Fatal("current owner ignored")
+	}
+}
