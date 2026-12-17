@@ -72,7 +72,8 @@ func stage(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if err = png.Encode(file, img); err != nil {
+	encoder := png.Encoder{CompressionLevel: png.BestCompression}
+	if err = encoder.Encode(file, img); err != nil {
 		file.Close()
 		return err
 	}

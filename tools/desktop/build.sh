@@ -15,7 +15,9 @@ bash "$src/../go-player/stage-mp3.sh" "$core/native/include"
 export CGO_ENABLED=1 CGO_CPPFLAGS="-I$core/native/include -I$core/native/include/opus" CGO_LDFLAGS="-L$core/native/lib"
 if [[ ${1:-} == test ]]; then go test -tags "netgo osusergo novulkan" -trimpath .; exit; fi
 if [[ $# == 0 ]]; then set -- gio fyne; fi
+base_ldflags=$CGO_LDFLAGS
 for ui in "$@"; do
+    export CGO_LDFLAGS="$base_ldflags"
     testUI=false
     if [[ $ui == gio-test ]]; then testUI=true; ui=gio; fi
     case "$ui" in gio|fyne) ;; *) exit 2;; esac
@@ -23,6 +25,12 @@ for ui in "$@"; do
     if [[ $ui == gio ]]; then
         # Avoid new glibc sqrtf errno wrappers on newer x86-64 build hosts.
         export CGO_CFLAGS="-O2 -g -fno-math-errno"
+        # Keep Go inlining. Let the Linux linker discard unused C wrappers
+        # and miniaudio subsystems at function granularity.
+        if [[ $(go env GOOS) == linux ]]; then
+            export CGO_CFLAGS="$CGO_CFLAGS -ffunction-sections -fdata-sections"
+            export CGO_LDFLAGS="$base_ldflags -Wl,--gc-sections"
+        fi
         go run "$src/thumbnails/main.go" "$repo"
         go mod edit -dropreplace=gioui.org
         go mod download gioui.org

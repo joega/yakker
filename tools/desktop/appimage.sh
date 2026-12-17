@@ -67,6 +67,7 @@ install -m755 "$cache/appimagetool" "$tmp/appimagetool"
     cd "$tmp"
     ./appimagetool --appimage-extract >/dev/null
     ARCH=x86_64 squashfs-root/AppRun -n --runtime-file "$cache/runtime" --comp zstd \
+        --mksquashfs-opt=-b --mksquashfs-opt=1M --mksquashfs-opt=-Xcompression-level --mksquashfs-opt=19 \
         --mksquashfs-opt=-processors --mksquashfs-opt=4 "$app" "$tmp/$name"
     mkdir verify
     cd verify

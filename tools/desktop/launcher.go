@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const desktopVersion = "2.0.0-rc.1"
+const desktopVersion = "2.0.0-rc.2"
 const desktopID = "io.github.joega.Yakker"
 
 //go:embed yakker.svg
