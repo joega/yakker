@@ -64,7 +64,8 @@ go test -count=1 -timeout 6m -v ./internal/recording
 for test in TestMacGUITransport TestMacWindowOwnership TestMacBackgroundPolicy TestMacRecordingAlerts TestMacMediaCommands TestMacNowPlayingUpdates TestDesktopRadio TestListeningRestart TestListeningInvalidFile TestListeningLegacyAndBounds TestListeningCustomStation TestMacDialogPaths TestMacDialogCancellation TestMacPackagedSession TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip; do
     grep -Fq -- "--- PASS: $test " "$out/logs/desktop.txt" || { echo "Required Mac test did not pass: $test" >&2; exit 1; }
 done
-baseline=()
+# Keep the array nonempty under macOS Bash 3.2 with nounset enabled.
+smoke_args=("$binary")
 if [[ -d build/baseline-6d ]]; then
     bash build/baseline-6d/tools/ci/stage-desktop.sh
     # Instrument only the staged reference. Both builds must exercise
@@ -87,9 +88,9 @@ PYCODE
     (cd build/baseline-6d/build/native-desktop && go build -tags "$tags" -trimpath -buildvcs=false \
         -ldflags="-s -w -X gioui.org/app.ID=io.github.joega.Yakker" -o "$old/Contents/MacOS/Yakker" .)
     codesign --force --sign - --timestamp=none "$old"
-    baseline=("$old/Contents/MacOS/Yakker")
+    smoke_args+=("$old/Contents/MacOS/Yakker")
     export YAKKER_BENCH_LONG=1
 fi
-python3 tools/ci/desktop-smoke.py "$binary" "${baseline[@]}"
+python3 tools/ci/desktop-smoke.py "${smoke_args[@]}"
 unset YAKKER_BENCH_LONG
 python3 tools/ci/mac-background.py "$binary"
