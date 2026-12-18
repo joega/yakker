@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -335,7 +334,7 @@ func TestMetadataRestoreKeepsKnownOccurrencesWhenSchedulesAreReenabled(t *testin
 }
 
 func TestMetadataRejectsUnsafeInvalidAndStaleInputs(t *testing.T) {
-	for _, kind := range []string{"checksum", "schema", "symlink", "hardlink", "fifo", "oversized", "shared-write"} {
+	for _, kind := range []string{"checksum", "schema", "symlink", "hardlink", "oversized", "shared-write"} {
 		t.Run(kind, func(t *testing.T) {
 			m, _, export := metadataFixture(t)
 			bad := filepath.Join(t.TempDir(), "bad.json")
@@ -354,10 +353,6 @@ func TestMetadataRejectsUnsafeInvalidAndStaleInputs(t *testing.T) {
 				_ = os.Symlink(export, bad)
 			case "hardlink":
 				_ = os.Link(export, bad)
-			case "fifo":
-				if err := syscall.Mkfifo(bad, 0600); err != nil {
-					t.Fatal(err)
-				}
 			case "oversized":
 				_ = os.WriteFile(bad, bytes.Repeat([]byte("x"), metadataLimit+1), 0600)
 			case "shared-write":

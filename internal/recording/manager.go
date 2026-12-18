@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -109,13 +108,7 @@ func Open(config Config) (*Manager, error) {
 	}
 	m.persist = persistState
 	m.inhibit = inhibitSleep
-	m.freeBytes = func(path string) (int64, error) {
-		var s syscall.Statfs_t
-		if err := syscall.Statfs(path, &s); err != nil {
-			return 0, err
-		}
-		return int64(s.Bavail) * int64(s.Bsize), nil
-	}
+	m.freeBytes = availableBytes
 	m.state = diskState{Version: 1, Revision: 1, Settings: Settings{Folder: config.DefaultFolder, StorageCapBytes: 5 << 30, FreeSpaceReserveBytes: 1 << 30, Concurrency: 3}, Schedules: []Schedule{}, Recordings: []entry{}, Seen: map[string]bool{}, RuleFrom: map[string]string{}, Cursor: timestamp(m.lastNow)}
 	if err = validateSettings(m.state.Settings); err != nil {
 		return nil, err
