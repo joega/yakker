@@ -1,0 +1,229 @@
+{
+  "appimage_sha256": "575dbc2fd5233ec26b215d12407a3c76a7ae266372cbca46efd6795a1aab7873",
+  "executable_sha256": "82c0e13a7a83f5b0f7d4f7b7bdf08761b74adbbe15f6e48acb7535367836e674",
+  "damage": {
+    "injected_at": 25.82,
+    "file_bytes": 409600,
+    "recovery_lag": 0.11,
+    "ram_rewind_lag": 5.1,
+    "rendered_after": 15.92
+  },
+  "expanded_recovery": {
+    "hyprland": {
+      "desktop": "Hyprland",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.0,
+      "peak_rss": 164.5,
+      "early": {
+        "cpu": 2.61,
+        "rss": 137.92,
+        "pss": 72.55
+      },
+      "late": {
+        "cpu": 2.82,
+        "rss": 161.67,
+        "pss": 97.83
+      },
+      "intervals": [
+        {
+          "cpu": 2.67,
+          "rss": 138.36,
+          "pss": 72.98
+        },
+        {
+          "cpu": 2.64,
+          "rss": 152.32,
+          "pss": 87.72
+        },
+        {
+          "cpu": 3.01,
+          "rss": 157.23,
+          "pss": 93.27
+        },
+        {
+          "cpu": 2.84,
+          "rss": 159.52,
+          "pss": 95.68
+        }
+      ]
+    },
+    "gnome": {
+      "desktop": "GNOME",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.8,
+      "peak_rss": 158.41,
+      "early": {
+        "cpu": 2.6,
+        "rss": 135.22,
+        "pss": 70.8
+      },
+      "late": {
+        "cpu": 2.67,
+        "rss": 158.37,
+        "pss": 96.19
+      },
+      "intervals": [
+        {
+          "cpu": 2.59,
+          "rss": 135.67,
+          "pss": 71.25
+        },
+        {
+          "cpu": 2.7,
+          "rss": 150.46,
+          "pss": 87.56
+        },
+        {
+          "cpu": 3.01,
+          "rss": 151.78,
+          "pss": 89.66
+        },
+        {
+          "cpu": 2.7,
+          "rss": 158.37,
+          "pss": 96.19
+        }
+      ]
+    },
+    "plasma": {
+      "desktop": "KDE",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.31,
+      "peak_rss": 151.49,
+      "early": {
+        "cpu": 2.45,
+        "rss": 133.56,
+        "pss": 69.73
+      },
+      "late": {
+        "cpu": 2.77,
+        "rss": 151.47,
+        "pss": 89.42
+      },
+      "intervals": [
+        {
+          "cpu": 2.6,
+          "rss": 134.05,
+          "pss": 70.22
+        },
+        {
+          "cpu": 2.36,
+          "rss": 135.46,
+          "pss": 73.21
+        },
+        {
+          "cpu": 2.74,
+          "rss": 142.25,
+          "pss": 81.3
+        },
+        {
+          "cpu": 2.81,
+          "rss": 151.43,
+          "pss": 89.38
+        }
+      ]
+    }
+  },
+  "compact_tmpfs": {
+    "hyprland": {
+      "received": 1896.68,
+      "behind": 10.10997916666679,
+      "oldest": 1799.9,
+      "disk_bytes": 28917760,
+      "rss": 116.99,
+      "pss": 51.36,
+      "cpu": 2.68,
+      "rss_by_mapping": {
+        "player": 14.95,
+        "anonymous": 43.3,
+        "other": 8.2,
+        "llvm": 32.44,
+        "graphics": 18.12
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "gnome": {
+      "received": 1896.3,
+      "behind": 10.079999999999927,
+      "oldest": 1799.87,
+      "disk_bytes": 28917760,
+      "rss": 116.58,
+      "pss": 51.23,
+      "cpu": 2.48,
+      "rss_by_mapping": {
+        "player": 15.07,
+        "anonymous": 42.7,
+        "other": 8.25,
+        "llvm": 32.34,
+        "graphics": 18.23
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "plasma": {
+      "received": 1896.68,
+      "behind": 10.029979166666635,
+      "oldest": 1799.92,
+      "disk_bytes": 28917760,
+      "rss": 116.09,
+      "pss": 50.88,
+      "cpu": 2.68,
+      "rss_by_mapping": {
+        "player": 15.01,
+        "anonymous": 42.36,
+        "other": 8.18,
+        "llvm": 32.34,
+        "graphics": 18.2
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    }
+  },
+  "expanded_btrfs": {
+    "hyprland": {
+      "received": 1897.14,
+      "behind": 10.089979166666808,
+      "oldest": 1799.95,
+      "disk_bytes": 28917760,
+      "rss": 138.45,
+      "pss": 74.47,
+      "cpu": 2.77,
+      "rss_by_mapping": {
+        "player": 15.63,
+        "anonymous": 65.04,
+        "other": 8.77,
+        "llvm": 32.44,
+        "graphics": 18.17
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    }
+  },
+  "plasma_visibility": {
+    "compact": false,
+    "stay_live": false,
+    "visible": {
+      "cpu": 2.5,
+      "rss": 134.49,
+      "pss": 70.66
+    },
+    "hidden": {
+      "cpu": 2.7,
+      "rss": 140.48,
+      "pss": 78.23
+    },
+    "restored": {
+      "cpu": 2.77,
+      "rss": 151.47,
+      "pss": 89.42
+    }
+  }
+}
