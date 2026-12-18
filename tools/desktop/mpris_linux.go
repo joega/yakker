@@ -25,6 +25,7 @@ const (
 
 type values = map[string]dbus.Variant
 type mediaBus struct {
+	tray  *linuxTray
 	bus   *dbus.Conn
 	queue chan func()
 	panel *panel
@@ -121,6 +122,7 @@ func (m *mediaBus) update(state mediaState) {
 		m.last = next
 		state.countKnown, state.recordings = true, next.ActiveCount
 	}
+	m.updateTray(state)
 	status := "Stopped"
 	meta := values{}
 	v := dbus.MakeVariant
@@ -232,6 +234,7 @@ func startMedia(p *panel) mediaPublisher {
 		p.split = true
 		p.hidden = *backgroundStart
 		p.wake = make(chan struct{}, 1)
+		m.startTray()
 	}
 	return m
 }
