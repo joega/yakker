@@ -18,7 +18,7 @@ playback and rewind with the desktop window.
 
 [Yakker 2.0 Beta 2](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.2)
 includes its own audio engine. You don't need to install mpv or FFmpeg.
-The [Omarchy widget 1.11.1](https://github.com/joega/yakker/releases/tag/v1.11.1)
+The [Omarchy widget 1.11.2](https://github.com/joega/yakker/releases/tag/v1.11.2)
 remains the stable release.
 
 | Platform | Download | Start listening |
@@ -89,11 +89,12 @@ widget and the full desktop window share one Go player. You can close the
 window and keep listening from the bar.
 
 **Already using the stable widget?** Open **Settings → Listening → App updates**.
-Choose **Check now** and **Update and restart** to get 1.11.1. Return to
+Choose **Check now** and **Update and restart** to get 1.11.2. Return to
 **App updates** and choose **Enable beta → Check beta → Install Desktop beta**.
-Confirm, then optionally copy your listening settings before adding **Yakker
-Desktop** to the bar. See [migration and rollback](docs/releases/1.11.1.md).
-The beta stays off by default.
+Confirm and optionally copy your listening settings. Close the panel to switch
+the same icon to Desktop. **Middle-click Yakker** to reopen stable settings
+and roll back. Existing separate installs keep their manual placement.
+See [migration and rollback](docs/releases/1.11.2.md). The beta stays off by default.
 
 **Install directly from the AppImage.** Finish recordings and quit any older Desktop
 build. From the download folder, run the following commands.
