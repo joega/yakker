@@ -81,3 +81,68 @@ YAKKER_TEST_BUS=1 dbus-run-session -- tools/desktop/build.sh gio-test
 The scheduled test waits for MPRIS to report zero, one and then zero
 active recordings. It verifies that quit fails while recording and
 reopens the temporary library after a clean shutdown.
+
+## Test environment and limitations
+
+The [measurements](phase5g.json) use MiB, with CPU expressed as a percentage
+of one logical core. Linux figures are median process RSS and proportional
+set size from procfs. CPU is the change in CPU seconds divided by elapsed
+wall time across the sample window. Visible RSS sums both processes and
+counts shared pages twice. Tests overlapped on one host, so small CPU
+differences are noise. The temporary cache was on tmpfs. The 28,917,760-byte
+rewind file consumes system memory there, outside process RSS. This checks
+file-backed rewind behavior, excluding physical drive wear and latency.
+
+No native Windows machine or configured Windows VM was available. Wine
+11.23 ran the x64 player under Xvfb with software graphics. Windows figures
+are Linux host samples of the owner only, every ten seconds after startup.
+They exclude GUI children during brief restores and Wine helper processes.
+The tests use local synthetic audio with a silent device. Hardware output,
+real network transitions, sleep and wake and overnight reliability remain
+open field checks.
+
+## Results
+
+| Linux expanded player | Visible RSS at 10 s | Background median RSS | Background median PSS | Background CPU |
+| --- | ---: | ---: | ---: | ---: |
+| 5F on another workspace | 174.5 | 202.1 | 157.9 | 2.05% |
+| 5G with GUI closed | 194.8 | 25.6 | 22.15 | 2.06% |
+
+From 63 to 1,803.5 seconds the new design saved 176.5 MiB of median RSS
+(87%). It cost 20.3 MiB of summed RSS at the initial visible sample.
+The comparison is between two ways of keeping playback alive. Closing
+the original Linux window would have ended playback. Both tests recovered
+from six disconnects, played from almost 1,800 seconds behind live,
+returned to live and restored the window. The 31.5-minute split run
+held nine owner file descriptors and stayed below 26 MiB in background
+samples. A second split prototype passed 32.5 minutes.
+
+The packaged build adds a startup lock around MPRIS registration after
+those full-ring tests. Its 20-minute stress test passed 38 disconnects
+at 30-second intervals, with 25.5 MiB median background RSS. It also
+passed two GUI crash and relaunch cycles per desktop on Sway, nested
+Hyprland with the Omarchy theme, GNOME Shell and KDE Plasma. The hidden
+scheduler test reopened 69.96 seconds of audio. AppImage extraction,
+binary comparison, launcher installation and removal all passed.
+The Linux executable grew from 17,918,120 to 18,234,536 bytes.
+The AppImage is 7,690,744 bytes.
+
+| Windows under Wine, simultaneous playback and recording | Median owner RSS | Owner CPU | Outcome |
+| --- | ---: | ---: | --- |
+| 5F | 57.01 | 5.52% | Interrupted after 34 minutes |
+| 5G | 58.26 | 5.54% | Passed 24 minutes |
+
+The 5F test session ended with status 143 and a broken X connection
+before the planned 35-minute finalization. The cause is unconfirmed.
+Opening that test library with 5G recovered 2,041.79 seconds as partial
+audio. An independent FFmpeg decode of the entire retained Opus file
+completed without error. The original loopback station was already
+offline during recovery.
+
+The packaged 5G run rendered 69,487,680 frames and reopened a playable
+1,437.96-second recording after four playback reconnects. The broad
+Windows suite passed 150 top-level tests with seven skips. The overlapping
+extracted kit passed all 27 checks and the separate endurance mode.
+The Windows x64 player is 16,326,656 bytes and the ZIP is 6,999,565 bytes.
+Linux race tests for recording, engine and Gio passed along with vet,
+portable builds and Windows and Darwin Go compile and dependency checks.
