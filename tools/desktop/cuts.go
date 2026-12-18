@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -418,40 +419,131 @@ func (p *panel) cutView(g C) {
 	}
 	p.label(g, 151, 508, w-175, 34, 13, p.red, false, p.status)
 }
-func (p *panel) clips(g C, y int) {
+
+func (p *panel) editClip(c recording.Clip) {
 	if p.locate != "" {
-		p.field(g, &p.clipPath, 24, y, width(g)-156, "New path to the same .opus file")
-		if nativeFiles {
-			p.chip(g, "pickclip", "Browse", width(g)-120, y+2, 96, false, func() { p.browse("open", "Locate clip", &p.clipPath) })
-		}
-		p.chip(g, "relink", "Locate file", 24, y+52, 110, true, func() {
-			err := p.libraryAction("locate-clip", p.locate, p.clipPath.Text())
-			if err == nil {
-				p.locate = ""
-			}
-			p.check(err)
-		})
-		p.chip(g, "locateCancel", "Cancel", 144, y+52, 96, false, func() { p.locate = "" })
+		p.status = "Save or cancel the current clip edit first."
 		return
 	}
-	q := p.filterRows(g, y, "Search clips by title, station or source")
-	var rows []entry
-	for _, c := range p.snapshot.Clips {
-		if !strings.Contains(strings.ToLower(c.Title+" "+c.StationName+" "+c.SourceTitle), q) {
-			continue
-		}
-		var actions []option
-		if c.Playable {
-			actions = append(actions, option{"Play", func() { p.check(p.restartSaved(c.ID, true)) }})
-		}
-		if c.Playable && nativeFiles {
-			actions = append(actions, option{"Show", func() { p.reveal(c.Path) }})
-		}
-		if c.SourceRecordingID != "" {
-			actions = append(actions, option{"Original", func() { p.check(p.jumpSaved(c.SourceRecordingID, c.SourceStart)) }})
-		}
-		actions = append(actions, option{"Locate", func() { p.locate = c.ID; p.clipPath = input(c.Path) }}, p.destructive(c.ID, "Unlist", func() { p.check(p.libraryAction("remove-clip", c.ID)) }))
-		rows = append(rows, entry{c.ID, c.Title, fmt.Sprintf("%s   ·   %.2fs   ·   %.10s", c.StationName, c.DurationSeconds, c.CreatedAt), "", actions})
+	p.confirm, p.status = "", ""
+	p.locate = c.ID
+	p.clipTitle = input(c.Title)
+	p.clipPath = input("")
+}
+
+func (p *panel) saveClipEdit() error {
+	_, err := p.l.backend.Request(recording.Request{
+		Action: "editClip", Revision: p.snapshot.Revision, ID: p.locate,
+		Clip: &recording.Clip{Title: p.clipTitle.Text()}, Path: strings.TrimSpace(p.clipPath.Text()),
+	})
+	if err != nil {
+		return err
 	}
-	p.rows(g, y+48, rows, "No matching clips. Choose Clip while listening.")
+	p.locate = ""
+	// A renamed clip may no longer match the current filter.
+	if p.filter.Text() != "" {
+		p.filter.SetText("")
+		p.list.Position = layout.Position{}
+	}
+	return p.refresh()
+}
+
+func (p *panel) clipEditView(g C, y int, c recording.Clip) {
+	w := width(g)
+	p.label(g, 24, y, w-48, 22, 13, p.sub, false, "Library title   ·   The exported filename stays the same")
+	p.field(g, &p.clipTitle, 24, y+26, w-224, "Clip title")
+	p.chip(g, "saveClipEdit", "Save", w-190, y+28, 78, true, func() { p.check(p.saveClipEdit()) })
+	p.chip(g, "cancelClipEdit", "Cancel", w-104, y+28, 80, false, func() { p.locate, p.status = "", "" })
+	if c.CanLocate {
+		span := w - 48
+		if nativeFiles {
+			span -= 130
+			p.chip(g, "pickclip", "Find moved file", w-146, y+78, 122, false, func() {
+				p.browse("open", "Find the original Opus export", &p.clipPath)
+			})
+		}
+		p.field(g, &p.clipPath, 24, y+76, span, "Optional new location of the same .opus file")
+	}
+	if c.SourceRecordingID != "" {
+		p.chip(g, "clipOriginal", "Play original", 24, y+126, 116, false, func() {
+			p.check(p.jumpSaved(c.SourceRecordingID, c.SourceStart))
+		})
+		p.label(g, 152, y+126, w-176, 34, 13, p.sub, false, c.SourceTitle+"   ·   "+clock(frames(c.SourceStart)))
+	}
+}
+
+func (p *panel) clipRow(c recording.Clip) entry {
+	if p.confirm == c.ID {
+		return entry{c.ID, c.Title, "Remove from Library? Audio stays on disk.", "", []option{
+			{"Remove", func() {
+				p.confirm = ""
+				if p.head().ID == c.ID {
+					p.status = "Stop clip playback before removing it."
+					return
+				}
+				p.check(p.libraryAction("remove-clip", c.ID))
+			}},
+			{"Cancel", func() { p.confirm = "" }},
+		}}
+	}
+	detail := fmt.Sprintf("%s   ·   %.2fs   ·   %.10s", c.StationName, c.DurationSeconds, c.CreatedAt)
+	var actions []option
+	if c.Playable {
+		actions = append(actions, option{"Play", func() { p.check(p.restartSaved(c.ID, true)) }})
+	} else {
+		detail = "File missing or changed   ·   " + detail
+	}
+	actions = append(actions, option{"Edit", func() { p.editClip(c) }})
+	if c.Playable && nativeFiles {
+		actions = append(actions, option{"Show", func() {
+			// Snapshot paths are intentionally redacted. Resolve and verify
+			// the export with its owner before opening the file manager.
+			path, err := p.l.path(c.ID, true)
+			if err != nil {
+				p.check(err)
+				return
+			}
+			p.reveal(path)
+		}})
+	}
+	actions = append(actions, option{"Remove", func() { p.confirm = c.ID }})
+	return entry{c.ID, c.Title, detail, "", actions}
+}
+
+func (p *panel) clips(g C, y int) {
+	// Pin the edit fields above the rows so they stay reachable even
+	// when editing the last result in a long, scrolled list.
+	clips := p.snapshot.Clips
+	var q string
+	edited := -1
+	if p.locate != "" {
+		edited = slices.IndexFunc(clips, func(c recording.Clip) bool { return c.ID == p.locate })
+	}
+	if edited >= 0 {
+		c := clips[edited]
+		p.clipEditView(g, y, c)
+		y += 124
+		if c.SourceRecordingID != "" {
+			y += 46
+		}
+		q = strings.ToLower(strings.TrimSpace(p.filter.Text()))
+	} else {
+		p.locate = ""
+		q = p.filterRows(g, y, "Search clips by title, station or source")
+		y += 48
+	}
+	if height(g)-y < 56 {
+		return
+	}
+	var matches []int
+	for i, c := range clips {
+		if i != edited && (q == "" || strings.Contains(strings.ToLower(c.Title+" "+c.StationName+" "+c.SourceTitle), q)) {
+			matches = append(matches, i)
+		}
+	}
+	if len(matches) > 0 || edited < 0 {
+		p.lazyRows(g, y, len(matches), "No matching clips. Choose Clip while listening.", func(i int) entry {
+			return p.clipRow(clips[matches[i]])
+		})
+	}
 }

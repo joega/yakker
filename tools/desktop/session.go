@@ -344,6 +344,15 @@ func (s *session) read() view {
 				v.title = r.Label
 			}
 		}
+		// Playback can outlive a Library rename, including in a GUI child.
+		if s.l.clip {
+			for i := range s.snapshot.Clips {
+				if c := &s.snapshot.Clips[i]; c.ID == h.ID {
+					v.title = c.Title
+					break
+				}
+			}
+		}
 		v.detail = "Saved   " + clock(h.Frame) + " / " + clock(h.Length)
 		v.fraction = float64(h.Frame) / float64(max(1, h.Length))
 		if !h.Paused && !h.Completed {
