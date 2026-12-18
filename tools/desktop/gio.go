@@ -71,7 +71,10 @@ type panel struct {
 	pendingSeek               bool
 }
 
+var prepareGraphics = func() func() { return nil }
+
 func runUI(s *session) {
+	restoreGraphics := prepareGraphics()
 	s.waveform = true
 	s.desktopPolling = true
 	s.l.asyncProgress = true
@@ -123,6 +126,10 @@ func runUI(s *session) {
 				g.Execute(op.InvalidateCmd{At: g.Now.Add(interval)})
 				p.ui.Unlock()
 				e.Frame(g.Ops)
+				if restoreGraphics != nil {
+					restoreGraphics()
+					restoreGraphics = nil
+				}
 				p.ui.Lock()
 				if p.action != nil {
 					action := p.action
