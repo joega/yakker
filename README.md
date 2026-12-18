@@ -18,7 +18,7 @@ playback and rewind with the desktop window.
 
 [Yakker 2.0 Beta 2](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.2)
 includes its own audio engine. You don't need to install mpv or FFmpeg.
-The [Omarchy widget 1.11.0](https://github.com/joega/yakker/releases/tag/v1.11.0)
+The [Omarchy widget 1.11.1](https://github.com/joega/yakker/releases/tag/v1.11.1)
 remains the stable release.
 
 | Platform | Download | Start listening |
@@ -88,7 +88,14 @@ with the familiar 1.11 popup, station artwork, library and schedules. The
 widget and the full desktop window share one Go player. You can close the
 window and keep listening from the bar.
 
-**Install the optional widget.** Finish recordings and quit any older Desktop
+**Already using the stable widget?** Open **Settings → Listening → App updates**.
+Choose **Check now** and **Update and restart** to get 1.11.1. Return to
+**App updates** and choose **Enable beta → Check beta → Install Desktop beta**.
+Confirm, then optionally copy your listening settings before adding **Yakker
+Desktop** to the bar. See [migration and rollback](docs/releases/1.11.1.md).
+The beta stays off by default.
+
+**Install directly from the AppImage.** Finish recordings and quit any older Desktop
 build. From the download folder, run the following commands.
 
 ```sh
@@ -100,8 +107,7 @@ Add **Yakker Desktop** in Omarchy bar settings. Left-click for the player,
 right-click to pick a station, middle-click to rewind 30 seconds, or scroll
 to change the volume. The monitor button opens the full desktop window.
 
-**Already using 1.11.0?** The stable updater stays on 1.11.0. Installing
-Beta 2 leaves that widget and your bar layout in place. The two versions
+Installing Beta 2 leaves your stable widget and bar layout in place. The two versions
 have separate settings and schedules. [Review the migration steps](https://github.com/joega/yakker/blob/v2.0.0-beta.2/tools/desktop/omarchy/migration.md)
 before importing a library. Imported schedules start paused, and both
 versions can reference the same audio files. Schedule each show only once.
