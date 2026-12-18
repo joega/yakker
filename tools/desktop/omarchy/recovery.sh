@@ -9,6 +9,8 @@ shift
 [[ "$XDG_RUNTIME_DIR" == "$HOME" && ( -f "$HOME/sway.conf" || -f "$HOME/test.lua" ) ]] || exit 2
 cd "$XDG_RUNTIME_DIR"
 if [[ $XDG_CURRENT_DESKTOP == Hyprland ]]; then
+    # The Wayland socket can appear before the control socket.
+    for _ in {1..120};do compgen -G "hypr/*/.socket.sock" >/dev/null && break; sleep .05;done
     sockets=(hypr/*/.socket.sock)
     [[ ${#sockets[@]} == 1 && -S ${sockets[0]} ]] || exit 2
     export HYPRLAND_INSTANCE_SIGNATURE=$(basename "$(dirname "${sockets[0]}")")

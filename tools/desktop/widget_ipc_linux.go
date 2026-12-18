@@ -11,7 +11,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/joega/yakker/internal/recording"
 	"io"
 	"log"
 	"maps"
@@ -24,6 +23,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/joega/yakker/internal/recording"
 )
 
 var widgetOwner = flag.Bool("widget-owner", false, "run the Quickshell owner without a second tray icon")

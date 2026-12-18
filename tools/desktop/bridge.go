@@ -21,8 +21,8 @@ import (
 	"github.com/joega/yakker/tools/go-player/engine"
 )
 
-// The only endpoints are inherited anonymous pipes. There is no listening
-// port, shared connection file or independently discoverable command server.
+// The GUI child only uses inherited anonymous pipes. The optional Linux
+// shell adapter has its own authenticated local transport.
 var guiChild = flag.Bool("gui-child", false, "internal presentation process")
 
 type guiRequest struct {
@@ -219,6 +219,10 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 	case "adjust":
 		return p.adjust(arg(0), arg(1))
 	case "preferences":
+		// A delayed GUI event must not undo a newer edit from the bar.
+		if arg(1) != strconv.FormatUint(p.widgetRevision, 10) {
+			return errors.New("settings changed from the bar, retry your edit")
+		}
 		return p.acceptPreferences(arg(0))
 	case "freeze":
 		if p.p == nil {

@@ -117,6 +117,13 @@ func TestWidgetPreferences(t *testing.T) {
 	if err := call("deleteStation", map[string]any{"stationId": id}); err != nil {
 		t.Fatal(err)
 	}
+	stale, err := json.Marshal(q.preferences)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = p.guiCommand(guiRequest{Op: "preferences", Args: []string{string(stale), "0"}}, 0, &guiReply{}); err == nil {
+		t.Fatal("stale GUI restored deleted custom station")
+	}
 	q.state = p.transportSnapshot()
 	q.index = q.state.Index
 	if err := q.reloadWidgetPreferences(); err != nil {
