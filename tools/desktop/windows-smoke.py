@@ -19,7 +19,7 @@ def main(archive, fixture):
     compare.audio = fixture.read_bytes()
     os.environ["YAKKER_MP3"] = subprocess.check_output(
         ["winepath", "-w", fixture.resolve()], text=True, timeout=60).strip()
-    for suite in ("desktop", "engine"):
+    for suite in ("desktop", "engine", "recording"):
         log = subprocess.run(["wine", folder / (suite + ".test.exe"), "-test.v", "-test.timeout=3m"],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=210)
         print(log.stdout, flush=True)
@@ -34,14 +34,23 @@ def main(archive, fixture):
         with ThreadingHTTPServer(("127.0.0.1", 0), compare.Radio) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             url = f"http://127.0.0.1:{server.server_port}/radio.mp3"
-            run = subprocess.run(["wine", "Yakker.exe", "-bench", "-null", "-data", ".", "-stream", url],
-                                 cwd=work, capture_output=True, text=True, timeout=60)
-            print(run.stderr, flush=True)
+            # Wine helpers can outlive the GUI and inherit its stderr pipe.
+            # Wait for the actual player and keep its diagnostics on timeout.
+            with tempfile.TemporaryFile(mode="w+t") as log:
+                try:
+                    run = subprocess.run(["wine", "Yakker.exe", "-bench", "-null", "-data", ".", "-stream", url],
+                                         cwd=work, stdout=log, stderr=log, timeout=60)
+                finally:
+                    log.seek(0)
+                    output = log.read()
+                    print(output, flush=True)
             run.check_returncode()
-            frames = [int(n) for n in re.findall(r"rendered=(\d+)", run.stderr)]
+            frames = [int(n) for n in re.findall(r"rendered=(\d+)", output)]
             if len(frames) != 3 or frames[1] < 4 * 48000 or frames[2] <= frames[1]:
                 raise RuntimeError("missing playback before or after expansion and seek")
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 3 or Path(sys.argv[2]).suffix.lower() != ".mp3":
+        raise SystemExit("usage: windows-smoke.py PLAYER.zip FIXTURE.mp3")
     main(Path(sys.argv[1]), Path(sys.argv[2]))
