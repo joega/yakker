@@ -1,6 +1,6 @@
-# Yakker desktop • Phase 6D
+# Yakker desktop • Phase 6E
 
-See [Mac background playback and memory measurements](phase6d.md).
+See [visible window memory and performance](phase6e.md) and [Mac background playback](phase6d.md).
 
 ## Choose a beta build
 
