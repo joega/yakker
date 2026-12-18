@@ -37,7 +37,7 @@ def measure(exe):
         env[key] = subprocess.check_output(["winepath", "-w", path.resolve()], text=True).strip()
     driver = compare.build / "windows/desktop.test.exe"
     count = 0
-    with subprocess.Popen(["wine", driver, "-test.v", "-test.run=^TestWindows(PlayerShell|ScheduledTray)$"],
+    with subprocess.Popen(["wine", driver, "-test.v", "-test.run=^TestWindows(PlayerShell|ScheduledTray|TrayOnly)$"],
                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as player:
         samples = []
         threading.Thread(target=sample, args=(player, samples), daemon=True).start()
@@ -52,8 +52,8 @@ def measure(exe):
                 load = 100 * (cpu[-1]-cpu[0])/(t[-1]-t[0])
                 print(f"host RSS={median(rss):.2f} PSS={median(pss):.2f} CPU={load:.2f}%", flush=True)
                 count += 1
-        if player.wait() or count != 6:
-            raise RuntimeError(f"{exe}: captured {count}/6 states, check test log")
+        if player.wait() or count != 7:
+            raise RuntimeError(f"{exe}: captured {count}/7 states, check test log")
 
 
 if __name__ == "__main__":

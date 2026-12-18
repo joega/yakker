@@ -3,12 +3,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -72,10 +75,12 @@ func sampleWindowsPlayer(t *testing.T, process windows.Handle, phase string) {
 
 // Run only with a disposable library and local audio. Address the launched
 // process's own HWNDs, even if another player is running on the same desktop.
-func TestWindowsPlayerShell(t *testing.T)   { runWindowsShell(t, false) }
-func TestWindowsScheduledTray(t *testing.T) { runWindowsShell(t, true) }
+func TestWindowsPlayerShell(t *testing.T)   { runWindowsShell(t, "manual") }
+func TestWindowsScheduledTray(t *testing.T) { runWindowsShell(t, "scheduled") }
 
-func runWindowsShell(t *testing.T, scheduled bool) {
+func TestWindowsTrayOnly(t *testing.T) { runWindowsShell(t, "play") }
+func runWindowsShell(t *testing.T, mode string) {
+	scheduled := mode == "scheduled"
 	exe := os.Getenv("YAKKER_QA_EXE")
 	if exe == "" {
 		t.Skip("set YAKKER_QA_EXE to the packaged player")
@@ -124,7 +129,14 @@ func runWindowsShell(t *testing.T, scheduled bool) {
 		}
 		args = append(args, "-background")
 	}
+	var output bytes.Buffer
+	if mode == "play" {
+		args = append(args, "-background", "-diagnostics")
+	}
 	player := exec.CommandContext(ctx, exe, args...)
+	if mode == "play" {
+		player.Stdout = &output
+	}
 	player.Stderr = os.Stderr
 	if err := player.Start(); err != nil {
 		t.Fatal(err)
@@ -186,6 +198,35 @@ func runWindowsShell(t *testing.T, scheduled bool) {
 			t.Fatal(err)
 		}
 	}
+	if mode == "play" {
+		wait("background launch", hidden)
+		time.Sleep(time.Second)
+		post(tray, 0x111, 3, 0)
+		wait("tray play", func() bool { return requests.Load() > 0 })
+		time.Sleep(2 * time.Second)
+		sampleWindowsPlayer(t, handle, "direct tray playback")
+		if visible() || requests.Load() != 1 {
+			t.Fatal("tray playback raised window or reconnected")
+		}
+		post(tray, 0x111, 6, 0)
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("tray-only quit timed out")
+		}
+		var played int64
+		for _, line := range strings.Split(output.String(), "\n") {
+			var end, cursor, n int64
+			if _, err := fmt.Sscanf(line, "frames %d %d %d", &end, &cursor, &n); err == nil {
+				played = max(n, played)
+			}
+		}
+		if !player.ProcessState.Success() || played < 3*sampleRate {
+			t.Fatal("silent renderer did not advance", player.ProcessState, output.String())
+		}
+		t.Log("rendered frames", played)
+		return
+	}
 	if scheduled {
 		wait("background launch", hidden)
 		time.Sleep(time.Second)
@@ -210,6 +251,15 @@ func runWindowsShell(t *testing.T, scheduled bool) {
 
 		post(tray, 0x111, 1, 0)
 		wait("restore", visible)
+		for range 5 {
+			post(tray, 0x111, 2, 0)
+			wait("hide again", hidden)
+			post(tray, 0x111, 1, 0)
+			wait("restore again", visible)
+		}
+		if requests.Load() != 1 {
+			t.Fatal("stream restarted on restore")
+		}
 		post(hwnd, 0x319, hwnd, 13<<16) // APPCOMMAND_MEDIA_STOP
 		time.Sleep(time.Second)
 		before := requests.Load()

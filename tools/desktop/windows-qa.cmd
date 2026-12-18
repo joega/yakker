@@ -17,7 +17,7 @@ recording.test.exe -test.v -test.timeout=2m -test.run="TestWindows|TestPublishAu
 if errorlevel 1 goto failed
 engine.test.exe -test.v -test.timeout=2m -test.run="TestUnicodeClipPublication|TestPrivateRewindFile|TestDiskWrapSeekAndClip" >>windows-results.txt 2>&1
 if errorlevel 1 goto failed
-desktop.test.exe -test.v -test.timeout=2m -test.run="TestWindowsClosePolicy|TestWindowsPlayerShell|TestWindowsScheduledTray|TestWindowsTray|TestWindowsMediaCommands|TestWindowsMediaKeys|TestWindowsDialogBoundaries|TestWindowsListening|TestWindowsLivePlayer|TestCutRoundTrip|TestDesktopRadio|TestStationPreferences|TestDesktopMetadataReview" >>windows-results.txt 2>&1
+desktop.test.exe -test.v -test.timeout=2m -test.run="TestWindowsClosePolicy|TestWindowsPlayerShell|TestWindowsScheduledTray|TestWindowsTrayOnly|TestWindowsTray|TestWindowsMediaCommands|TestWindowsMediaKeys|TestWindowsDialogBoundaries|TestWindowsListening|TestWindowsLivePlayer|TestCutRoundTrip|TestDesktopRadio|TestStationPreferences|TestDesktopMetadataReview" >>windows-results.txt 2>&1
 if errorlevel 1 goto failed
 echo Passed. See windows-results.txt for details.
 popd
