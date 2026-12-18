@@ -5,6 +5,45 @@ audio output, Go inlining, station artwork and existing file formats. It
 targets repeated library work, clip memory, Live Only mode and download size.
 These are local Linux x86-64 candidates. No release was published.
 
+## Eight-hour comparison • December 17, 2026
+
+Both candidates passed in parallel private Sway sessions from 11:30 AM to
+7:30 PM Eastern. Each received its own paced loopback MP3 stream with timed
+silent output. The expanded player was hidden for most of the run. Both
+restored and shut down cleanly. See the [measurements and hashes](phase4g.json).
+
+| Default 30-minute rewind | RC1 | RC2 |
+|---|---:|---:|
+| Forced disconnects recovered | 31/31 | 31/31 |
+| Rewind checks | 16/16 | 16/16 |
+| Mean CPU, one core | 2.07% | 2.08% |
+| Hour 1 RSS | 267.1 MiB | 265.2 MiB |
+| Hour 7 RSS | 268.1 MiB | 266.1 MiB |
+| Peak RSS after restore | 269.1 MiB | 267.2 MiB |
+| Observed descriptors after first minute | 17 | 16–17 |
+
+These runs show essentially unchanged default playback CPU and about 2 MiB
+less resident memory. Neither showed sustained memory or descriptor growth
+after warm-up. RC2 rendered 28,771.9 seconds over 28,801.5 elapsed seconds,
+including intentional reconnect delays. These sessions had empty recording
+libraries. The library benchmarks below measure a different workload.
+Final PSS is sensitive to the other process exiting a few seconds earlier.
+
+## Live Only
+
+In a separate paired 20-minute test, both builds recovered from three EOFs
+and passed temporary pause, rewind and return to live. Before the planned
+pause at roughly 19 minutes, RC1 averaged 2.07% of a core and used 259.1
+MiB RSS. RC2 averaged 1.49% and used 244.5 MiB. That saves 14.6 MiB and
+about 28% of CPU time in this mode. RC2 defers encoding while the playhead
+is near live and retains the PCM needed to start temporary rewind or handle
+a burst of incoming audio. Selecting Live Only gives up continuous rewind.
+
+An earlier test applied its 20-second stall timeout during an intentional
+20-second pause and flagged RC1. The rerun excludes the commanded pause
+from the rendering timeout while still requiring input to advance. Both
+builds passed the corrected short and 20-minute tests.
+
 ## Package
 
 | File | RC1 bytes | RC2 bytes | Change |
