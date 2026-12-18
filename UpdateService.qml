@@ -16,7 +16,7 @@ Item {
   function refreshBackups() { runBackups("--backups") }
   function pruneBackups() { runBackups("--prune-backups") }
   function runBackups(action) {
-    if (backupQuery.running || updating) return
+    if (backupQuery.running || updating || betaBusy) return
     backupBusy = true; backupBuffer = ""
     startupBackupQuery = action === "--startup-backups"
     backupQuery.command = [executable,"update",action]
@@ -24,7 +24,7 @@ Item {
   }
   Timer {
     interval: 1000
-    running: root.clients > 0 && root.startupCleanupPending && !root.updating && !root.backupBusy
+    running: root.clients > 0 && root.startupCleanupPending && !root.betaBusy && !root.updating && !root.backupBusy
       && Radio.RadioService.ready && Radio.RadioService.controllerVersion === root.status.installed
     repeat: true
     onTriggered: root.runBackups("--startup-backups")
@@ -67,11 +67,17 @@ Item {
   readonly property bool updating: starting || ["downloading","verifying","restarting"].indexOf(status.state) >= 0
   readonly property bool available: !!status.available && ["available","failed","rolled_back"].indexOf(status.state) >= 0
   readonly property string executable: decodeURIComponent(Qt.resolvedUrl("yakker").toString().replace(/^file:\/\//, ""))
-  function acquire() { clients++; if (clients === 1) run("--automatic") }
+  function acquire() {
+    clients++
+    if (clients === 1) {
+      runBeta("status")
+      run("--automatic")
+    }
+  }
   function release() { clients = Math.max(0,clients-1) }
   function run(action) {
-    if (query.running) return
-    checking = action === "--check"
+    if (query.running || (betaBusy && betaAction !== "status")) return
+    checking = action === "--check" || action === "--automatic"
     buffer = ""
     query.command = [executable,"update",action]
     query.running = true
@@ -125,23 +131,37 @@ Item {
 
   // The Desktop beta is a separate, manual channel. Share its worker between
   // monitors so closing the panel cannot interrupt installation or rollback.
+  // Keep settings available for the optional import until the installer closes.
+  property int openPanels: 0
+  onOpenPanelsChanged: if (!openPanels) awaitingClose = false
+  property bool awaitingClose: false
+  readonly property bool showDesktop: betaInfo?.inBar === true && !awaitingClose
+    && betaAction !== "rollback" && betaAction !== "install"
   property var betaInfo: null
   property string betaAction: ""
   property string betaRequest: ""
   property string betaBuffer: ""
   readonly property bool betaBusy: betaAction !== ""
   function runBeta(action, detail) {
-    if (betaBusy || updating || (checking && action !== "status")) return
+    if (betaBusy || updating || ((backupBusy || checking) && action !== "status")) return
     if (action !== "status" && (!betaInfo || !betaInfo.supported)) return
     if ((action === "check" || action === "install") && !betaInfo.enabled) return
     if (action === "install" && (!detail || detail !== betaInfo.version)) return
     if (action === "rollback" && !betaInfo.canRollback) return
     if (action === "import" && !(betaInfo.enabled && betaInfo.canRollback)) return
+    const detach = showDesktop && (action === "rollback" || action === "install")
     betaAction = action
     betaRequest = action === "import" ? JSON.stringify(detail) + "\n" : ""
     betaBuffer = ""
     betaQuery.stdinEnabled = action === "import"
     betaQuery.command = [executable, "beta", action].concat(action === "install" ? [detail] : [])
+    if (detach) releaseDesktop.restart()
+    else startBeta()
+  }
+  // Desktop retires its last Quickshell client after one second. The helper
+  // still checks for live clients, windows and recordings before swapping files.
+  Timer { id: releaseDesktop; interval: 1300; onTriggered: root.startBeta() }
+  function startBeta() {
     betaStartup.restart()
     betaQuery.running = true
   }
@@ -184,7 +204,11 @@ Item {
         if (!value || ["ok", "enabled", "supported", "canRollback"].some(k => typeof value[k] !== "boolean")
             || ["version", "installed", "message"].some(k => typeof value[k] !== "string" || value[k].length > 512))
           throw Error("Invalid beta response")
-        root.betaInfo = value
+        if (root.betaAction === "install" && value.ok && value.inBar === true) {
+          root.awaitingClose = root.openPanels > 0
+        }
+        root.betaInfo = value.busy === true && root.betaInfo?.inBar
+          ? Object.assign({}, root.betaInfo, {ok: false, message: value.message}) : value
       } catch (e) {
         // Older helpers have no beta command. Keep the stable controls usable.
         root.betaInfo = root.betaInfo ? Object.assign({}, root.betaInfo,

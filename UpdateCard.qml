@@ -102,7 +102,7 @@ Column {
 
   readonly property var beta: updater.betaInfo || null
   readonly property bool betaBusy: !!updater.betaBusy
-  readonly property bool betaReady: !betaBusy && !updater.updating && !updater.checking
+  readonly property bool betaReady: !updater.backupBusy && !betaBusy && !updater.updating && !updater.checking
   readonly property bool betaIdle: idle && radio.ready === true && Number(radio.recordings.activeCount || 0) === 0
   readonly property bool offerImport: !!beta?.enabled && beta.canRollback
   readonly property var betaControls: [channelButton, betaCheck, betaInstall, betaImport, betaRollback]
@@ -151,8 +151,9 @@ Column {
     BetaText {
       visible: !!root.beta?.supported
       text: root.beta?.installed
-        ? "Add Yakker Desktop in bar settings. Keep this widget for existing schedules. Use one player at a time."
-        : "Try a separate Desktop widget. Stable updates continue as usual. Beta checks and downloads are manual."
+        ? (root.beta.inBar ? "Desktop uses this bar slot when you close settings. Middle-click Yakker for stable settings and rollback. Existing schedules stay active."
+          : "This separate Desktop install keeps its own bar placement.")
+        : "Installing Desktop switches this bar slot. Middle-click for stable settings and rollback. Beta downloads are manual."
     }
     BetaText {
       visible: !!text
@@ -213,7 +214,8 @@ Column {
     }
     BetaText {
       visible: !!root.beta?.canRollback
-      text: "Remove Yakker Desktop from the bar, finish recordings and close its window first. Rollback stops Desktop and restores the previous widget or sets this install aside. This stable widget stays."
+      text: root.beta?.inBar ? "Finish recordings and close the Desktop window. Rollback returns this slot to stable and keeps both libraries."
+        : "Remove the separate Desktop widget from the bar, finish recordings and close its window before rollback."
     }
     UpdateButton {
       id: betaRollback

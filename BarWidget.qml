@@ -9,8 +9,11 @@ Ui.BarWidget {
   id: root
   moduleName: "io.github.joega.yakker"
   property bool attached: false
-  readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
-  readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
+  readonly property bool stableOpen: panelLoader.item?.opened === true
+  readonly property bool opened: stableOpen || desktop.item?.opened === true
+  readonly property bool desktopActive: desktop.status === Loader.Ready
+  onStableOpenChanged: Radio.UpdateService.openPanels += stableOpen ? 1 : -1
+  readonly property bool popoutSwitchClosing: panelLoader.item?.popoutSwitchClosing === true || desktop.item?.popoutSwitchClosing === true
   readonly property real openPanelIndicatorWidth: Style.bar.iconSlot
   readonly property real openPanelIndicatorHeight: Style.bar.iconSlot
 
@@ -99,17 +102,17 @@ Ui.BarWidget {
     return groups.join("\n\n")
   }
 
-  function open() { if (panelLoader.item) panelLoader.item.open() }
-  function close() { if (panelLoader.item) panelLoader.item.close() }
-  function toggle() { if (panelLoader.item) panelLoader.item.toggle() }
+  function open() { (desktop.item || panelLoader.item)?.open() }
+  function close() { desktop.item?.close(); panelLoader.item?.close() }
+  function toggle() { (desktop.item || panelLoader.item)?.toggle() }
   function chooseStation() {
-    if (panelLoader.item) panelLoader.item.chooseStation()
+    (desktop.item || panelLoader.item)?.chooseStation()
   }
-  function closeForPopoutSwitch() { if (panelLoader.item) panelLoader.item.closeForPopoutSwitch() }
+  function closeForPopoutSwitch() { desktop.item?.closeForPopoutSwitch(); panelLoader.item?.closeForPopoutSwitch() }
   function injectPanel() {
     if (!panelLoader.item) return
     panelLoader.item.bar = root.bar
-    panelLoader.item.anchorItem = button
+    panelLoader.item.anchorItem = root
     panelLoader.item.hostWidget = root
   }
   function savePreferences(volume, muted, stationId, bufferMinutes) {
@@ -132,8 +135,33 @@ Ui.BarWidget {
     root.bar.shell.updateEntryInline(root.moduleName, entry)
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  // Reuse the host slot. Omarchy retains the position and all inline settings.
+  implicitWidth: desktop.item?.implicitWidth ?? button.implicitWidth
+  implicitHeight: desktop.item?.implicitHeight ?? button.implicitHeight
+  Loader {
+    id: desktop
+    anchors.fill: parent
+    active: Radio.UpdateService.showDesktop
+    source: Qt.resolvedUrl("../io.github.joega.yakker-gio/BarWidget.qml")
+    onLoaded: {
+      item.bar = Qt.binding(() => root.bar)
+      item.settings = Qt.binding(() => root.settings)
+      item.fixedEdge = Qt.binding(() => root.fixedEdge)
+      item.inTraySection = Qt.binding(() => root.inTraySection)
+      item.underFullscreen = Qt.binding(() => root.underFullscreen)
+    }
+  }
+  function showStableUpdates() {
+    desktop.item?.close()
+    panelLoader.item?.showUpdates()
+  }
+  MouseArea {
+    anchors.fill: parent
+    z: 1
+    visible: root.desktopActive
+    acceptedButtons: Qt.MiddleButton
+    onClicked: root.showStableUpdates()
+  }
   onBarChanged: injectPanel()
   onSettingsChanged: { if (attached) Radio.RadioService.configureSettings(root.settings) }
   Component.onCompleted: Qt.callLater(function() {
@@ -141,7 +169,10 @@ Ui.BarWidget {
     Radio.RadioService.acquire(root.settings)
     Radio.UpdateService.acquire()
   })
-  Component.onDestruction: { if (attached) { Radio.RadioService.release(); Radio.UpdateService.release() } }
+  Component.onDestruction: {
+    if (stableOpen) Radio.UpdateService.openPanels--
+    if (attached) { Radio.RadioService.release(); Radio.UpdateService.release() }
+  }
 
   Connections {
     target: Radio.RadioService
@@ -161,7 +192,7 @@ Ui.BarWidget {
     function prepareUpdate(): void { Radio.RadioService.send({action: "prepareUpdate"}) }
     function cancelUpdate(): void { Radio.RadioService.send({action: "cancelUpdate"}) }
     function showUpdates(): void {
-      if (panelLoader.item) panelLoader.item.showUpdates()
+      root.showStableUpdates()
     }
     function play(): void { Radio.RadioService.play() }
     function stop(): void { Radio.RadioService.stop() }
@@ -195,6 +226,7 @@ Ui.BarWidget {
   }
   Ui.WidgetButton {
     id: button
+    visible: !root.desktopActive
     anchors.fill: parent
     bar: root.bar
     text: ""

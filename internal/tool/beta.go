@@ -66,6 +66,7 @@ type betaState struct {
 	Active, Pending *betaReceipt
 }
 type betaStatus struct {
+	Busy        bool   `json:"busy,omitempty"`
 	InBar       bool   `json:"inBar"`
 	OK          bool   `json:"ok"`
 	Enabled     bool   `json:"enabled"`
@@ -105,6 +106,7 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 	if args[0] != "status" {
 		lock, err := updatestate.LockIdle()
 		if err != nil {
+			st.Busy = true
 			return errors.New("Finish the current widget update before changing Desktop.")
 		}
 		defer lock.Close()
