@@ -126,6 +126,9 @@ func TestDiskReadFailureReturnsLive(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	if p.HistoryFloor() != 21*Rate {
+		t.Fatal("discarded audio still available")
+	}
 	feed(t, p, 8)
 	if _, err := p.ClipRange(21*Rate, 29*Rate); err != nil {
 		t.Fatal(err)

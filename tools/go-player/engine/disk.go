@@ -82,7 +82,7 @@ func (p *Player) spill(number int64, data *packetPage) {
 	_, err := d.file.WriteAt(buf[:], slot*int64(pageBytes))
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if err != nil {
+	if err != nil || d.failed {
 		d.failed = true
 		return
 	}
@@ -94,6 +94,20 @@ func (p *Player) spill(number int64, data *packetPage) {
 	p.packets.pages[slot] = nil
 }
 
+// HistoryFloor excludes audio discarded on a storage failure.
+func (p *Player) HistoryFloor() int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.floor
+}
+
+func (p *Player) playbackPages() (first, current, last int64) {
+	first = max(p.reader.minimum, (p.cursor+p.delay)/block-preroll) / pageSize
+	current = (p.cursor + p.delay) / (block * pageSize)
+	last = min(current+1, (p.end-1)/(block*pageSize))
+	return
+}
+
 // Called under mu. A cold seek may briefly output silence, but the
 // callback never waits on I/O or advances past unheard samples.
 func (p *Player) warm() bool {
@@ -101,20 +115,17 @@ func (p *Player) warm() bool {
 	if d == nil || p.cursor >= p.end-recent {
 		return true
 	}
-	lo := max(p.reader.minimum, (p.cursor+p.delay)/block-preroll) / pageSize
-	hi := (p.cursor + p.delay) / (block * pageSize)
-	ready := true
-	for n := lo; n <= min(hi+1, (p.end-1)/(block*pageSize)); n++ {
+	first, current, last := p.playbackPages()
+	for n := first; n <= last; n++ {
 		if p.page(n) == nil {
 			select {
 			case d.wake <- struct{}{}:
 			default:
 			}
-			ready = n > hi
-			break
+			return n > current
 		}
 	}
-	return ready
+	return true
 }
 
 func (p *Player) readAhead() {
@@ -129,14 +140,15 @@ func (p *Player) readAhead() {
 		}
 		p.mu.Lock()
 		if p.cursor < p.end-recent {
-			lo := max(p.reader.minimum, (p.cursor+p.delay)/block-preroll) / pageSize
-			hi := min((p.cursor+p.delay)/(block*pageSize)+1, (p.end-1)/(block*pageSize))
-			for n := lo; n <= hi; n++ {
+			first, _, last := p.playbackPages()
+			for n := first; n <= last; n++ {
 				if p.page(n) != nil {
 					continue
 				}
 				if err := p.readPage(n, buf[:]); err != nil {
-					if (p.first()/block-preroll)/pageSize > n || n < max(p.reader.minimum, (p.cursor+p.delay)/block-preroll)/pageSize || n > (p.cursor+p.delay)/(block*pageSize) {
+					// Ignore a speculative read or a seek superseded during I/O.
+					lo, hi, _ := p.playbackPages()
+					if p.cursor >= p.end-recent || n < lo || n > hi {
 						continue
 					}
 					// I/O failure: keep live playback and build fresh history in RAM.

@@ -89,6 +89,13 @@ func (s *session) start(live bool) error {
 	s.reclaimAtFrame = 0
 	if live && s.desktopPolling && !s.liveOnly {
 		s.reclaimAtFrame = int64(duration) * sampleRate
+		if os.Getenv("YAKKER_REWIND") != "memory" {
+			if dir, e := os.UserCacheDir(); e == nil {
+				if e = p.UseDiskHistory(filepath.Join(dir, "yakker")); e != nil {
+					log.Printf("using memory for rewind: %v", e)
+				}
+			}
+		}
 	}
 	p.SetLiveOnly(s.liveOnly)
 	if s.waveform {
@@ -181,6 +188,9 @@ func (s *session) available(end int64) int64 {
 	}
 	if s.bufferMinutes == -1 {
 		return min(end-s.historyFloor, 15*60*sampleRate)
+	}
+	if s.p != nil {
+		end = max(0, end-s.p.HistoryFloor())
 	}
 	return min(end, s.capacity())
 }
