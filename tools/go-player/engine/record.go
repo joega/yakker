@@ -143,15 +143,17 @@ func newOpusWriter(path string) (*opusWriter, error) {
 	}
 	return &opusWriter{enc: enc, file: f}, nil
 }
-func (w *opusWriter) pages() error {
+func writeOpusPages(enc *C.OggOpusEnc, f *os.File) error {
 	var data *C.uchar
 	var n C.opus_int32
-	for C.ope_encoder_get_page(w.enc, &data, &n, 0) > 0 {
-		if _, err := w.file.Write(unsafe.Slice((*byte)(unsafe.Pointer(data)), int(n))); err != nil {
+	for {
+		if rc := C.ope_encoder_get_page(enc, &data, &n, 0); rc <= 0 {
+			return opeError(rc)
+		}
+		if _, err := f.Write(unsafe.Slice((*byte)(unsafe.Pointer(data)), int(n))); err != nil {
 			return err
 		}
 	}
-	return nil
 }
 func (w *opusWriter) write(stereo []int16) error {
 	if len(stereo) == 0 {
@@ -164,7 +166,7 @@ func (w *opusWriter) write(stereo []int16) error {
 	w.err = opeError(C.ope_encoder_write(w.enc, (*C.opus_int16)(unsafe.Pointer(&w.mono[0])), C.int(len(w.mono))))
 	if w.err == nil {
 		w.samples += int64(len(w.mono))
-		w.err = w.pages()
+		w.err = writeOpusPages(w.enc, w.file)
 	}
 	return w.err
 }
@@ -173,7 +175,7 @@ func (w *opusWriter) finish() recording.CaptureResult {
 	if w.err == nil && w.samples > 0 {
 		w.err = opeError(C.ope_encoder_drain(w.enc))
 		if w.err == nil {
-			w.err = w.pages()
+			w.err = writeOpusPages(w.enc, w.file)
 		}
 	}
 	err := errors.Join(w.err, w.file.Sync(), w.file.Close())

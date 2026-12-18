@@ -2,15 +2,13 @@ package engine
 
 /*
 #cgo LDFLAGS: -lopusenc -lopus -lm
-#include <stdlib.h>
-
 #include <opusenc.h>
 #include <yakker_mp3.h>
 
-static OggOpusEnc *clip_encoder(const char *path, int rate, int *err) {
+static OggOpusEnc *clip_encoder(int rate, int *err) {
  OggOpusComments *tags = ope_comments_create();
  if (!tags) { *err=OPE_ALLOC_FAIL; return NULL; }
- OggOpusEnc *enc = ope_encoder_create_file(path, tags, rate, 2, 0, err);
+ OggOpusEnc *enc = ope_encoder_create_pull(tags, rate, 2, 0, err);
  ope_comments_destroy(tags);
  return enc;
 }
@@ -29,6 +27,7 @@ import (
 
 	"github.com/gen2brain/aac"
 	_ "github.com/gen2brain/malgo" // links miniaudio, including dr_mp3
+	"github.com/joega/yakker/internal/recording"
 )
 
 type sampleSink func(pcm []int16, rate int) error // interleaved stereo
@@ -215,34 +214,43 @@ func saveStream(ctx context.Context, path string, rate int, stream func(func([]i
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	if err = f.Close(); err != nil {
-		return err
+	// Keep the original handle through encoding. Reopening a temp name via C
+	// can lose Windows path information and breaks exclusive creation.
+	err = encodeClip(f, rate, stream)
+	if err == nil {
+		err = f.Sync()
 	}
-	name := C.CString(f.Name())
-	defer C.free(unsafe.Pointer(name))
+	if err = errors.Join(err, f.Close(), ctx.Err()); err == nil {
+		err = recording.PublishAudio(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
+}
+
+func encodeClip(f *os.File, rate int, stream func(func([]int16)) error) error {
 	var rc C.int
-	enc := C.clip_encoder(name, C.int(rate), &rc)
+	enc := C.clip_encoder(C.int(rate), &rc)
 	if enc == nil {
 		return opeError(rc)
 	}
-	err = stream(func(chunk []int16) {
-		if rc == 0 && len(chunk) > 0 {
-			rc = C.ope_encoder_write(enc, (*C.opus_int16)(unsafe.Pointer(&chunk[0])), C.int(len(chunk)/2))
+	defer C.ope_encoder_destroy(enc)
+	var writeErr error
+	err := stream(func(chunk []int16) {
+		if writeErr != nil || len(chunk) == 0 {
+			return
+		}
+		writeErr = opeError(C.ope_encoder_write(enc, (*C.opus_int16)(unsafe.Pointer(&chunk[0])), C.int(len(chunk)/2)))
+		if writeErr == nil {
+			writeErr = writeOpusPages(enc, f)
 		}
 	})
-	if err == nil && rc == 0 {
-		rc = C.ope_encoder_drain(enc)
+	if err != nil || writeErr != nil {
+		return errors.Join(err, writeErr)
 	}
-	C.ope_encoder_destroy(enc)
-	if err != nil {
+	if err = opeError(C.ope_encoder_drain(enc)); err != nil {
 		return err
 	}
-	if rc != 0 {
-		return opeError(rc)
-	}
-	if err = ctx.Err(); err != nil {
-		return err
-	}
-	return os.Link(f.Name(), path) // Publish only complete clips; never replace a user's file.
+	return writeOpusPages(enc, f)
 }
