@@ -1,0 +1,88 @@
+  // The legacy widget remains installed and owns its existing schedules.
+  property bool confirmDesktop: false
+  property string desktopResult: ""
+  property bool desktopInstalled: false
+  property string importResult: ""
+  readonly property bool desktopBusy: desktopInstaller.running || preferenceImport.running
+  readonly property bool desktopIdle: root.idle && root.radio.ready && Number(root.radio.recordings.activeCount || 0) === 0
+  onDesktopIdleChanged: if (!desktopIdle) confirmDesktop = false
+  Timer {
+    running: root.confirmDesktop
+    interval: 15000
+    onTriggered: root.confirmDesktop = false
+  }
+  Text {
+    width: parent.width
+    text: root.desktopResult || (!root.desktopIdle
+      ? "Stop listening and finish recordings before installing Yakker Desktop."
+      : "Install or replace the separate Yakker Desktop widget. This widget, bar and schedules stay in place. Use one player and schedule each show once.")
+    textFormat: Text.PlainText
+    wrapMode: Text.Wrap
+    color: root.foreground
+    font.family: "Adwaita Sans"
+    font.pixelSize: Style.fontPx(1)
+  }
+  UpdateButton {
+    id: desktopButton
+    hasCursor: root.virtualFocus && root.cursor === 47
+    objectName: "installDesktop"
+    text: root.desktopInstalled ? "Desktop installed" : root.desktopBusy ? "Installing…" : root.confirmDesktop ? "Confirm separate install" : "Install Yakker Desktop"
+    Accessible.name: text
+    enabled: !root.desktopInstalled && root.desktopIdle && !root.desktopBusy && !root.updater.updating && !root.updater.checking
+    onClicked: {
+      root.desktopResult = ""
+      if (!root.confirmDesktop) {
+        root.confirmDesktop = true
+        return
+      }
+      root.confirmDesktop = false
+      desktopInstaller.running = true
+    }
+  }
+  Process {
+    id: desktopInstaller
+    readonly property string folder: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^file:\/\//, ""))
+    environment: ({YAKKER_APPIMAGE_SHA256: "@IMAGE_SHA256@"})
+    command: ["/usr/bin/bash", folder + "install-desktop.sh", "--from-appimage", folder + "desktop.AppImage"]
+    onExited: (code, status) => {
+      root.desktopInstalled = code === 0 && status === 0
+      root.desktopResult = root.desktopInstalled
+        ? "Installed. Add Yakker Desktop in bar settings. To switch back, quit Desktop and use this widget. Keep only one recorder scheduled."
+        : "Could not install Desktop. Keep using this widget. Check disk space and any existing Yakker Desktop installation."
+    }
+  }
+
+  Text {
+    visible: root.desktopInstalled
+    width: parent.width
+    text: root.importResult || "Before starting Desktop, optionally copy bundled station preferences, favorites, volume, rewind and alerts. Existing Desktop settings are kept."
+    textFormat: Text.PlainText
+    wrapMode: Text.Wrap
+    color: root.foreground
+    font.family: "Adwaita Sans"
+    font.pixelSize: Style.fontPx(1)
+  }
+  UpdateButton {
+    id: importButton
+    hasCursor: root.virtualFocus && root.cursor === 48
+    objectName: "importListening"
+    text: "Copy listening settings"
+    Accessible.name: text
+    visible: root.desktopInstalled
+    enabled: visible && root.desktopIdle && !root.desktopBusy && !root.updater.updating && !root.importResult
+    onClicked: preferenceImport.running = true
+  }
+  Process {
+    id: preferenceImport
+    command: ["/usr/bin/bash", desktopInstaller.folder + "import-listening.sh"]
+    stdinEnabled: true
+    onStarted: {
+      const r = root.radio
+      write(JSON.stringify({ station: r.stationId, volume: r.volume, muted: r.muted, buffer: r.bufferMinutes,
+        favorites: r.favoriteIds, notifications: r.recordingNotifications, starts: r.recordingStartNotifications }) + "\n")
+    }
+    onExited: (code, status) => {
+      root.importResult = code === 0 && status === 0 ? "Listening settings copied. Custom stations and schedules stay here."
+        : code === 3 ? "Existing Desktop settings kept." : "Settings could not be copied. This widget is unchanged."
+    }
+  }
