@@ -1,6 +1,8 @@
 """Exercise the packaged Gio executable against a paced, offline MP3 stream."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import json
+import queue
 import re
 import subprocess
 import sys
@@ -28,20 +30,97 @@ class Station(BaseHTTPRequestHandler):
             pass
 
 
-with tempfile.TemporaryDirectory() as data, ThreadingHTTPServer(("127.0.0.1", 0), Station) as server:
+def run(exe, url, data, build, trial):
+    from visible_metrics import find_gui, sample, summarize
+
+    events = queue.Queue()
+    started = time.monotonic()
+    process = subprocess.Popen([exe, "-bench", "-null", "-data", data, "-stream", url],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, errors="replace")
+
+    def read():
+        for line in process.stdout:
+            events.put((time.monotonic(), line))
+        events.put((time.monotonic(), None))
+
+    threading.Thread(target=read, daemon=True).start()
+    deadline = started + 75
+    rendered = []
+    rows = []
+    metrics = {"build": build, "trial": trial}
+    names = ("idle", "compact", "expanded")
+    gui = None
+    next_sample = deadline
+    try:
+        while time.monotonic() < deadline:
+            try:
+                stamp, line = events.get(timeout=max(0, next_sample - time.monotonic()))
+            except queue.Empty:
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(process.args, 75)
+                if gui is None:
+                    gui = find_gui(process)
+                    metrics["gui_pid"] = gui
+                rows.append(sample(process.pid, gui))
+                next_sample = time.monotonic() + 0.25
+                if next_sample >= phase_start + 5:
+                    next_sample = deadline
+                continue
+            if line is None:
+                break
+            print(line, end="", flush=True)
+            match = re.search(r"PHASE (\d+) rendered=(\d+)", line)
+            if "YAKKER_READY" in line:
+                if "ready_ms" in metrics:
+                    raise RuntimeError("unexpected GUI restart")
+                metrics["ready_ms"] = round((stamp - started) * 1000)
+            elif match:
+                index = len(rendered)
+                if "ready_ms" not in metrics or index >= len(names) or int(match[1]) != index + 1:
+                    raise RuntimeError("unexpected benchmark phase: " + line)
+                rendered.append(int(match[2]))
+                if build:
+                    metrics[names[index]] = dict(summarize(rows), rendered=rendered[-1])
+            else:
+                continue
+            # Same settled sampling interval in all three phases (6, 8, 6 s).
+            phase_start = stamp
+            rows = []
+            next_sample = stamp + 1.5 if build and len(rendered) < len(names) else deadline
+        else:
+            raise subprocess.TimeoutExpired(process.args, 75)
+        process.wait(timeout=max(0, deadline - time.monotonic()))
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, process.args)
+    if len(rendered) != len(names):
+        raise SystemExit("Gio did not complete the idle, playback and expanded phases")
+    _, live, expanded = rendered
+    if live < 4*48000 or expanded <= live:
+        raise SystemExit("audio failed to advance through expansion and rewind")
+    if build:
+        print("VISIBLE", json.dumps(metrics), flush=True)
+
+
+if len(sys.argv) not in (2, 3):
+    raise SystemExit("usage: desktop-smoke.py CANDIDATE [BASELINE]")
+candidate = Path(sys.argv[1]).resolve()
+runs = [(None, candidate)]
+if len(sys.argv) == 3:
+    # ABBA balances drift during the run. Start each process with fresh settings.
+    pair = [("baseline", Path(sys.argv[2]).resolve()), ("candidate", candidate)]
+    runs = pair + pair[::-1]
+
+with ThreadingHTTPServer(("127.0.0.1", 0), Station) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/radio.mp3"
     try:
-        run = subprocess.run([Path(sys.argv[1]).resolve(), "-bench", "-null", "-data", data,
-                              "-stream", url], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             timeout=75, text=True, errors="replace")
+        for trial, (build, exe) in enumerate(runs, 1):
+            with tempfile.TemporaryDirectory() as data:
+                run(exe, url, data, build, trial)
     finally:
         server.shutdown()
-    print(run.stdout)
-    run.check_returncode()
-    phases = re.findall(r"PHASE (\d+) rendered=(\d+)", run.stdout)
-    if "YAKKER_READY" not in run.stdout or [p for p, _ in phases] != ["1", "2", "3"]:
-        raise SystemExit("Gio did not complete the idle, playback and expanded phases")
-    _, live, expanded = [int(n) for _, n in phases]
-    if live < 4*48000 or expanded <= live:
-        raise SystemExit("audio failed to advance through expansion and rewind")
