@@ -59,6 +59,11 @@ func TestWindowsNativeDialogs(t *testing.T) {
 	}
 	u := windows.NewLazySystemDLL("user32.dll")
 	find, post := u.NewProc("FindWindowW"), u.NewProc("PostMessageW")
+	getItem := u.NewProc("GetDlgItem")
+	enabled := u.NewProc("IsWindowEnabled")
+	send := u.NewProc("SendMessageW")
+	class := u.NewProc("GetClassNameW")
+	visible := u.NewProc("IsWindowVisible")
 	for _, tc := range []struct {
 		kind, path, want string
 		backup, cancel   bool
@@ -85,11 +90,44 @@ func TestWindowsNativeDialogs(t *testing.T) {
 					if h != 0 {
 						_, err := windows.GetWindowThreadProcessId(windows.HWND(h), &pid)
 						if err == nil && pid == uint32(os.Getpid()) {
-							time.Sleep(350 * time.Millisecond)
+							time.Sleep(500 * time.Millisecond)
 							if tc.cancel {
 								cancel()
-							} else {
-								post.Call(h, 0x111, 1, 0) // WM_COMMAND, IDOK
+								done <- true
+								return
+							}
+							// Shell navigation can clear the initial name. Enter the
+							// absolute fixture path in the visible filename edit, then
+							// activate the real default button once it is enabled.
+							var edit uintptr
+							enum := windows.NewCallback(func(child, _ uintptr) uintptr {
+								var name [64]uint16
+								class.Call(child, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)))
+								if windows.UTF16ToString(name[:]) == "Edit" {
+									if shown, _, _ := visible.Call(child); shown != 0 {
+										edit = child
+										return 0
+									}
+								}
+								return 1
+							})
+							windows.EnumChildWindows(windows.HWND(h), enum, nil)
+							if edit != 0 && tc.kind != "save" {
+								text, _ := windows.UTF16PtrFromString(tc.path)
+								send.Call(edit, 0x000C, 0, uintptr(unsafe.Pointer(text))) // WM_SETTEXT
+							}
+							for ctx.Err() == nil {
+								current, _, _ := find.Call(0, uintptr(unsafe.Pointer(caption)))
+								if current != h {
+									break
+								}
+								button, _, _ := getItem.Call(h, 1)
+								if button == 0 {
+									post.Call(h, 0x111, 1, 0) // Wine's classic dialog
+								} else if ok, _, _ := enabled.Call(button); ok != 0 {
+									post.Call(button, 0x00F5, 0, 0) // BM_CLICK
+								}
+								time.Sleep(400 * time.Millisecond)
 							}
 							done <- true
 							return
