@@ -8,6 +8,10 @@ import (
 	"os"
 )
 
+// LocalStorageSupported reports whether the private recorder store is
+// implemented. Callers must still handle permission and I/O errors from Open.
+func LocalStorageSupported() bool { return false }
+
 // A mode-bit check cannot establish Windows ownership or restrict an ACL.
 // Fail before creating or modifying the recording index until the native
 // owner, lock and reparse-point checks are implemented together.

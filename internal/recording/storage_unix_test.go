@@ -31,6 +31,9 @@ func TestMetadataRejectsFIFO(t *testing.T) {
 }
 
 func TestRecorderLockRejectsAliasesAndSharedWrites(t *testing.T) {
+	if !LocalStorageSupported() {
+		t.Fatal("storage capability mismatch")
+	}
 	dir := t.TempDir()
 	name := "recordings.lock"
 	path := filepath.Join(dir, name)

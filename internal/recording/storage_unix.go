@@ -12,6 +12,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// LocalStorageSupported reports whether the private recorder store is
+// implemented. Callers must still handle permission and I/O errors from Open.
+func LocalStorageSupported() bool { return true }
+
 func ownedDirectory(path string, insecure os.FileMode) error {
 	info, err := os.Lstat(path)
 	if err != nil {

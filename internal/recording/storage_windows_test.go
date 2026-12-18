@@ -8,6 +8,9 @@ import (
 )
 
 func TestWindowsStorageBoundaries(t *testing.T) {
+	if LocalStorageSupported() {
+		t.Fatal("storage capability mismatch")
+	}
 	dir, err := DataDirectory("")
 	if err != nil || !filepath.IsAbs(dir) || filepath.Base(dir) != "yakker" {
 		t.Fatal(dir, err)
