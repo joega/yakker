@@ -21,6 +21,17 @@ type windowsMedia struct {
 }
 
 func startMedia(p *panel) mediaPublisher {
+	if p.remote != nil {
+		m := &windowsMedia{p: p}
+		m.keys = newWindowsKeys(func(cmd string) {
+			select {
+			case p.events <- func() { p.check(p.control("key", cmd)) }:
+			default:
+			}
+		})
+		activeHost.Store(m)
+		return nil
+	}
 	p.wake = make(chan struct{}, 1)
 	m := &windowsMedia{p: p}
 	m.keys = newWindowsKeys(m.enqueue)
@@ -58,17 +69,13 @@ func (m *windowsMedia) visible(show bool) bool {
 		}
 		return true
 	}
-	cmd := uintptr(0)
 	if show {
-		cmd = 9
-	} // SW_RESTORE
-	if ok, _, _ := playerShow.Call(hwnd, cmd); ok == 0 {
+		playerShow.Call(hwnd, 9)
+		playerForeground.Call(hwnd)
+	} else if ok, _, _ := playerPost.Call(hwnd, 0x10, 0, 0); ok == 0 {
 		return false
 	}
 	m.hidden = !show
-	if show {
-		playerForeground.Call(hwnd)
-	}
 	return true
 }
 

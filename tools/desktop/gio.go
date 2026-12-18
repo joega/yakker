@@ -96,7 +96,7 @@ func runUI(s *session) {
 		media := startMedia(p)
 		go func() { defer close(stopped); p.desktopLoop(done, media) }()
 		var err error
-		if p.awaitWindow() {
+		if !p.superviseGUI() && p.awaitWindow() {
 			err = p.runWindow(restoreGraphics)
 		}
 		p.handoff.Wait()
@@ -142,13 +142,14 @@ func (p *panel) runWindow(restoreGraphics func()) error {
 				p.surfaceSize = e.Size
 				p.reclaimAfter = p.lastFrame.Add(time.Second)
 			}
+			p.syncTransport()
 			p.tick(p.session, p.expand, func() { p.w.Perform(system.ActionClose) })
 			p.skin.update(g.Now)
 			p.frame(g)
 			interval := time.Second
 			// Live counters use whole seconds. Input events still get an
 			// immediate frame. Keep fine timing for saved playback and cuts.
-			if p.cut != nil || p.l.deck.Head().ID != "" {
+			if p.cut != nil || p.head().ID != "" {
 				interval = 250 * time.Millisecond
 			}
 			if !p.inTray() {
@@ -284,7 +285,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 		margin, size, top, title, plot, ctrl, bottom = 30, 106, 25, 26, 145, 238, 300
 	}
 	id := p.r.current.ID
-	h := p.l.deck.Head()
+	h := p.head()
 	if h.ID != "" {
 		for _, item := range p.l.items {
 			if item.ID == h.ID {
@@ -336,7 +337,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 	at(g, margin, plot, w-2*margin, plotHeight, func(g C) { p.plot(g, v, h) })
 	text := v.detail
 	if h.ID == "" && p.p != nil && p.status == "" && !v.reconnecting {
-		end, pos, _ := p.p.Stats()
+		end, pos, _ := p.stats()
 		if end > 0 && !p.liveOnly {
 			text = clock(p.available(end)) + " buffered"
 			if end-pos > sampleRate {
@@ -348,7 +349,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 	p.hit(g, "live", "Go live", w-margin-70, plot+plotHeight, 70, 25, 8, func() { p.check(p.live()) }, func(g C) {
 		active := false
 		if p.p != nil && h.ID == "" && v.play == "Pause" {
-			end, pos, _ := p.p.Stats()
+			end, pos, _ := p.stats()
 			active = !v.reconnecting && end > 0 && (p.liveOnly || end-pos <= sampleRate)
 		}
 		c := p.sub
@@ -371,7 +372,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 			if next > 2 {
 				next = .75
 			}
-			p.check(p.l.adjust("speed", fmt.Sprint(next)))
+			p.check(p.adjust("speed", fmt.Sprint(next)))
 		})
 
 	}
@@ -437,17 +438,21 @@ func (p *panel) levels(g C, v view, m, y int) {
 }
 
 func (p *panel) skip(direction string) {
-	if p.l.deck.Head().ID != "" {
-		p.check(p.l.adjust(direction, "30"))
+	if p.head().ID != "" {
+		p.check(p.adjust(direction, "30"))
 		return
 	}
 	if p.p == nil || p.liveOnly {
 		return
 	}
-	end, pos, _ := p.p.Stats()
+	end, pos, _ := p.stats()
 	delta := int64(30 * sampleRate)
 	if direction == "back" {
 		delta = max(-delta, end-p.available(end)-pos)
+	}
+	if p.remote != nil {
+		p.check(p.control("skip", direction))
+		return
 	}
 	p.p.SeekFrames(delta)
 }
@@ -491,6 +496,10 @@ func (p *panel) shortcuts(g C) {
 }
 
 func (p *panel) setTimer(minutes int) {
+	if p.remote != nil {
+		p.check(p.control("timer", fmt.Sprint(minutes)))
+		return
+	}
 	p.sleepUntil = time.Time{}
 	var deadline int64
 	if minutes > 0 {
@@ -501,6 +510,9 @@ func (p *panel) setTimer(minutes int) {
 }
 
 func (p *panel) checkSleep() {
+	if p.remote != nil {
+		return
+	}
 	if !p.sleepUntil.IsZero() && !time.Now().Before(p.sleepUntil) {
 		p.setTimer(0)
 		if p.p != nil && p.read().play == "Pause" {
@@ -511,5 +523,19 @@ func (p *panel) checkSleep() {
 			p.cut.previewID++
 			p.cut.loop = false
 		}
+	}
+}
+
+func (p *panel) syncTransport() {
+	if p.remote == nil {
+		return
+	}
+	if err := p.control("state"); err != nil {
+		p.check(err)
+		return
+	}
+	p.sleepUntil = time.Time{}
+	if deadline := p.sleepDeadline.Load(); deadline != 0 {
+		p.sleepUntil = time.Unix(0, deadline)
 	}
 }

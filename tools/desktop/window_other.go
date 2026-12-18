@@ -10,3 +10,7 @@ func (*panel) backgroundControls(C)  {}
 
 func (*panel) awaitWindow() bool { return true }
 func (*panel) inTray() bool      { return false }
+
+func (*panel) superviseGUI() bool { return false }
+
+func (*panel) engineOnly() bool { return false }

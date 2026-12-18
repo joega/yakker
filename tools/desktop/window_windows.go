@@ -83,6 +83,9 @@ func playerProc(hwnd, msg, w, l, id, data uintptr) uintptr {
 // The tray and desktop loop stay live without a Gio window. A queued
 // wake is just a hint: always check the latest request under the UI lock.
 func (p *panel) awaitWindow() bool {
+	if p.remote != nil {
+		return true
+	}
 	for {
 		p.ui.Lock()
 		hidden, quit := p.winMedia.hidden, p.quitting
@@ -111,12 +114,14 @@ func (p *panel) hostEvent(event any) {
 		}
 		key := ownerProperty(p.dataDir)
 		p.w.Run(func() {
-			if ok, _, _ := playerSubclass.Call(e.HWND, playerCallback, 1, 0); ok != 0 {
+			if ok, _, _ := playerSubclass.Call(e.HWND, playerCallback, 1, 0); ok != 0 && p.remote == nil {
 				playerSetProp.Call(e.HWND, uintptr(unsafe.Pointer(key)), 1)
 			}
 		})
 		p.ui.Lock()
-		if p.quitting {
+		if p.remote != nil {
+			p.check(p.control("window", fmt.Sprint(e.HWND)))
+		} else if p.quitting {
 			playerPost.Call(e.HWND, 0x10, 0, 0)
 		} else if p.inTray() {
 			playerShow.Call(e.HWND, 0)
@@ -125,6 +130,10 @@ func (p *panel) hostEvent(event any) {
 	case *app.ClosingEvent:
 		p.ui.Lock()
 		defer p.ui.Unlock()
+		if p.remote != nil {
+			p.check(p.control("closing", fmt.Sprint(p.expanded)))
+			return
+		}
 		if p.quitting || *bench || p.winMedia == nil {
 			return
 		}
@@ -157,13 +166,13 @@ func confirmStop() bool {
 	return r == 6
 }
 func (p *panel) recorderOwner() string {
-	if p.winMedia == nil || p.winMedia.tray == nil {
+	if p.remote == nil && (p.winMedia == nil || p.winMedia.tray == nil) {
 		return "Tray unavailable. Keep Yakker open for schedules."
 	}
 	return "Closing keeps active recordings and schedules in the tray. Quit stops Yakker."
 }
 func (p *panel) backgroundControls(g C) {
-	if p.winMedia == nil || p.winMedia.tray == nil {
+	if p.remote == nil && (p.winMedia == nil || p.winMedia.tray == nil) {
 		return
 	}
 	p.chip(g, "closeTray", "Always close to tray", 24, 510, 202, p.CloseToTray, func() {
@@ -174,3 +183,5 @@ func (p *panel) backgroundControls(g C) {
 		}
 	})
 }
+
+func (p *panel) engineOnly() bool { return p.winMedia != nil && p.winMedia.tray != nil }

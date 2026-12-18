@@ -64,7 +64,7 @@ func (p *panel) mediaTrack() mediaState {
 	key, title := p.r.current.ID, p.r.current.Name
 	var pos, length int64
 	speed := 1.0
-	h := p.l.deck.Head()
+	h := p.head()
 	if h.ID != "" {
 		key = "saved/" + h.ID
 		pos, length, speed = h.Frame, h.Length, h.Speed
@@ -83,7 +83,7 @@ func (p *panel) mediaTrack() mediaState {
 			}
 		}
 	} else if p.p != nil {
-		end, frame, _ := p.p.Stats()
+		end, frame, _ := p.stats()
 		length = p.available(end)
 		pos = max(0, length-(end-frame))
 		if program := p.program.Load(); program != nil && *program != "" {
@@ -162,7 +162,7 @@ func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 			if !p.playbackOnly() && pending == nil && !p.changing && time.Since(p.lastRead) >= 3*time.Second {
 				// The tray tracks changes through NoticeSnapshot. Avoid scanning
 				// the entire library for a hidden UI, but retain playback checkpoints.
-				if p.inTray() {
+				if p.inTray() || p.engineOnly() {
 					if now := time.Now(); !now.Before(nextCheckpoint) {
 						p.checkpointPlayback()
 						nextCheckpoint = now.Add(3 * time.Second)
@@ -179,7 +179,7 @@ func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 		// The rewind ring has finished allocating its pages. Release temporary
 		// decoder and layout storage once, keeping every retained packet.
 		if p.p != nil && p.reclaimAtFrame > 0 {
-			if end, _, _ := p.p.Stats(); end >= p.reclaimAtFrame {
+			if end, _, _ := p.stats(); end >= p.reclaimAtFrame {
 				p.reclaimAtFrame = 0
 				reclaim = true
 			}
@@ -187,7 +187,7 @@ func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 		var counters [3]int64
 		report := *diagnostics && p.p != nil && time.Now().After(nextReport)
 		if report {
-			counters[0], counters[1], counters[2] = p.p.Stats()
+			counters[0], counters[1], counters[2] = p.stats()
 			nextReport = time.Now().Add(5 * time.Second)
 		}
 		window := p.w

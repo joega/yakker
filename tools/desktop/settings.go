@@ -76,7 +76,11 @@ func (p *panel) savePreferences() error {
 	if len(data)+1 > maxPreferencesBytes {
 		return errors.New("desktop settings exceed the size limit")
 	}
-	if err = recording.ReplacePrivateFile(filepath.Join(p.dataDir, "desktop.json"), append(data, '\n')); err != nil {
+	if p.remote != nil {
+		if err = p.control("preferences", string(data)); err != nil {
+			return err
+		}
+	} else if err = recording.ReplacePrivateFile(filepath.Join(p.dataDir, "desktop.json"), append(data, '\n')); err != nil {
 		return err
 	}
 	p.platformPreferences = next.platformPreferences
@@ -90,6 +94,10 @@ func (p *panel) toggleFavorite(id string) {
 	}
 }
 func (p *panel) selectStation(i int) {
+	if p.remote != nil {
+		p.check(p.control("select", fmt.Sprint(i)))
+		return
+	}
 	if p.Buffer != 0 {
 		p.nextBuffer = p.Buffer
 	}
@@ -254,7 +262,7 @@ func (p *panel) settingsView(g C) {
 		}
 		title(361, fmt.Sprintf("Library used   %.1f MiB    ·    Active recordings   %d", float64(p.snapshot.UsedBytes)/(1<<20), p.snapshot.ActiveCount))
 		owner := p.recorderOwner()
-		if p.r.manager == nil {
+		if p.r.manager == nil && p.remote == nil {
 			owner = "Connected to the background recorder."
 		}
 		if p.managed {

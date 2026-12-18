@@ -205,6 +205,10 @@ func (p *panel) destructive(id, name string, run func()) option {
 }
 func (p *panel) stopAudio() {
 	p.closeCut()
+	if p.remote != nil {
+		p.check(p.control("stop"))
+		return
+	}
 	if p.halt != nil {
 		p.halt()
 		p.halt = nil
@@ -214,7 +218,7 @@ func (p *panel) stopAudio() {
 	p.setTimer(0)
 }
 func (p *panel) bookmarks(g C, y int) {
-	h := p.l.deck.Head()
+	h := p.head()
 	if h.ID != "" && !p.l.clip {
 		p.field(g, &p.markName, 24, y, width(g)-174, "Name this position")
 		p.chip(g, "addMark", "Mark "+clock(h.Frame), width(g)-141, y+2, 117, true, func() {
@@ -236,7 +240,7 @@ func (p *panel) bookmarks(g C, y int) {
 	for _, r := range p.snapshot.Recordings {
 		for _, m := range r.Bookmarks {
 			rows = append(rows, entry{m.ID, m.Name, clock(frames(m.Position)) + "   ·   " + r.Label, r.StationID, []option{
-				{"Jump", func() { p.check(p.openSaved(func() error { return p.l.jump(r.ID, m.Position) })) }},
+				{"Jump", func() { p.check(p.jumpSaved(r.ID, m.Position)) }},
 				p.destructive(m.ID, "Remove", func() { p.check(p.libraryAction("unmark", m.ID)) }),
 			}})
 		}
@@ -368,7 +372,7 @@ func (p *panel) recordings(g C, y int) {
 				if r.ResumePosition > 0 {
 					caption = "Resume"
 				}
-				actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }}, option{"Restart", func() { p.check(p.openSaved(func() error { return p.l.play(r.ID, true, false) })) }})
+				actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }}, option{"Restart", func() { p.check(p.restartSaved(r.ID, false)) }})
 			}
 			if r.Playable && nativeFiles {
 				actions = append(actions, option{"Show", func() {
@@ -380,10 +384,23 @@ func (p *panel) recordings(g C, y int) {
 					p.reveal(path)
 				}})
 			}
-			if p.l.deck.Head().ID != r.ID {
+			if p.head().ID != r.ID {
 				actions = append(actions, p.destructive(r.ID, "Delete", func() { p.check(p.change("delete-recording", r.ID, "confirm")) }))
 			}
 		}
 		return entry{r.ID, name, meta, r.StationID, actions}
 	})
+}
+
+func (p *panel) jumpSaved(id string, pos float64) error {
+	if p.remote != nil {
+		return p.control("jump", id, fmt.Sprint(pos))
+	}
+	return p.openSaved(func() error { return p.l.jump(id, pos) })
+}
+func (p *panel) restartSaved(id string, clip bool) error {
+	if p.remote != nil {
+		return p.control("restart", id, fmt.Sprint(clip))
+	}
+	return p.openSaved(func() error { return p.l.play(id, true, clip) })
 }

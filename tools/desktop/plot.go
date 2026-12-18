@@ -131,7 +131,14 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 		}
 	} else if p.p != nil {
 		if !p.liveOnly {
-			p.p.WaveformFrom(peaks, p.historyFloor)
+			if p.remote != nil {
+				for i, a := range p.state.Peaks {
+					idx := i * n / len(p.state.Peaks)
+					peaks[idx] = max(peaks[idx], a)
+				}
+			} else {
+				p.p.WaveformFrom(peaks, p.historyFloor)
+			}
 		}
 	}
 	if p.timeline.Update(g) {

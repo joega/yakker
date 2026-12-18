@@ -47,7 +47,7 @@ func (p *panel) restoreListening() {
 // Coalesce slider events on the existing desktop tick and flush once on
 // exit. A failed preferences read must never cause an automatic overwrite.
 func (p *panel) flushListening() error {
-	if p.Listening == nil || p.currentListening() == *p.Listening {
+	if p.remote != nil || p.Listening == nil || p.currentListening() == *p.Listening {
 		return nil
 	}
 	return p.savePreferences()

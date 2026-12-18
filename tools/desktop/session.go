@@ -25,7 +25,12 @@ type station struct{ ID, Name, StreamURL string }
 var watchNotices func(context.Context, *recording.Manager, string) func()
 var restoreOwner = func(string) bool { return false }
 
+var childSession func(context.Context, string, []station) bool
+
 type session struct {
+	remote                               remotePlayer
+	state                                transportState
+	generation                           uint64
 	reclaimAtFrame                       int64
 	managed, serviceDown, desktopPolling bool
 	sleepDeadline                        atomic.Int64
@@ -85,6 +90,7 @@ func (s *session) start(live bool) error {
 		return err
 	}
 	s.p = p
+	s.generation++
 	s.reclaimAtFrame = 0
 	if live && s.desktopPolling && !s.liveOnly {
 		s.reclaimAtFrame = int64(duration) * sampleRate
@@ -140,6 +146,9 @@ func (s *session) start(live bool) error {
 }
 
 func (s *session) tune(i int) error {
+	if s.remote != nil {
+		return s.control("tune", fmt.Sprint(i))
+	}
 	if err := s.l.stop(); err != nil {
 		return err
 	}
@@ -149,7 +158,10 @@ func (s *session) tune(i int) error {
 }
 
 func (s *session) toggle() error {
-	if h := s.l.deck.Head(); h.ID != "" {
+	if s.remote != nil {
+		return s.control("toggle")
+	}
+	if h := s.head(); h.ID != "" {
 		action := "pause"
 		if h.Paused || h.Completed {
 			action = "resume"
@@ -163,14 +175,17 @@ func (s *session) toggle() error {
 	s.paused = !s.paused
 	s.p.Pause(s.paused)
 	if s.liveOnly && s.paused {
-		_, s.historyFloor, _ = s.p.Stats()
+		_, s.historyFloor, _ = s.stats()
 		s.liveOnly = false
 		s.p.SetLiveOnly(false)
 	}
 	return nil
 }
 func (s *session) live() error {
-	if s.l.deck.Head().ID != "" || s.p == nil {
+	if s.remote != nil {
+		return s.control("live")
+	}
+	if s.head().ID != "" || s.p == nil {
 		return s.tune(s.index)
 	}
 	s.p.Live()
@@ -189,7 +204,11 @@ func (s *session) available(end int64) int64 {
 		return min(end-s.historyFloor, 15*60*sampleRate)
 	}
 	if s.p != nil {
-		end = max(0, end-s.p.HistoryFloor())
+		if s.remote != nil {
+			end = max(0, end-s.state.Floor)
+		} else {
+			end = max(0, end-s.p.HistoryFloor())
+		}
 	}
 	return min(end, s.capacity())
 }
@@ -200,12 +219,15 @@ func (s *session) capacity() int64 {
 	return engine.Seconds * sampleRate
 }
 func (s *session) seek(f float64) error {
+	if s.remote != nil {
+		return s.control("seek", fmt.Sprint(f))
+	}
 	f = min(1, max(0, f))
-	if h := s.l.deck.Head(); h.ID != "" {
+	if h := s.head(); h.ID != "" {
 		return s.l.adjust("seek", fmt.Sprint(seconds(h.Length)*f))
 	}
 	if s.p != nil {
-		end, pos, _ := s.p.Stats()
+		end, pos, _ := s.stats()
 		if !s.liveOnly {
 			s.p.SeekFrames(end - pos - int64(float64(s.available(end))*(1-f)))
 		}
@@ -213,12 +235,20 @@ func (s *session) seek(f float64) error {
 	return nil
 }
 func (s *session) gain(v int) {
+	if s.remote != nil {
+		s.check(s.control("gain", fmt.Sprint(v)))
+		return
+	}
 	s.volume = v
 	if s.p != nil {
 		s.p.Volume(v)
 	}
 }
 func (s *session) mute() {
+	if s.remote != nil {
+		s.check(s.control("mute"))
+		return
+	}
 	s.muted = !s.muted
 	if s.p != nil {
 		s.p.Mute(s.muted)
@@ -259,6 +289,9 @@ func (s *session) schedule(date, start, end string) error {
 	return s.change("schedule", "once", ".", date, start, end, s.snapshot.LocalTimezone)
 }
 func (s *session) play(id string) error {
+	if s.remote != nil {
+		return s.control("play", id)
+	}
 	if err := s.l.play(id, false, false); err != nil {
 		return err
 	}
@@ -304,7 +337,7 @@ func (s *session) read() view {
 			}
 		}
 	}
-	if h := s.l.deck.Head(); h.ID != "" {
+	if h := s.head(); h.ID != "" {
 		for _, r := range s.l.items {
 			if r.ID == h.ID {
 				v.title = r.Label
@@ -316,7 +349,7 @@ func (s *session) read() view {
 			v.play = "Pause"
 		}
 	} else if s.p != nil {
-		end, pos, n := s.p.Stats()
+		end, pos, n := s.stats()
 		v.played = n
 		v.reconnecting = s.retryFrame.Load() == end+1
 		if !s.paused {
@@ -374,6 +407,9 @@ func main() {
 		log.Fatal(err)
 	}
 	*base = abs
+	if childSession != nil && childSession(ctx, abs, list) {
+		return
+	}
 	if (*service != "" || *server) && (!librarySupported() || !recording.BackgroundSupported()) {
 		log.Fatal(recording.ErrServiceUnsupported)
 	}
