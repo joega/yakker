@@ -83,7 +83,7 @@ func runUI(s *session) {
 	s.desktopPolling = true
 	s.l.asyncProgress = true
 	go func() {
-		p := &panel{events: make(chan func(), 32), session: s, w: new(app.Window), th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
+		p := &panel{events: make(chan func(), 32), session: s, buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
 		p.check(p.loadPreferences())
 		p.watchOwner()
 		p.list.Axis = layout.Vertical
@@ -91,69 +91,85 @@ func runUI(s *session) {
 		for _, e := range []*widget.Editor{&p.markName, &p.filter, &p.search} {
 			e.SingleLine = true
 		}
-		p.w.Option(app.Title("Yakker"))
-		p.resize()
 		p.skin.source = platformTheme()
-		var ops op.Ops
 		done, stopped := make(chan struct{}), make(chan struct{})
-		first := p.w.Event()
-		go func() { defer close(stopped); p.desktopLoop(done) }()
-		for event := first; ; event = p.w.Event() {
-			p.hostEvent(event)
-			switch e := event.(type) {
-			case app.DestroyEvent:
-				p.handoff.Wait()
-				close(done)
-				<-stopped
-				if err := p.flushListening(); err != nil {
-					fmt.Fprintln(os.Stderr, err)
-				}
-				if p.endNotices != nil {
-					p.endNotices()
-				}
-				p.wave.stop()
-				s.close()
-				if e.Err != nil {
-					fmt.Fprintln(os.Stderr, e.Err)
-					os.Exit(1)
-				}
-				os.Exit(0)
-			case app.FrameEvent:
-				p.ui.Lock()
-				g := app.NewContext(&ops, e)
-				p.lastFrame = time.Now()
-				if p.surfaceSize != e.Size {
-					p.surfaceSize = e.Size
-					p.reclaimAfter = p.lastFrame.Add(time.Second)
-				}
-				p.tick(s, p.expand, func() { p.w.Perform(system.ActionClose) })
-				p.skin.update(g.Now)
-				p.frame(g)
-				interval := time.Second
-				// Live counters use whole seconds. Input events still get an
-				// immediate frame. Keep fine timing for saved playback and cuts.
-				if p.cut != nil || p.l.deck.Head().ID != "" {
-					interval = 250 * time.Millisecond
-				}
-				g.Execute(op.InvalidateCmd{At: g.Now.Add(interval)})
-				p.ui.Unlock()
-				e.Frame(g.Ops)
-				if restoreGraphics != nil {
-					restoreGraphics()
-					restoreGraphics = nil
-				}
-				p.ui.Lock()
-				if p.action != nil {
-					action := p.action
-					p.action = nil
-					action()
-					p.w.Invalidate()
-				}
-				p.ui.Unlock()
-			}
+		media := startMedia(p)
+		go func() { defer close(stopped); p.desktopLoop(done, media) }()
+		var err error
+		if p.awaitWindow() {
+			err = p.runWindow(restoreGraphics)
 		}
+		p.handoff.Wait()
+		close(done)
+		<-stopped
+		if err := p.flushListening(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		if p.endNotices != nil {
+			p.endNotices()
+		}
+		p.wave.stop()
+		s.close()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
 	}()
 	app.Main()
+}
+
+// Delay graphics initialization until a tray session actually needs a window.
+func (p *panel) runWindow(restoreGraphics func()) error {
+	p.ui.Lock()
+	p.w = new(app.Window)
+	p.th = material.NewTheme()
+	p.w.Option(app.Title("Yakker"))
+	p.resize()
+	p.ui.Unlock()
+	var ops op.Ops
+	for {
+		event := p.w.Event()
+		p.hostEvent(event)
+		switch e := event.(type) {
+		case app.DestroyEvent:
+			return e.Err
+		case app.FrameEvent:
+			p.ui.Lock()
+			g := app.NewContext(&ops, e)
+			p.lastFrame = time.Now()
+			if p.surfaceSize != e.Size {
+				p.surfaceSize = e.Size
+				p.reclaimAfter = p.lastFrame.Add(time.Second)
+			}
+			p.tick(p.session, p.expand, func() { p.w.Perform(system.ActionClose) })
+			p.skin.update(g.Now)
+			p.frame(g)
+			interval := time.Second
+			// Live counters use whole seconds. Input events still get an
+			// immediate frame. Keep fine timing for saved playback and cuts.
+			if p.cut != nil || p.l.deck.Head().ID != "" {
+				interval = 250 * time.Millisecond
+			}
+			if !p.inTray() {
+				g.Execute(op.InvalidateCmd{At: g.Now.Add(interval)})
+			}
+			p.ui.Unlock()
+			e.Frame(g.Ops)
+			if restoreGraphics != nil {
+				restoreGraphics()
+				restoreGraphics = nil
+			}
+			p.ui.Lock()
+			if p.action != nil {
+				action := p.action
+				p.action = nil
+				action()
+				p.w.Invalidate()
+			}
+			p.ui.Unlock()
+		}
+	}
 }
 func (p *panel) resize() {
 	if p.expanded {

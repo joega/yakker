@@ -122,10 +122,7 @@ func (p *panel) reclaimDue(now time.Time) bool {
 // Wayland can block in eglSwapBuffers for the lifetime of a hidden
 // workspace. Serialize commands with layout but never hold the player
 // lock while waiting for a frame or presenting it.
-func (p *panel) desktopLoop(done <-chan struct{}) {
-	p.ui.Lock()
-	media := startMedia(p)
-	p.ui.Unlock()
+func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 	if media != nil {
 		defer media.close()
 	}
@@ -184,6 +181,10 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 			counters[0], counters[1], counters[2] = p.p.Stats()
 			nextReport = time.Now().Add(5 * time.Second)
 		}
+		window := p.w
+		if p.inTray() {
+			window = nil
+		}
 		p.ui.Unlock()
 		if report {
 			fmt.Printf("frames %d %d %d\n", counters[0], counters[1], counters[2])
@@ -192,8 +193,8 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 			debug.FreeOSMemory()
 			trimGraphicsHeap()
 		}
-		if action != nil {
-			p.w.Invalidate()
+		if action != nil && window != nil {
+			window.Invalidate()
 		}
 	}
 }

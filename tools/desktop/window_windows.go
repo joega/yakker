@@ -37,6 +37,7 @@ const playerRestore = 0x8000 + 0x352
 type hostWindow struct {
 	winMedia *windowsMedia // serialized by panel.ui
 	quitting bool
+	wake     chan struct{}
 }
 
 func windowsPlayerHandle() uintptr { return playerHWND.Load() }
@@ -79,6 +80,28 @@ func playerProc(hwnd, msg, w, l, id, data uintptr) uintptr {
 	return r
 }
 
+// The tray and desktop loop stay live without a Gio window. A queued
+// wake is just a hint: always check the latest request under the UI lock.
+func (p *panel) awaitWindow() bool {
+	for {
+		p.ui.Lock()
+		hidden, quit := p.winMedia.hidden, p.quitting
+		p.ui.Unlock()
+		if quit || !hidden {
+			return !quit
+		}
+		<-p.wake
+	}
+}
+func (p *panel) wakeWindow() {
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (p *panel) inTray() bool { return p.winMedia != nil && p.winMedia.hidden }
+
 func (p *panel) hostEvent(event any) {
 	switch e := event.(type) {
 	case app.Win32ViewEvent:
@@ -92,6 +115,13 @@ func (p *panel) hostEvent(event any) {
 				playerSetProp.Call(e.HWND, uintptr(unsafe.Pointer(key)), 1)
 			}
 		})
+		p.ui.Lock()
+		if p.quitting {
+			playerPost.Call(e.HWND, 0x10, 0, 0)
+		} else if p.inTray() {
+			playerShow.Call(e.HWND, 0)
+		}
+		p.ui.Unlock()
 	case *app.ClosingEvent:
 		p.ui.Lock()
 		defer p.ui.Unlock()

@@ -12,7 +12,9 @@ package main
 #include <stdbool.h>
 
 enum {
-    trayCallback = WM_APP + 0x351, trayRefresh, trayBalloon, trayShutdown,
+    trayCallback = WM_APP + 0x351,
+    // WM_APP + 0x352 restores the library owner, including Phase 5D.
+    trayRefresh = WM_APP + 0x353, trayBalloon, trayShutdown,
     trayShow = 1, trayHide, trayPlay, trayPrev, trayNext, trayQuit, trayRecord
 };
 
@@ -263,6 +265,8 @@ func trayWindowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	}
 	t := v.(*windowsTray)
 	switch msg {
+	case playerRestore:
+		t.send("show")
 	case C.trayShutdown:
 		C.EndMenu()
 		C.PostQuitMessage(0)
