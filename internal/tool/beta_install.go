@@ -20,6 +20,8 @@ import (
 // Slot is a sibling of plugins, never a path supplied by a release. A rename
 // exchanges whole trees, so Quickshell never observes a partially copied plugin.
 type betaReceipt struct {
+	// Older receipts describe a separate, manually placed widget.
+	InBar                                              bool
 	Slot, Version, Tree, PreviousVersion, PreviousTree string
 }
 
@@ -145,7 +147,7 @@ func (u *updater) installBeta(ctx context.Context, dest, old string, p betaPin, 
 		return err
 	}
 	defer lock.Close()
-	receipt := &betaReceipt{Version: p.Version, PreviousVersion: old}
+	receipt := &betaReceipt{InBar: old == "" || (state.Active != nil && state.Active.InBar), Version: p.Version, PreviousVersion: old}
 	if old != "" {
 		if receipt.PreviousTree, err = betaTree(dest); err != nil {
 			return errors.New("Cannot back up the existing Desktop widget.")

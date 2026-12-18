@@ -198,3 +198,50 @@ func TestBetaRejectSymlink(t *testing.T) {
 	}
 	h.run(t, false, "enable")
 }
+
+func TestBetaBarOwnership(t *testing.T) {
+	h := betaTest(t)
+	h.run(t, true, "enable")
+	if h.run(t, true, "check").InBar {
+		t.Fatal("switched before installation")
+	}
+	if !h.run(t, true, "install", h.pin.Version).InBar || !h.run(t, true, "status").InBar {
+		t.Fatal("new installation did not take over bar")
+	}
+	if !h.run(t, true, "disable").InBar {
+		t.Fatal("channel preference changed installed widget")
+	}
+	h.desktop.holdError = true
+	if !h.run(t, false, "rollback").InBar {
+		t.Fatal("failed rollback lost widget")
+	}
+	h.desktop.holdError = false
+	var state betaState
+	if err := h.u.readState(betaFile, &state); err != nil {
+		t.Fatal(err)
+	}
+	state.Active.InBar = false
+	if err := h.u.writeState(betaFile, state); err != nil {
+		t.Fatal(err)
+	}
+	if h.run(t, true, "status").InBar {
+		t.Fatal("adopted old side-by-side install")
+	}
+	state.Active.InBar = true
+	if err := h.u.writeState(betaFile, state); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(h.u.target+"-gio", "BarWidget.qml")
+	if err := os.WriteFile(file, []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if h.run(t, true, "status").InBar {
+		t.Fatal("loaded changed widget")
+	}
+	if err := os.WriteFile(file, []byte("widget\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if h.run(t, true, "rollback").InBar || h.run(t, true, "status").InBar {
+		t.Fatal("rollback did not restore stable")
+	}
+}

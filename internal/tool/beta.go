@@ -66,6 +66,7 @@ type betaState struct {
 	Active, Pending *betaReceipt
 }
 type betaStatus struct {
+	InBar       bool   `json:"inBar"`
 	OK          bool   `json:"ok"`
 	Enabled     bool   `json:"enabled"`
 	Supported   bool   `json:"supported"`
@@ -131,6 +132,8 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		}
 		st.Installed = version
 		st.CanRollback = state.Active != nil && version != "" && version == state.Active.Version
+		// Never load a standalone installation or changed QML into the stable slot.
+		st.InBar = st.CanRollback && state.Active.InBar && betaMatches(dest, version, state.Active.Tree)
 	}()
 	switch args[0] {
 	case "status":
@@ -205,7 +208,7 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 			return err
 		}
 		version = pin.Version
-		st.Message = "Installed Desktop " + version + ". Add Yakker Desktop in bar settings. Schedule each show only once."
+		st.Message = "Installed Desktop " + version + ". Schedule each show only once."
 		return nil
 	}
 	return errors.New("Unknown beta action.")
