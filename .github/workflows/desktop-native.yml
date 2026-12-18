@@ -17,7 +17,9 @@ jobs:
   desktop:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 75
+    env:
+      YAKKER_DESKTOP_SOAK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/codex/phase-5i-native-ci' && '1' || '0' }}
     strategy:
       fail-fast: false
       matrix:

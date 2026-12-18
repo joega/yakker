@@ -128,3 +128,9 @@ else
     echo 'Windows tray capability check missing' >&2
     exit 1
 fi
+
+if [[ ${YAKKER_DESKTOP_SOAK:-} == 1 ]]; then
+    [[ $graphics == ready && -n ${YAKKER_QA_EXE:-} ]] || { echo "Endurance requires D3D11 and Explorer"; exit 1; }
+    (cd "$stage" && YAKKER_WINDOWS_SOAK=35m go test -count=1 -timeout 40m -v -tags "$tags" -run '^TestWindowsEndurance$' .) | tee "$out/logs/endurance.txt"
+    grep -F -- '--- PASS: TestWindowsEndurance ' "$out/logs/endurance.txt"
+fi

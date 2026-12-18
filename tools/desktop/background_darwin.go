@@ -61,7 +61,11 @@ func (p *panel) exerciseBackground() {
 	measure("hidden", 11*time.Second)
 	macExercise(7)
 	stage("recording", func() bool { return p.hidden && p.mac.last.ActiveCount == 1 })
-	measure("recording", 12*time.Second)
+	capture := 12 * time.Second
+	if os.Getenv("YAKKER_DESKTOP_SOAK") == "1" {
+		capture = 35 * time.Minute
+	}
+	measure("recording", capture)
 	// Leave the capture running while the harness kills and replaces the window.
 	macExercise(1)
 	stage("restored", func() bool { return !p.hidden && p.guiPID != 0 })

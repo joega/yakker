@@ -12,6 +12,8 @@ import tempfile
 import threading
 import time
 
+SOAK = os.getenv("YAKKER_DESKTOP_SOAK") == "1"
+CAPTURE = 35 * 60 if SOAK else 12
 PHASES = ("visible", "hidden", "recording", "restored", "crash", "recovered", "quit")
 WINDOWS = ("visible", "restored", "recovered")
 TONE = Path(__file__).with_name("tone.mp3").read_bytes()
@@ -21,7 +23,7 @@ class Station(BaseHTTPRequestHandler):
     def do_GET(self):
         with self.server.lock:
             self.server.connections.append(time.monotonic())
-            first = len(self.server.connections) == 1
+            request = len(self.server.connections)
         start = time.monotonic()
         sent = 0
         try:
@@ -34,9 +36,15 @@ class Station(BaseHTTPRequestHandler):
                     self.wfile.write(block)
                     sent += len(block)
                     time.sleep(max(0, start + sent / 16000 - time.monotonic()))
-                    if first and self.server.disconnect.is_set():
+                    if request == 1 and self.server.disconnect.is_set():
                         self.server.dropped = time.monotonic()
                         return  # premature EOF on the live connection
+                    # After the first forced reconnect, connection three
+                    # belongs to the independent, uninterrupted recorder.
+                    if SOAK and request != 3 and time.monotonic() - start >= 300:
+                        with self.server.lock:
+                            self.server.outages.append(time.monotonic())
+                        return
         except ConnectionError:
             pass
 
@@ -108,7 +116,7 @@ def check_recording(data):
         raise RuntimeError(f"expected one background recording, got {len(rows)}")
     item = rows[0]
     path = Path(item["folder"]) / item["filename"]
-    if (item["status"] not in ("complete", "partial") or item["durationSeconds"] < 27
+    if (item["status"] not in ("complete", "partial") or item["durationSeconds"] < max(27, CAPTURE * .98 + 15)
             or path.suffix != ".opus" or path.stat().st_size != item["bytes"]):
         raise RuntimeError(f"unfinished background recording: {item}")
     with path.open("rb") as f:
@@ -132,7 +140,7 @@ def monitor(process, server):
     markers = {}
     played = {key: [] for key in ("hidden", "recording", "restored", "recovered")}
     phase = None
-    end = time.monotonic() + 110
+    end = time.monotonic() + CAPTURE + 100
     next_sample = end
     while True:
         now = time.monotonic()
@@ -151,7 +159,10 @@ def monitor(process, server):
                 raise RuntimeError(f"{phase} unexpectedly replaced GUI")
             rows.append(row)
             # Leave room for the next transition while the OS reaps a GUI.
-            next_sample = now + 0.5 if now - markers[phase] < 6 else end
+            if SOAK and phase == "recording":
+                next_sample = now + 30 if now - markers[phase] < CAPTURE - 35 else end
+            else:
+                next_sample = now + 0.5 if now - markers[phase] < 6 else end
         try:
             stamp, line = lines.get(timeout=max(0, min(next_sample, end) - time.monotonic()))
         except queue.Empty:
@@ -178,11 +189,21 @@ def monitor(process, server):
     report(samples)
     with server.lock:
         connections = list(server.connections)
-    if (not server.dropped or len(connections) != 3
+        outages = list(server.outages)
+    if SOAK and (len(outages) < 6 or any(not 0 <= start - drop < 15
+                                        for start, drop in zip(connections[3:], outages))):
+        raise RuntimeError(f"missing or slow recovery: {connections}, {outages}")
+    if (not server.dropped or len(connections) != 3 + len(outages)
             or not markers["hidden"] <= server.dropped <= connections[1] < markers["recording"]):
         raise RuntimeError(f"live reconnect or separate recording missing: {connections}")
     if not all(played.values()) or played["recording"][-1] - played["hidden"][0] < 4 * 48000:
         raise RuntimeError(f"playback stalled while hidden: {played}")
+    if SOAK:
+        frames = played["recording"]
+        seconds = (frames[-1] - frames[0]) / 48000
+        if seconds < CAPTURE * .97 or any(b <= a for a, b in zip(frames, frames[1:])):
+            raise RuntimeError(f"stalled recording-phase playback: {seconds}s")
+        print(f"MACSOAK playback_s={seconds:.2f} checkpoints={len(frames)}")
     after_crash = (played["recovered"][-1] - played["restored"][-1]) / 48000
     if after_crash < 2:
         raise RuntimeError(f"playback failed to advance across GUI crash: {played}")
@@ -196,6 +217,7 @@ def main(exe):
     with tempfile.TemporaryDirectory() as data, ThreadingHTTPServer(("127.0.0.1", 0), Station) as server:
         server.lock = threading.Lock()
         server.connections = []
+        server.outages = []
         server.dropped = None
         server.disconnect = threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
