@@ -86,6 +86,8 @@ static void yakker_main(void) {
 }
 
 static int yakker_discard(void) {
+    [NSApp unhide:nil];
+    [NSApp activateIgnoringOtherApps:YES];
     NSAlert *alert = [NSAlert new];
     alert.messageText = @"Discard unsaved edits and close the window?";
     [alert addButtonWithTitle:@"Keep editing"];
@@ -102,7 +104,7 @@ static void yakker_status(const char *text, int flags, int count) {
             [menu itemWithTag:1].title = flags&1 ? @"Show Yakker" : @"Close to menu bar";
             [menu itemWithTag:2].title = flags&2 ? @"Pause" : @"Play";
             [menu itemWithTag:3].enabled = [menu itemWithTag:4].enabled = (flags&4)!=0;
-            [menu itemWithTag:5].enabled = (flags&8)!=0;
+            [menu itemWithTag:5].enabled = (flags&8) && (flags&4);
             [menu itemWithTag:6].title = flags&16 ? @"Unmute" : @"Mute";
             [menu itemWithTag:7].title = flags&32 ? @"Stop recording station" : @"Record station";
             host.item.button.title = count ? [NSString stringWithFormat:@"Y ● %d",count] : @"Y";
@@ -210,6 +212,10 @@ func (m *macMedia) dispatch(cmd string) {
 			p.hidden = cmd == "hidden"
 			p.check(p.control(cmd))
 		}
+		return
+	}
+	// A native action may already be queued as an editor takes focus.
+	if p.editingCut && (cmd == "prev" || cmd == "next" || cmd == "stop") {
 		return
 	}
 	switch cmd {
