@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Rehearse 1.11.0 -> 1.11.1 in a temporary HOME without contacting GitHub or the shell.
+"""Rehearse 1.11.0 and 1.11.1 -> current release in a temporary HOME without contacting GitHub or the shell.
 
 Run after building both Linux release archives at HEAD. Only GNU tar, Go, Git and
 the Go module cache are needed. --original-only validates the old inputs alone.
 """
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -32,26 +33,39 @@ def main():
     parser.add_argument("--dist", type=Path, default=REPO / "dist")
     parser.add_argument("--original-only", action="store_true")
     args = parser.parse_args()
-    if git("rev-parse", "v1.11.0^{commit}").decode().strip() != OLD:
-        raise SystemExit("unexpected v1.11.0 tag")
+    previous = json.loads((REPO / "packaging/release-lock.json").read_text())
+    current = json.loads((REPO / "manifest.json").read_text())["version"]
+    for tag, commit, digests, folder in [
+        ("v1.11.0", OLD, SHA256, args.legacy),
+        (previous["tag"], previous["sourceCommit"],
+         {k: v["sha256"] for k, v in previous["archives"].items()}, args.dist),
+    ]:
+        if git("rev-parse", tag + "^{commit}").decode().strip() != commit:
+            raise SystemExit(f"unexpected {tag} tag")
+        print(f"Testing {tag} -> {current}", flush=True)
+        rehearse(args, tag, commit, digests, folder, current)
+
+
+def rehearse(args, tag, commit, digests, folder, current):
     head = git("rev-parse", "HEAD").decode().strip()
     with tempfile.TemporaryDirectory(prefix="yakker-upgrade-") as tmp:
         root = Path(tmp)
-        for arch, expected in SHA256.items():
-            name = f"yakker-1.11.0-linux-{arch}.tar.gz"
-            data = (args.legacy / name).read_bytes()
+        for arch, expected in digests.items():
+            name = f"yakker-{tag[1:]}-linux-{arch}.tar.gz"
+            data = (folder / name).read_bytes()
             if hashlib.sha256(data).hexdigest() != expected:
                 raise SystemExit(f"unexpected published archive digest: {name}")
             (root / name).write_bytes(data)
             if not args.original_only:
-                name = f"yakker-1.11.1-linux-{arch}.tar.gz"
+                name = f"yakker-{current}-linux-{arch}.tar.gz"
                 for suffix in ("", ".sha256"):
                     shutil.copyfile(args.dist / (name + suffix), root / (name + suffix))
         source = root / "tag"
         source.mkdir()
-        subprocess.run(["tar", "-x", "-C", source], check=True, input=git("archive", OLD))
+        subprocess.run(["tar", "-x", "-C", source], check=True, input=git("archive", commit))
         shutil.copyfile(REPO / "tools/test-bridge-release.go.in", source / "internal/tool/bridge_test.go")
         env = dict(os.environ, BRIDGE_TEST_ROOT=tmp, BRIDGE_TEST_COMMIT=head, TMPDIR=tmp,
+                   BRIDGE_OLD=tag[1:], BRIDGE_SOURCE=commit, BRIDGE_NEW=current,
                    GOWORK="off", GOPROXY="off", GOFLAGS="-mod=readonly")
         pattern = "^TestBridgeOriginal$" if args.original_only else "^TestBridge(Original|Release)$"
         subprocess.run(["go", "test", "-count=1", "-run", pattern, "-v", "./internal/tool"],

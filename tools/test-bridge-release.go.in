@@ -1,4 +1,4 @@
-// Compiled only in a scratch export of the original v1.11.0 tag.
+// Compiled only in a scratch export of each original release tag.
 package tool
 
 import (
@@ -21,7 +21,7 @@ func (d bridgeDesktop) Ready(ctx context.Context, version string, background boo
 	if !background {
 		return errors.New("lost background recording during update")
 	}
-	if d.fail && version != "1.11.0" {
+	if d.fail && version != os.Getenv("BRIDGE_OLD") {
 		return errors.New("simulated failed shell restart")
 	}
 	return d.fakeUpdateDesktop.Ready(ctx, version, background)
@@ -36,7 +36,7 @@ func bridgeRead(t *testing.T, path string) []byte {
 	return data
 }
 
-// Check both inventories (including executable architectures) with v1.11.0's
+// Check both inventories (including executable architectures) with the original release’s
 // own unpacker and validators, even though the updater runs on one host.
 func bridgeBundle(t *testing.T, pin ReleasePin, arch string) string {
 	t.Helper()
@@ -59,7 +59,7 @@ func bridgeBundle(t *testing.T, pin ReleasePin, arch string) string {
 }
 
 func TestBridgeOriginal(t *testing.T) {
-	pin := ReleasePin{Tag: "v1.11.0", SourceCommit: "7529d7aa88b3dac9a7e50b676e9e013f02d0793b"}
+	pin := ReleasePin{Tag: "v" + os.Getenv("BRIDGE_OLD"), SourceCommit: os.Getenv("BRIDGE_SOURCE")}
 	for _, arch := range []string{"amd64", "arm64"} {
 		t.Run(arch, func(t *testing.T) { bridgeBundle(t, pin, arch) })
 	}
@@ -71,9 +71,9 @@ func TestBridgeRelease(t *testing.T) {
 	if root == "" || (native != "amd64" && native != "arm64") {
 		t.Fatal("requires Linux amd64 or arm64")
 	}
-	old := ReleasePin{Tag: "v1.11.0", SourceCommit: "7529d7aa88b3dac9a7e50b676e9e013f02d0793b"}
+	old := ReleasePin{Tag: "v" + os.Getenv("BRIDGE_OLD"), SourceCommit: os.Getenv("BRIDGE_SOURCE")}
 	src := bridgeBundle(t, old, native)
-	acceptanceWrite(t, filepath.Join(root, "manifest.json"), []byte(`{"version":"1.11.1"}`), 0600)
+	acceptanceWrite(t, filepath.Join(root, "manifest.json"), jsonBytes(t, map[string]string{"version": os.Getenv("BRIDGE_NEW")}), 0600)
 	pinRaw, err := GenerateReleasePin(root, root, os.Getenv("BRIDGE_TEST_COMMIT"))
 	if err != nil {
 		t.Fatal(err)
