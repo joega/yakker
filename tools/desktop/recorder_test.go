@@ -181,3 +181,24 @@ echo $! > "$HOME/pid"
 		t.Fatal("local handoff failed", err)
 	}
 }
+
+// The no-library case is a compile-time platform capability. It must
+// never mask a broken Linux library or take over an opted-in recorder.
+func TestDesktopStorageFailureIsNotPlaybackOnly(t *testing.T) {
+	base := t.TempDir()
+	library := filepath.Join(base, "yakker-go")
+	if err := os.WriteFile(library, []byte("occupied"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stations := []station{{ID: "local", Name: "Local"}}
+	r, managed, err := desktopRecorder(t.Context(), base, stations, stations[0])
+	if r != nil {
+		defer r.close()
+	}
+	if err == nil || r != nil || managed {
+		t.Fatalf("library failure lost: recorder=%v managed=%t err=%v", r, managed, err)
+	}
+	if data, err := os.ReadFile(library); err != nil || string(data) != "occupied" {
+		t.Fatal("existing file changed", err)
+	}
+}
