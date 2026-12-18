@@ -1,0 +1,171 @@
+// Compiled only in a scratch export of the original v1.11.0 tag.
+package tool
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+type bridgeDesktop struct {
+	*fakeUpdateDesktop
+	fail bool
+}
+
+func (d bridgeDesktop) Ready(ctx context.Context, version string, background bool) error {
+	if !background {
+		return errors.New("lost background recording during update")
+	}
+	if d.fail && version != "1.11.0" {
+		return errors.New("simulated failed shell restart")
+	}
+	return d.fakeUpdateDesktop.Ready(ctx, version, background)
+}
+
+func bridgeRead(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// Check both inventories (including executable architectures) with v1.11.0's
+// own unpacker and validators, even though the updater runs on one host.
+func bridgeBundle(t *testing.T, pin ReleasePin, arch string) string {
+	t.Helper()
+	stage := t.TempDir()
+	raw := bridgeRead(t, filepath.Join(os.Getenv("BRIDGE_TEST_ROOT"), archiveName(pin.Tag, arch)))
+	if err := extractUpdate(raw, stage); err != nil {
+		t.Fatal(err)
+	}
+	bundle := filepath.Join(stage, "yakker")
+	if err := verifyUpdateBundle(bundle, pin, arch); err != nil {
+		t.Fatal(err)
+	}
+	if err := compatibleRecorder(bundle, 1); err != nil {
+		t.Fatal(err)
+	}
+	if compatibleRecorder(bundle, 2) == nil {
+		t.Fatal("accepted incompatible background recording protocol")
+	}
+	return bundle
+}
+
+func TestBridgeOriginal(t *testing.T) {
+	pin := ReleasePin{Tag: "v1.11.0", SourceCommit: "7529d7aa88b3dac9a7e50b676e9e013f02d0793b"}
+	for _, arch := range []string{"amd64", "arm64"} {
+		t.Run(arch, func(t *testing.T) { bridgeBundle(t, pin, arch) })
+	}
+}
+
+func TestBridgeRelease(t *testing.T) {
+	root := os.Getenv("BRIDGE_TEST_ROOT")
+	native := updateArchitecture()
+	if root == "" || (native != "amd64" && native != "arm64") {
+		t.Fatal("requires Linux amd64 or arm64")
+	}
+	old := ReleasePin{Tag: "v1.11.0", SourceCommit: "7529d7aa88b3dac9a7e50b676e9e013f02d0793b"}
+	src := bridgeBundle(t, old, native)
+	acceptanceWrite(t, filepath.Join(root, "manifest.json"), []byte(`{"version":"1.11.1"}`), 0600)
+	pinRaw, err := GenerateReleasePin(root, root, os.Getenv("BRIDGE_TEST_COMMIT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pin ReleasePin
+	if err := json.Unmarshal(pinRaw, &pin); err != nil {
+		t.Fatal(err)
+	}
+	var candidate string
+	for _, arch := range []string{"amd64", "arm64"} {
+		name := archiveName(pin.Tag, arch)
+		if string(bridgeRead(t, filepath.Join(root, name+".sha256"))) != pin.Archives[arch].SHA256+"  "+name+"\n" {
+			t.Fatal("wrong release checksum file", name)
+		}
+		dir := bridgeBundle(t, pin, arch)
+		if native == arch {
+			candidate = dir
+		}
+		t.Log("verified candidate inventory, architecture and recording protocol", arch)
+	}
+	name := archiveName(pin.Tag, native)
+	base := updateRepository + "/releases/download/" + pin.Tag + "/" + name
+	for _, scenario := range []string{"install", "rollback", "tamper", "prerelease"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newUpdateFixture(t)
+			home := t.TempDir()
+			target := filepath.Join(home, ".config", "omarchy", "plugins", "io.github.joega.yakker")
+			if _, err := stageInstall(src, target, noValidation); err != nil {
+				t.Fatal(err)
+			}
+			f.u.root, f.u.target, f.desktop.root = target, target, target
+			f.u.desktop = bridgeDesktop{f.desktop, scenario == "rollback"}
+			f.routes[updatePinURL] = pinRaw
+			f.routes[updateReleaseURL] = jsonBytes(t, map[string]any{"tag_name": pin.Tag, "prerelease": scenario == "prerelease"})
+			f.routes[base], f.routes[base+".sha256"] = bridgeRead(t, filepath.Join(root, name)), bridgeRead(t, filepath.Join(root, name+".sha256"))
+			ctx := t.Context()
+			if scenario == "prerelease" {
+				if s, err := f.u.check(ctx, true); err != nil || s.State != "failed" || s.Pin != nil {
+					t.Fatal("accepted prerelease")
+				}
+				return
+			}
+			f.check(t)
+			prefs := filepath.Join(f.u.background.DataDir, "background", "preferences.json")
+			acceptanceWrite(t, prefs, []byte(`{"enabled":true,"protocol":1}`), 0600)
+			beforePrefs := bridgeRead(t, prefs)
+			before := bridgeRead(t, filepath.Join(target, ".local-source.json"))
+			if scenario == "tamper" {
+				f.routes[base][100] ^= 1
+			}
+			err := f.u.apply(ctx)
+			if !bytes.Equal(beforePrefs, bridgeRead(t, prefs)) {
+				t.Fatal("recorder preferences changed")
+			}
+			if e := validateCompleteOwned(target, src); e != nil {
+				t.Fatal(e)
+			}
+			if scenario == "install" {
+				if err != nil || f.u.status().State != "updated" || f.desktop.restarted != 1 {
+					t.Fatal(f.u.status(), err)
+				}
+				if err := verifyUpdateBundle(target, pin, native); err != nil {
+					t.Fatal(err)
+				}
+				// Identical inventories plus the independent digest walk above
+				// prove every installed byte came from the selected archive.
+				if !bytes.Equal(bridgeRead(t, filepath.Join(target, "INVENTORY.json")), bridgeRead(t, filepath.Join(candidate, "INVENTORY.json"))) {
+					t.Fatal("installed inventory differs from release")
+				}
+				cmd := exec.CommandContext(ctx, filepath.Join(target, "yakker"), "beta", "status")
+				cmd.Dir = target
+				cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"), "PATH=/usr/bin:/bin", "TMPDIR=" + home}
+				output, e := cmd.Output()
+				var status struct{ OK, Enabled, Supported *bool }
+				if e != nil || json.Unmarshal(output, &status) != nil || status.OK == nil || !*status.OK || status.Enabled == nil || *status.Enabled || status.Supported == nil || *status.Supported != (native == "amd64") {
+					t.Fatalf("unexpected beta status %s (%v)", output, e)
+				}
+				t.Logf("installed beta status: enabled=%v supported=%v", *status.Enabled, *status.Supported)
+				return
+			}
+			if err == nil {
+				t.Fatal("unexpected success")
+			}
+			if scenario == "rollback" && (f.u.status().State != "rolled_back" || f.desktop.restarted != 2) {
+				t.Fatal("rollback did not restart original", f.u.status(), err)
+			}
+			if scenario == "tamper" && (f.desktop.reserved != 0 || f.desktop.restarted != 0) {
+				t.Fatal("activated modified archive")
+			}
+			if !bytes.Equal(before, bridgeRead(t, filepath.Join(target, ".local-source.json"))) {
+				t.Fatal("original installation not restored")
+			}
+		})
+	}
+}
