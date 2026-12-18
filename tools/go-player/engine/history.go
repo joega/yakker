@@ -61,6 +61,7 @@ type Player struct {
 	pending             stereo
 	filled              int
 	packets             history
+	disk                *diskHistory
 	encoded             packet
 	peaks               []uint16
 	delay, capacity     int64
@@ -103,6 +104,16 @@ func (p *Player) Close() {
 		p.encoder = nil
 	}
 	p.reader.close()
+	if d := p.disk; d != nil {
+		select {
+		case <-d.done:
+			return
+		default:
+		}
+		close(d.stop)
+		<-d.done
+		d.file.Close()
+	}
 }
 
 // Append has one producer. Publish complete packets and their original PCM
@@ -174,7 +185,12 @@ func (p *Player) encodeBlock(pos int64, pcm []int16) error {
 		p.packets.pages[idx/pageSize] = new([pageSize]packet)
 	}
 	*p.packets.at(idx) = *pkt
+	data := p.packets.pages[idx/pageSize]
+	spill := p.disk != nil && !p.disk.failed && idx%pageSize == pageSize-1
 	p.mu.Unlock()
+	if spill {
+		p.spill(pos/(block*pageSize), data)
+	}
 	return nil
 }
 func (p *Player) publishBlock() {
@@ -187,9 +203,10 @@ func (p *Player) publishBlock() {
 }
 
 type reader struct {
-	dec   *C.OpusDecoder
-	pcm   stereo
-	index int64
+	dec     *C.OpusDecoder
+	pcm     stereo
+	index   int64
+	minimum int64
 }
 
 func (r *reader) init() error {
@@ -214,10 +231,13 @@ func (r *reader) read(at func(int64) *packet, position int64) ([]int16, error) {
 	index := position / block
 	if index != r.index && index != r.index+1 {
 		C.reset_decoder(r.dec)
-		r.index = max(0, index-preroll) - 1
+		r.index = max(r.minimum, index-preroll) - 1
 	}
 	for r.index < index {
 		pkt := at(r.index + 1)
+		if pkt == nil {
+			return nil, errors.New("missing rewind packet")
+		}
 		rc := C.opus_decode(r.dec, (*C.uchar)(&pkt[0]), C.opus_int32(len(packet{})), (*C.opus_int16)(unsafe.Pointer(&r.pcm[0])), block, 0)
 		if rc != block {
 			return nil, opusError(rc)
@@ -241,7 +261,10 @@ func (p *Player) Render(out []byte) {
 			pcm = p.tail[p.cursor%recent*2:]
 		} else {
 			var err error
-			pcm, err = p.reader.read(p.packets.at, p.cursor+p.delay)
+			if !p.warm() {
+				return
+			}
+			pcm, err = p.reader.read(p.packetAt, p.cursor+p.delay)
 			if err != nil {
 				return
 			}
@@ -264,6 +287,7 @@ func (p *Player) SeekFrames(delta int64) int64 {
 	defer p.mu.Unlock()
 	old := p.cursor
 	p.cursor += max(p.first()-old, min(delta, p.end-old))
+	p.warm()
 	return p.cursor - old
 }
 func (p *Player) Live() {

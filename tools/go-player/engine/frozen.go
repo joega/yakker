@@ -39,15 +39,38 @@ func (p *Player) Freeze(start, end int64) (*FrozenAudio, error) {
 		copy(a.tail[n:], p.tail[:])
 	}
 	if start < split {
-		base := max(0, (start+p.delay)/block-preroll)
+		base := max(p.reader.minimum, (start+p.delay)/block-preroll)
 		count := (split-1+p.delay)/block + 1 - base
 		a.skip = start + p.delay - base*block
 		a.packets = make([]byte, count*int64(len(packet{})))
 		a.sizes = make([]uint16, count)
-		for i := range a.sizes {
-			pkt := p.packets.at(base + int64(i))
-			copy(a.packets[i*len(pkt):], pkt[:])
-			a.sizes[i] = uint16(len(pkt))
+		const size = int64(len(packet{}))
+		var buf []byte
+		for i := int64(0); i < count; {
+			index := (base + i) % p.packets.slots
+			offset := index % pageSize
+			n := min(count-i, pageSize-offset, p.packets.slots-index)
+			data := p.packets.pages[index/pageSize]
+			if p.disk != nil && p.end/(block*pageSize) >= (base+i)/pageSize+int64(len(p.packets.pages)) {
+				return nil, errors.New("clip expired during read")
+			}
+			if data == nil {
+				if buf == nil {
+					buf = make([]byte, pageBytes)
+				}
+				if err := p.readPage((base+i)/pageSize, buf); err != nil {
+					return nil, err
+				}
+				copy(a.packets[i*size:], buf[offset*size:(offset+n)*size])
+			} else {
+				for j := int64(0); j < n; j++ {
+					copy(a.packets[(i+j)*size:], data[offset+j][:])
+				}
+			}
+			for j := int64(0); j < n; j++ {
+				a.sizes[i+j] = uint16(len(packet{}))
+			}
+			i += n
 		}
 	}
 	return a, nil
