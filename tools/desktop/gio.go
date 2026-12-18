@@ -6,6 +6,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"image"
 	"os"
 	"sync"
 	"time"
@@ -31,16 +32,18 @@ func (p *panel) post(fn func()) {
 }
 
 type panel struct {
-	peakCache   peakCache
-	cutCancel   context.CancelFunc
-	libraryRows recordingIndex
-	lastFrame   time.Time
-	endNotices  func()
-	changing    bool
-	handoff     sync.WaitGroup
-	ui          sync.Mutex
-	events      chan func()
-	choosing    bool
+	surfaceSize  image.Point
+	reclaimAfter time.Time
+	peakCache    peakCache
+	cutCancel    context.CancelFunc
+	libraryRows  recordingIndex
+	lastFrame    time.Time
+	endNotices   func()
+	changing     bool
+	handoff      sync.WaitGroup
+	ui           sync.Mutex
+	events       chan func()
+	choosing     bool
 	*session
 	preferences
 	settings  *settingsForm
@@ -114,6 +117,10 @@ func runUI(s *session) {
 				p.ui.Lock()
 				g := app.NewContext(&ops, e)
 				p.lastFrame = time.Now()
+				if p.surfaceSize != e.Size {
+					p.surfaceSize = e.Size
+					p.reclaimAfter = p.lastFrame.Add(time.Second)
+				}
 				p.tick(s, p.expand, func() { p.w.Perform(system.ActionClose) })
 				p.skin.update(g.Now, paths)
 				p.frame(g)

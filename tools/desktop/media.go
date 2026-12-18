@@ -262,6 +262,22 @@ func startMedia(p *panel) *mediaBus {
 	return m
 }
 
+var trimGraphicsHeap = func() {}
+
+// Coalesce resize bursts. The driver and Go heap both hold setup scratch
+// space. Never trim on every frame, or while holding the UI mutex.
+func (p *panel) reclaimDue(now time.Time) bool {
+	hidden := !p.lastFrame.IsZero() && now.Sub(p.lastFrame) >= 5*time.Second
+	if hidden {
+		p.lastFrame = time.Time{}
+	}
+	if !hidden && (p.reclaimAfter.IsZero() || now.Before(p.reclaimAfter)) {
+		return false
+	}
+	p.reclaimAfter = time.Time{}
+	return true
+}
+
 // Wayland can block in eglSwapBuffers for the lifetime of a hidden
 // workspace. Serialize commands with layout but never hold the player
 // lock while waiting for a frame or presenting it.
@@ -309,13 +325,7 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 		if media != nil {
 			media.update()
 		}
-		// Hidden Wayland windows can stop receiving frame callbacks.
-		// Release transient layout and decode storage once per suspension,
-		// without holding the UI lock or suspending the player.
-		reclaim := !p.lastFrame.IsZero() && time.Since(p.lastFrame) >= 5*time.Second
-		if reclaim {
-			p.lastFrame = time.Time{}
-		}
+		reclaim := p.reclaimDue(time.Now())
 		var counters [3]int64
 		report := *diagnostics && p.p != nil && time.Now().After(nextReport)
 		if report {
@@ -328,6 +338,7 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 		}
 		if reclaim {
 			debug.FreeOSMemory()
+			trimGraphicsHeap()
 		}
 		if action != nil {
 			p.w.Invalidate()

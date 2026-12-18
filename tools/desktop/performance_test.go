@@ -87,3 +87,18 @@ func TestDelayedRefresh(t *testing.T) {
 		t.Fatal("current owner ignored")
 	}
 }
+
+func TestReclaimDue(t *testing.T) {
+	now := time.Now()
+	p := panel{lastFrame: now, reclaimAfter: now.Add(time.Second)}
+	if p.reclaimDue(now) {
+		t.Fatal("trimmed during resize")
+	}
+	p.reclaimAfter = now.Add(2 * time.Second)
+	if p.reclaimDue(now.Add(time.Second)) || !p.reclaimDue(now.Add(2*time.Second)) || p.reclaimDue(now.Add(3*time.Second)) {
+		t.Fatal("resize did not coalesce")
+	}
+	if !p.reclaimDue(now.Add(5*time.Second)) || p.reclaimDue(now.Add(10*time.Second)) {
+		t.Fatal("expected one hidden trim")
+	}
+}
