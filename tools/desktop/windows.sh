@@ -21,7 +21,7 @@ export GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc
 export CGO_CPPFLAGS="-I$prefix/include -I$prefix/include/opus"
 export CGO_LDFLAGS="-L$prefix/lib -static"
 tags="netgo osusergo novulkan gio"
-version=2.0.0-rc.5+phase5b
+version=2.0.0-rc.5+phase5c
 python3 "$src/windows-icon.py" "$src/yakker.svg" yakker.ico
 sed "s/YAKKER_VERSION/\"$version\"/g" "$src/windows.rc" > yakker.rc
 x86_64-w64-mingw32-windres -O coff yakker.rc yakker_windows_amd64.syso
@@ -31,6 +31,7 @@ x86_64-w64-mingw32-objdump -p Yakker.exe | grep 'DLL Name:'
 sha256sum Yakker.exe > Yakker.exe.sha256
 if [[ ${1:-} == test ]]; then
     go test -c -trimpath -tags "$tags" -o desktop.test.exe .
+    (cd "$repo" && CGO_ENABLED=0 go test -c -trimpath -o "$work/recording.test.exe" ./internal/recording)
     (cd "$player" && go test -c -trimpath -tags "$tags" -o "$work/engine.test.exe" ./engine)
 fi
 if [[ ${1:-} == package ]]; then
