@@ -66,7 +66,8 @@ type panel struct {
 	rule                      *scheduleForm
 	cut                       *cutEditor
 	locate                    string
-	clipPath                  widget.Editor
+	clipPath, clipTitle       widget.Editor
+	recordDetail              string
 	volumeSlider, timeline    widget.Float
 	list, stations            widget.List
 	expanded                  bool
@@ -295,6 +296,10 @@ func (p *panel) frame(g C) {
 				p.scheduleEditor(g)
 				return
 			}
+			if p.recordDetail != "" {
+				p.recordingDetails(g)
+				return
+			}
 			p.playerView(g, v, true)
 			p.library(g, 355)
 		})
@@ -449,7 +454,10 @@ func (p *panel) levels(g C, v view, m, y int) {
 	if p.playbackOnly() {
 		return
 	}
-	p.hit(g, "record", v.rec+" · "+p.r.current.Name, w-m-115, y, 115, 34, 10, func() { p.check(p.record()) }, func(g C) {
+	if v.rec != "Stop rec" {
+		v.rec = "Record…"
+	}
+	p.hit(g, "record", v.rec+" · "+p.r.current.Name, w-m-115, y, 115, 34, 10, p.recordNow, func(g C) {
 		c := p.red
 		box(g, 0, 0, 115, 34, 10, blend(p.bg, c, 12))
 		dot := icons.AVFiberManualRecord
@@ -482,7 +490,7 @@ func (p *panel) skip(direction string) {
 }
 
 func (p *panel) shortcuts(g C) {
-	if p.settings != nil || p.rule != nil || p.cut != nil || g.Focused(&p.search) || g.Focused(&p.filter) || g.Focused(&p.markName) || g.Focused(&p.clipPath) {
+	if p.settings != nil || p.rule != nil || p.cut != nil || g.Focused(&p.search) || g.Focused(&p.filter) || g.Focused(&p.markName) || g.Focused(&p.clipPath) || g.Focused(&p.clipTitle) {
 		return
 	}
 	for {

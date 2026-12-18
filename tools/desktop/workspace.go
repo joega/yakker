@@ -334,7 +334,9 @@ func (idx *recordingIndex) filter(snapshot *recording.Snapshot, q, expanded stri
 	}
 }
 func (p *panel) recordings(g C, y int) {
-	q := p.filterRows(g, y, "Search recordings by show or station")
+	p.field(g, &p.filter, 24, y, width(g)-171, "Search by show or station")
+	p.chip(g, "manualCapture", "Record now…", width(g)-137, y+2, 113, true, p.openCapture)
+	q := strings.ToLower(strings.TrimSpace(p.filter.Text()))
 	idx := &p.libraryRows
 	idx.filter(p.snapshot, q, p.parts)
 	p.lazyRows(g, y+47, len(idx.rows), "No matching recordings. Record a station or schedule a show.", func(n int) entry {
@@ -373,31 +375,23 @@ func (p *panel) recordings(g C, y int) {
 		if r.Reason != "" {
 			meta += "   ·   " + r.Reason
 		}
+		if gap := captureGap(parts, i); gap != "" {
+			meta = gap + "   ·   " + meta
+		}
 		var actions []option
 		if r.Status == "recording" {
 			actions = append(actions, option{"Stop", func() { p.check(p.change("stop", r.ID)) }})
-		} else {
-			if r.Playable {
-				caption := "Listen"
-				if r.ResumePosition > 0 {
-					caption = "Resume"
-				}
-				actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }}, option{"Restart", func() { p.check(p.restartSaved(r.ID, false)) }})
+		} else if r.Playable {
+			caption := "Listen"
+			if r.ResumePosition > 0 {
+				caption = "Resume"
 			}
-			if r.Playable && nativeFiles {
-				actions = append(actions, option{"Show", func() {
-					path, err := p.l.path(r.ID, false)
-					if err != nil {
-						p.check(err)
-						return
-					}
-					p.reveal(path)
-				}})
-			}
-			if p.head().ID != r.ID {
-				actions = append(actions, p.destructive(r.ID, "Delete", func() { p.check(p.change("delete-recording", r.ID, "confirm")) }))
-			}
+			actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }})
 		}
+		actions = append(actions, option{"Details", func() {
+			p.recordDetail = r.ID
+			p.confirm, p.status = "", ""
+		}})
 		return entry{r.ID, name, meta, r.StationID, actions}
 	})
 }

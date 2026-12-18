@@ -15,6 +15,8 @@ import (
 )
 
 type scheduleForm struct {
+	manual                                     bool
+	minutes                                    widget.Editor
 	station                                    station
 	id                                         string
 	weekly, enabled                            bool
@@ -128,6 +130,10 @@ func (p *panel) reviewRule() error {
 	return nil
 }
 func (p *panel) scheduleEditor(g C) {
+	if p.rule.manual {
+		p.captureEditor(g)
+		return
+	}
 	f := p.rule
 	w := width(g)
 	title := "New schedule"
