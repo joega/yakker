@@ -34,6 +34,7 @@ func (p *panel) post(fn func()) {
 }
 
 type panel struct {
+	fonts windowFonts
 	hostWindow
 	surfaceSize  image.Point
 	reclaimAfter time.Time
@@ -128,6 +129,7 @@ func (p *panel) runWindow(restoreGraphics func()) error {
 	p.ui.Lock()
 	p.w = new(app.Window)
 	p.th = material.NewTheme()
+	p.fonts.init(p.th)
 	p.w.Option(app.Title("Yakker"))
 	p.resize()
 	p.ui.Unlock()

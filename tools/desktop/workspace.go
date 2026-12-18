@@ -172,6 +172,7 @@ func (p *panel) chipContent(g C, id, label string, x, y, w int, selected bool, i
 			p.icon(g, (w-16)/2, 9, 16, c, icon)
 			return
 		}
+		p.fonts.check(p.th, label)
 		l := material.Label(p.th, 13, label)
 		l.Color = c
 		l.MaxLines = 1

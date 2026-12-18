@@ -15,6 +15,7 @@ go list -deps -tags 'netgo osusergo novulkan gio' -f '{{with .Module}}{{.Path}}|
         case "$module" in
             github.com/gen2brain/malgo) sed -n '/^This software is available as a choice/,$p' "$dir/miniaudio.h";;
             golang.org/x/exp/shiny) cat "$dir/materialdesign/icons/LICENSE";;
+            golang.org/x/image) cat "$dir/font/gofont/ttfs/README";;
         esac
     done < "$modules"
     printf '\nAAC tables from miniaac 1.0.1 (0BSD) and oxideav-aac (MIT, Karpelès Lab Inc.).\n'

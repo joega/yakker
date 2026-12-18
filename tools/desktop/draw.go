@@ -42,6 +42,7 @@ func box(g C, x, y, w, h, r int, c ink) {
 }
 func (p *panel) label(g C, x, y, w, h, size int, c ink, bold bool, value string) {
 	at(g, x, y, w, h, func(g C) {
+		p.fonts.check(p.th, value)
 		l := material.Label(p.th, unit.Sp(size), value)
 		l.Color = c
 		l.MaxLines = 1
@@ -122,6 +123,18 @@ func (p *panel) field(g C, e *widget.Editor, x, y, w int, hint string) {
 		box(g, x+6, y+36, w-12, 2, 1, p.accent)
 	}
 	at(g, x+11, y, w-22, 38, func(g C) {
+		if p.fonts.faces != nil {
+			// Consume pending IME edits before choosing a shaper for this frame.
+			for {
+				if _, ok := e.Update(g); !ok {
+					break
+				}
+			}
+			p.fonts.check(p.th, hint)
+			if e.Len() != 0 {
+				p.fonts.check(p.th, e.Text())
+			}
+		}
 		ed := material.Editor(p.th, e, hint)
 		ed.TextSize = 14
 		ed.HintColor = p.sub
