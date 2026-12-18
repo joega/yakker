@@ -48,8 +48,10 @@ func TestWindowsListeningRestart(t *testing.T) {
 	}
 	p.close()
 
-	q := open(second, first)
-	if q.index != 0 || q.r.current != second || q.p != nil || q.volume != 37 || !q.muted || q.mode != 2 || q.nextBuffer != 15 || q.recordMinutes != 85 || !q.Favorites[second.ID] {
+	// The restored station is neither the old index nor the new default.
+	third := station{"three", "Three", "http://127.0.0.1:1/three"}
+	q := open(third, first, second)
+	if q.index != 2 || q.r.current != second || q.p != nil || q.volume != 37 || !q.muted || q.mode != 2 || q.nextBuffer != 15 || q.recordMinutes != 85 || !q.Favorites[second.ID] {
 		t.Fatal("preferences changed after restart", q.currentListening(), q.preferences)
 	}
 	q.gain(0)
@@ -81,5 +83,31 @@ func TestWindowsListeningInvalidFile(t *testing.T) {
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "{" {
 		t.Fatal("overwrote damaged file", err)
+	}
+}
+
+func TestWindowsListeningLegacyAndBounds(t *testing.T) {
+	for _, data := range []string{
+		`{"Buffer":15,"Minutes":5}`,
+		`{"Buffer":15,"Minutes":5,"Listening":{"Volume":999,"Theme":7,"Station":"gone"}}`,
+	} {
+		p := testPanel(t)
+		p.dataDir = t.TempDir()
+		path := filepath.Join(p.dataDir, "desktop.json")
+		if err := recording.ReplacePrivateFile(path, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.loadPreferences(); err != nil {
+			t.Fatal(err)
+		}
+		if p.volume != 80 || p.mode != 0 || p.nextBuffer != 15 || p.recordMinutes != 5 || p.index != 0 || p.p != nil {
+			t.Fatal("unexpected defaults", p.currentListening(), p.preferences)
+		}
+		if err := p.flushListening(); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(path); err != nil || string(b) != data {
+			t.Fatal("idle startup rewrote settings", err)
+		}
 	}
 }
