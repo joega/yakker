@@ -49,7 +49,7 @@ func TestPrivatePortal(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	for _, kind := range []string{"open", "folder", "save", "cancel"} {
-		got, err := choose(ctx, kind, kind, "/tmp/example")
+		got, err := choose(ctx, kind, kind, "/tmp/example", false)
 		want := "/tmp/test file"
 		if kind == "cancel" {
 			want = ""

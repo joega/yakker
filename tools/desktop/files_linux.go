@@ -22,7 +22,7 @@ func localFile(uri string) (string, error) {
 	return u.Path, nil
 }
 
-func choose(ctx context.Context, kind, title, path string) (string, error) {
+func choose(ctx context.Context, kind, title, path string, _ bool) (string, error) {
 	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
 		return "", errors.New("desktop portal unavailable")
 	}

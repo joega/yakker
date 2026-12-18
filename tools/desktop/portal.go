@@ -18,13 +18,14 @@ func (p *panel) browse(kind, title string, field *widget.Editor) {
 	p.choosing = true
 	settings, cut, id, original := p.settings, p.cut, p.locate, field.Text()
 	page := ""
+	backup := settings != nil && field == &settings.backup
 	if settings != nil {
 		page = settings.page
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(p.ctx, 5*time.Minute)
 		defer cancel()
-		path, err := choose(ctx, kind, title, original)
+		path, err := choose(ctx, kind, title, original, backup)
 		p.post(func() {
 			p.choosing = false
 			if settings != p.settings || cut != p.cut || id != p.locate || field.Text() != original || settings != nil && settings.page != page {
