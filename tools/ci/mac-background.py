@@ -1,9 +1,10 @@
-"""Exercise a packaged Mac player offline and measure its whole process with BSD ps."""
+"""Exercise a packaged Mac player offline and measure owner and GUI processes with BSD ps."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import queue
+import signal
 from statistics import median
 import subprocess
 import sys
@@ -11,7 +12,8 @@ import tempfile
 import threading
 import time
 
-PHASES = ("visible", "hidden", "recording", "restored", "quit")
+PHASES = ("visible", "hidden", "recording", "restored", "crash", "recovered", "quit")
+WINDOWS = ("visible", "restored", "recovered")
 TONE = Path(__file__).with_name("tone.mp3").read_bytes()
 
 
@@ -39,17 +41,46 @@ class Station(BaseHTTPRequestHandler):
             pass
 
 
-def sample(pid):
-    # BSD ps time is accumulated CPU (minutes:seconds.hundredths), unlike
-    # %cpu which includes the preceding window's weighted history.
-    output = subprocess.check_output(
-        ["ps", "-p", str(pid), "-o", "rss=", "-o", "time="], text=True, timeout=4,
-        env={**os.environ, "LC_ALL": "C"})
-    rss, elapsed = output.split()
-    cpu = 0.0
-    for part in elapsed.split(":"):
-        cpu = cpu * 60 + float(part)
-    return time.monotonic(), int(rss) / 1024, cpu
+def ps(*args):
+    return subprocess.check_output(["ps", *args], text=True, timeout=4,
+                                   env={**os.environ, "LC_ALL": "C"})
+
+
+def sample(owner, phase):
+    # Read PID, PPID and both counters from one BSD ps snapshot. Only stable
+    # phases are sampled so a process replacement cannot reset CPU accounting.
+    pids = []
+    cpu = rss = owner_rss = 0
+    for line in ps("-ax", "-o", "pid=", "-o", "ppid=", "-o", "rss=", "-o", "time=").splitlines():
+        pid, parent, memory, elapsed = line.split()
+        if int(pid) == owner:
+            owner_rss = int(memory)
+        elif int(parent) == owner:
+            pids.append(int(pid))
+        else:
+            continue
+        rss += int(memory)
+        # 'time' is cumulative minutes:seconds.hundredths. %cpu includes the
+        # preceding phase, so use the change in CPU time per wall second.
+        seconds = 0.0
+        for part in elapsed.split(":"):
+            seconds = seconds * 60 + float(part)
+        cpu += seconds
+    if not owner_rss or len(pids) != int(phase in WINDOWS):
+        raise RuntimeError(f"{phase}: invalid owner RSS {owner_rss} or child set {pids}")
+    return time.monotonic(), rss / 1024, cpu, owner_rss / 1024, pids[0] if pids else None
+
+
+def verify_gui(process, gui):
+    # Look up only our own disposable UI's command line. Check parent,
+    # executable and private library afresh before injecting a crash.
+    parent, args = ps("-ww", "-p", str(gui), "-o", "ppid=", "-o", "command=").strip().split(None, 1)
+    exe, sep, flags = args.partition(" -gui-child ")
+    data = process.args[process.args.index("-data") + 1]
+    if (process.poll() is not None or int(parent) != process.pid or not sep
+            or not os.path.samefile(exe, process.args[0]) or not flags.startswith("-data ")
+            or not os.path.samefile(flags[6:], data)):
+        raise RuntimeError(f"unverified Yakker GUI {gui}")
 
 
 def report(samples):
@@ -57,13 +88,15 @@ def report(samples):
     for name, rows in samples.items():
         if len(rows) < 3:
             raise RuntimeError(f"too few ps samples for {name}: {len(rows)}")
-        start, _, before = rows[0]
-        end, _, after = rows[-1]
+        start, _, before, _, gui = rows[0]
+        end, _, after, _, _ = rows[-1]
+        owner = median(row[3] for row in rows)
         rss = median(row[1] for row in rows)
         cpu = 100 * (after - before) / (end - start)
         if baseline is None:
             baseline = rss, cpu
         print(f"MACMETRIC {name} samples={len(rows)} seconds={end-start:.2f} "
+              f"owner_median_mib={owner:.2f} gui_pid={gui or 0} "
               f"rss_median_mib={rss:.2f} cpu_pct_one_core={cpu:.2f} "
               f"vs_visible_mib={rss-baseline[0]:+.2f} vs_visible_cpu_pp={cpu-baseline[1]:+.2f}")
 
@@ -94,9 +127,10 @@ def monitor(process, server):
         lines.put((time.monotonic(), None))
 
     threading.Thread(target=read, daemon=True).start()
-    samples = {phase: [] for phase in PHASES[:-1]}
+    samples = {phase: [] for phase in PHASES if phase not in ("crash", "quit")}
+    guis = set()
     markers = {}
-    played = {"hidden": [], "recording": []}
+    played = {key: [] for key in ("hidden", "recording", "restored", "recovered")}
     phase = None
     end = time.monotonic() + 110
     next_sample = end
@@ -105,12 +139,19 @@ def monitor(process, server):
         if now >= end:
             raise RuntimeError(f"background QA timed out during {phase}")
         if now >= next_sample and process.poll() is None:
-            try:
-                samples[phase].append(sample(process.pid))
-            except subprocess.CalledProcessError:
-                if process.poll() is None:
-                    raise
-            next_sample = now + 0.5
+            row = sample(process.pid, phase)
+            gui = row[4]
+            rows = samples[phase]
+            if gui and not rows:
+                verify_gui(process, gui)
+                if gui in guis:
+                    raise RuntimeError(f"{phase} reused GUI process {gui}")
+                guis.add(gui)
+            elif rows and gui != rows[0][4]:
+                raise RuntimeError(f"{phase} unexpectedly replaced GUI")
+            rows.append(row)
+            # Leave room for the next transition while the OS reaps a GUI.
+            next_sample = now + 0.5 if now - markers[phase] < 6 else end
         try:
             stamp, line = lines.get(timeout=max(0, min(next_sample, end) - time.monotonic()))
         except queue.Empty:
@@ -125,7 +166,11 @@ def monitor(process, server):
             markers[phase] = stamp
             if phase == "hidden":
                 server.disconnect.set()
-            next_sample = stamp + 1 if phase != "quit" else end
+            if phase == "crash":
+                gui = samples["restored"][-1][4]
+                verify_gui(process, gui)
+                os.kill(gui, signal.SIGKILL)
+            next_sample = stamp + 1 if phase in samples else end
         elif line.startswith("frames ") and phase in played:
             played[phase].append(int(line.split()[3]))
     if process.wait(timeout=4) or tuple(markers) != PHASES:
@@ -133,11 +178,16 @@ def monitor(process, server):
     report(samples)
     with server.lock:
         connections = list(server.connections)
-    if (not server.dropped or len(connections) < 3
+    if (not server.dropped or len(connections) != 3
             or not markers["hidden"] <= server.dropped <= connections[1] < markers["recording"]):
         raise RuntimeError(f"live reconnect or separate recording missing: {connections}")
     if not all(played.values()) or played["recording"][-1] - played["hidden"][0] < 4 * 48000:
         raise RuntimeError(f"playback stalled while hidden: {played}")
+    after_crash = (played["recovered"][-1] - played["restored"][-1]) / 48000
+    if after_crash < 2:
+        raise RuntimeError(f"playback failed to advance across GUI crash: {played}")
+    print(f"MACGUI distinct_pids={len(guis)} recovery_s={markers['recovered']-markers['crash']:.2f} "
+          f"played_across_restart_s={after_crash:.2f} requests={len(connections)}")
     print(f"MACRECOVERY reconnect_s={connections[1]-server.dropped:.2f} "
           f'hidden_played_s={(played["recording"][-1]-played["hidden"][0])/48000:.2f}')
 
