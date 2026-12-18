@@ -8,7 +8,7 @@ import (
 // The GUI consumes one coherent playback snapshot per frame. Audio buffers,
 // the decoder, the disk ring and saved playback remain with the owner.
 type transportState struct {
-	Active, Paused, Muted, LiveOnly, Clip                bool
+	Managed, Active, Paused, Muted, LiveOnly, Clip       bool
 	Index, Volume, Buffer                                int
 	End, Cursor, Played, Floor, History, Retry, Deadline int64
 	Program                                              string
@@ -48,6 +48,7 @@ func (s *session) control(name string, args ...string) error {
 	if err != nil {
 		return err
 	}
+	s.managed = st.Managed
 	s.generation = st.Generation
 	s.state = st
 	s.l.clip, s.l.items = st.Clip, st.Items

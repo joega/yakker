@@ -31,6 +31,11 @@ func (p *panel) manage(action string) {
 	p.handoff.Add(1)
 	go func() {
 		defer p.handoff.Done()
+		if p.remote != nil {
+			_, err := p.remote.Control("service", action)
+			p.post(func() { p.changing = false; p.check(errors.Join(err, p.control("state"), p.refresh())) })
+			return
+		}
 		err := owner.manageService(action)
 		p.post(func() {
 			p.changing = false
@@ -73,7 +78,7 @@ func (p *panel) serviceControls(g C) {
 		p.chip(g, "disableService", "Disable login", 24, 505, 142, false, func() { p.manage("disable") })
 		p.chip(g, "retryService", "Retry", 177, 505, 88, false, func() { p.manage("retry") })
 		p.chip(g, "updateService", "Update recorder", 276, 505, 161, false, func() { p.manage("update") })
-	} else if p.r.manager != nil {
+	} else if p.r.manager != nil || p.remote != nil {
 		p.chip(g, "enableService", "Run at login", 24, 505, 144, false, func() { p.manage("enable") })
 		p.label(g, 180, 505, width(g)-200, 34, 13, p.sub, false, "Keep recording after the window closes")
 	}

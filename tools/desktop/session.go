@@ -23,6 +23,7 @@ var catalog []byte
 type station struct{ ID, Name, StreamURL string }
 
 var watchNotices func(context.Context, *recording.Manager, string) func()
+var existingSession func(context.Context, string) (bool, error)
 var restoreOwner = func(string) bool { return false }
 
 var childSession func(context.Context, string, []station) bool
@@ -443,6 +444,15 @@ func main() {
 			log.Fatal(err)
 		}
 		return
+	}
+	if existingSession != nil && !*bench {
+		handled, err := existingSession(ctx, filepath.Join(*base, "yakker-go"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		if handled {
+			return
+		}
 	}
 	r, managed, err := desktopRecorder(ctx, *base, list, list[0])
 	if errors.Is(err, recording.ErrRecorderOwned) && restoreOwner(filepath.Join(*base, "yakker-go")) {

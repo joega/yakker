@@ -34,13 +34,13 @@ type guiRequest struct {
 	Loop       bool
 }
 type guiReply struct {
-	Error           string
-	State           transportState
-	Library         recording.Reply
-	Frozen          []byte
-	Stations        []station
-	Bench, Expanded bool
-	Owner           uint32
+	Error                    string
+	State                    transportState
+	Library                  recording.Reply
+	Frozen                   []byte
+	Stations                 []station
+	Bench, Expanded, Managed bool
+	Owner                    uint32
 }
 type guiClient struct {
 	mu      sync.Mutex
@@ -99,18 +99,22 @@ func runGUIChild(ctx context.Context, base string, _ []station) bool {
 	watchGUIOwner(hello.Owner)
 	*bench, *expanded = hello.Bench, hello.Expanded
 	r := &recorder{backend: c, stations: hello.Stations, current: hello.Stations[0]}
-	s := &session{ctx: ctx, r: r, dataDir: filepath.Join(base, "yakker-go"), remote: c}
+	s := &session{ctx: ctx, r: r, dataDir: filepath.Join(base, "yakker-go"), remote: c, managed: hello.Managed}
 	s.l.backend = c
 	if err := s.refresh(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		if !s.managed {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		s.snapshot = &recording.Snapshot{}
+		s.check(err)
 	}
 	runUI(s)
 	return true
 }
 
 func (p *panel) transportSnapshot() transportState {
-	s := transportState{Active: p.p != nil, Index: p.index, Volume: p.volume, Muted: p.muted, Paused: p.paused,
+	s := transportState{Managed: p.managed, Active: p.p != nil, Index: p.index, Volume: p.volume, Muted: p.muted, Paused: p.paused,
 		LiveOnly: p.liveOnly, Buffer: p.bufferMinutes, History: p.historyFloor, Retry: p.retryFrame.Load(),
 		Deadline: p.sleepDeadline.Load(), Head: p.head(), Clip: p.l.clip, Generation: p.generation}
 	if t := p.program.Load(); t != nil {
@@ -172,7 +176,7 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 	case "hello":
 		r.Owner = uint32(os.Getpid())
 		r.Stations = slices.Clone(p.r.stations[:len(p.r.stations)-len(p.Custom)])
-		r.Bench, r.Expanded = *bench, p.expanded
+		r.Bench, r.Expanded, r.Managed = *bench, p.expanded, p.managed
 	case "state":
 	case "select", "tune":
 		if n < 0 || n >= len(p.r.stations) {

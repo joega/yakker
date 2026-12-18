@@ -13,6 +13,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
+	"github.com/joega/yakker/internal/recording"
 )
 
 const (
@@ -29,6 +30,7 @@ type mediaBus struct {
 	panel *panel
 	mu    sync.RWMutex
 	state map[string]values
+	last  recording.Snapshot
 }
 type transport struct{ m *mediaBus }
 
@@ -112,6 +114,13 @@ func trackPath(key string) dbus.ObjectPath {
 func (m *mediaBus) close() { m.bus.Close() }
 
 func (m *mediaBus) update(state mediaState) {
+	// A detached GUI no longer polls the library. Publish the lightweight
+	// owner count so Quickshell sees scheduled starts and finishes too.
+	if m.panel != nil && m.panel.split && m.panel.r.manager != nil {
+		next := m.panel.r.manager.NoticeSnapshot(&m.last)
+		m.last = next
+		state.countKnown, state.recordings = true, next.ActiveCount
+	}
 	status := "Stopped"
 	meta := values{}
 	v := dbus.MakeVariant
@@ -212,6 +221,10 @@ func startMedia(p *panel) mediaPublisher {
 		return nil
 	}
 	if split {
+		if reply, err := bus.RequestName(ownerName(p.dataDir), dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+			bus.Close()
+			return nil
+		}
 		p.split = true
 		p.hidden = *backgroundStart
 		p.wake = make(chan struct{}, 1)
