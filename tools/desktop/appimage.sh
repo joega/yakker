@@ -56,6 +56,7 @@ install -m755 "$cache/appimagetool" "$tmp/appimagetool"
     cd verify
     "../$name" --appimage-extract >/dev/null
     cmp squashfs-root/AppRun "$out/yakker-gio"
+    [[ $(squashfs-root/AppRun -version) == "Yakker $(cat "$src/VERSION")" ]]
     test -s squashfs-root/.DirIcon
     test -s "squashfs-root/usr/share/icons/hicolor/scalable/apps/$id.svg"
     test -s "squashfs-root/usr/share/applications/$id.desktop"

@@ -7,7 +7,7 @@ mkdir -p build/native-ci/{logs,artifacts} build/native-desktop/include
 cp tools/ci/tone.mp3 build/native-ci/
 # A fresh runner has no previous copies. Drop stale Go sources on local reruns.
 find build/native-desktop -maxdepth 1 -type f -name '*.go' -delete
-cp tools/desktop/*.go tools/desktop/go.{mod,sum} tools/desktop/yakker.{svg,desktop} stations.json build/native-desktop/
+cp tools/desktop/*.go tools/desktop/VERSION tools/desktop/go.{mod,sum} tools/desktop/yakker.{svg,desktop} stations.json build/native-desktop/
 cp tools/go-player/{player,output,environment,commands,listen,library}.go tools/go-player/host_*.go build/native-desktop/
 cd build/native-desktop
 go mod edit -replace=github.com/joega/yakker/tools/go-player=../../tools/go-player

@@ -24,14 +24,14 @@ export CGO_ENABLED=1 YAKKER_MP3="$out/tone.mp3"
 export CGO_CPPFLAGS="-I$stage/include -I$prefix/include -I$prefix/include/opus"
 export CGO_LDFLAGS="-L$prefix/lib"
 tags='gio netgo osusergo novulkan'
-version=2.0.0-rc.5+phase6c
+version=$(cat "$stage/VERSION")
 app=$out/Yakker.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 exe=$app/Contents/MacOS/Yakker
 (
     cd "$stage"
     go build -tags "$tags" -trimpath -buildvcs=false \
-        -ldflags="-s -w -X main.desktopVersion=$version -X gioui.org/app.ID=io.github.joega.Yakker" -o "$exe" .
+        -ldflags="-s -w -X gioui.org/app.ID=io.github.joega.Yakker" -o "$exe" .
     bash "$root/tools/desktop/notices.sh" "$prefix" > "$app/Contents/Resources/THIRD-PARTY.txt"
 )
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"

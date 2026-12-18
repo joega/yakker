@@ -7,7 +7,7 @@ core="$repo/build/go-player"
 work="$repo/build/desktop"
 mkdir -p "$work"
 # Stage the CLI's package-main adapters without changing the production module.
-cp "$src"/*.go "$src"/go.{mod,sum} "$src"/yakker.{svg,desktop} "$repo/stations.json" "$work/"
+cp "$src"/*.go "$src"/VERSION "$src"/go.{mod,sum} "$src"/yakker.{svg,desktop} "$repo/stations.json" "$work/"
 cp "$src"/../go-player/{player,output,environment,commands,listen,library}.go "$src"/../go-player/host_*.go "$work/"
 cd "$work"
 go mod edit -replace=github.com/joega/yakker/tools/go-player=../../tools/go-player

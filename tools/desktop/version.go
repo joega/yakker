@@ -3,12 +3,17 @@
 package main
 
 import (
+	_ "embed"
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 )
 
-var desktopVersion = "2.0.0-rc.5+phase5h"
+//go:embed VERSION
+var versionText string
+
+var desktopVersion = strings.TrimSpace(versionText)
 
 func init() {
 	flag.BoolFunc("version", "print the desktop release and exit", func(string) error {

@@ -28,7 +28,7 @@ export CGO_LDFLAGS="-L$native/lib -static"
 YAKKER_MP3=$(cygpath -aw "$out/tone.mp3")
 export YAKKER_MP3
 tags='gio netgo osusergo novulkan'
-version=2.0.0-rc.5+phase5i
+version=$(cat "$stage/VERSION")
 name=Yakker-$version-windows-x64.zip
 (
     cd "$stage"
@@ -36,7 +36,7 @@ name=Yakker-$version-windows-x64.zip
     sed "s/YAKKER_VERSION/\"$version\"/g" "$desktop/windows.rc" >yakker.rc
     windres -O coff yakker.rc yakker_windows_amd64.syso
     go build -trimpath -buildvcs=false -tags "$tags" \
-        -ldflags="-s -w -H=windowsgui -X main.desktopVersion=$version -X gioui.org/app.ID=io.github.joega.Yakker" \
+        -ldflags="-s -w -H=windowsgui -X gioui.org/app.ID=io.github.joega.Yakker" \
         -o Yakker.exe .
     objdump -p Yakker.exe | grep 'DLL Name:' | tee "$out/logs/imports.txt"
     if grep -Ei 'DLL Name: (lib|msys-|cyg|opus|ffmpeg|mpv)' "$out/logs/imports.txt"; then

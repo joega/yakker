@@ -12,7 +12,7 @@ fi
 mkdir -p "$work"
 cd "$work"
 find . -maxdepth 1 -type f -name '*.go' -delete
-cp "$src"/*.go "$src"/go.{mod,sum} "$repo/stations.json" .
+cp "$src"/*.go "$src"/VERSION "$src"/go.{mod,sum} "$repo/stations.json" .
 cp "$player"/{player,output,environment,commands,listen,library}.go "$player"/host_*.go .
 go mod edit -replace=github.com/joega/yakker/tools/go-player=../../tools/go-player
 go run "$src/thumbnails/main.go" "$repo"
@@ -21,11 +21,11 @@ export GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc
 export CGO_CPPFLAGS="-I$prefix/include -I$prefix/include/opus"
 export CGO_LDFLAGS="-L$prefix/lib -static"
 tags="netgo osusergo novulkan gio"
-version=2.0.0-rc.5+phase5g
+version=$(cat VERSION)
 python3 "$src/windows-icon.py" "$src/yakker.svg" yakker.ico
 sed "s/YAKKER_VERSION/\"$version\"/g" "$src/windows.rc" > yakker.rc
 x86_64-w64-mingw32-windres -O coff yakker.rc yakker_windows_amd64.syso
-flags="-s -w -H=windowsgui -X main.desktopVersion=$version -X gioui.org/app.ID=io.github.joega.Yakker"
+flags="-s -w -H=windowsgui -X gioui.org/app.ID=io.github.joega.Yakker"
 go build -buildvcs=false -trimpath -tags "$tags" -ldflags="$flags" -o Yakker.exe .
 x86_64-w64-mingw32-objdump -p Yakker.exe | grep 'DLL Name:'
 sha256sum Yakker.exe > Yakker.exe.sha256
