@@ -20,7 +20,7 @@ func main() {
 		log.Fatal("expected repository root")
 	}
 	cwd, err := os.Getwd()
-	if err != nil || (cwd != filepath.Join(os.Args[1], "build", "desktop") && cwd != filepath.Join(os.Args[1], "build", "windows")) {
+	if err != nil || (cwd != filepath.Join(os.Args[1], "build", "desktop") && cwd != filepath.Join(os.Args[1], "build", "windows") && cwd != filepath.Join(os.Args[1], "build", "native-desktop")) {
 		log.Fatal("run via tools/desktop/build.sh")
 	}
 	var stations []struct{ Artwork string }
