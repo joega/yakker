@@ -335,9 +335,12 @@ func TestEngineCapReserveAndMonitoring(t *testing.T) {
 func TestEngineFailedWriteNoPublication(t *testing.T) {
 	m, _, _ := engineFixture(t)
 	old := m.Snapshot()
-	dir := filepath.Dir(m.path)
-	if err := os.Rename(dir, dir+".saved"); err != nil {
-		t.Fatal(err)
+	// Windows protects the manager's open lock from directory renames.
+	// Exercise a real failed write in a missing directory on every host.
+	var attempted bool
+	m.persist = func(path string, next diskState) error {
+		attempted = true
+		return persistState(filepath.Join(filepath.Dir(path), "missing", filepath.Base(path)), next)
 	}
 	s := old.Settings
 	s.StorageCapBytes++
@@ -349,8 +352,8 @@ func TestEngineFailedWriteNoPublication(t *testing.T) {
 	if got.Revision != old.Revision || got.Settings != old.Settings {
 		t.Fatal("failed write published state")
 	}
-	if err := os.Rename(dir+".saved", dir); err != nil {
-		t.Fatal(err)
+	if !attempted {
+		t.Fatal("settings rejected before the write was attempted")
 	}
 }
 
