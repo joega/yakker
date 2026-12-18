@@ -1,20 +1,57 @@
 # Yakker
 
-A native player for curated sports, news, and talk radio on the Omarchy / Quattro
-bar. Listen live, pause and rewind, or save a show for later—without a browser.
+Listen live, rewind a missed play, or schedule a show and pick up where you
+left off. Yakker is a native radio player for **Linux, Windows and macOS**,
+with a dedicated **Omarchy / Quattro bar widget**.
 
-- **37 stations** across the US, Canada, UK, and Ireland, with Sports, News,
-  search, and Favorites filters. Add your own stations when needed.
-- **Pause and rewind** with an in-memory replay buffer and one-click Go live.
-- **Record now or schedule shows**, with padding, recovery, and saved-position resume.
-- **Keep listening while browsing** Library, Schedules, or Settings; playback
-  controls remain available and the bar shows playback and recording status.
+Browse 37 sports, news and talk stations across the US, Canada, UK and
+Ireland, or add your own streams. Save a highlight as an Opus clip, bookmark
+a moment in a recording, and change playback speed when catching up.
 
-**Trying Yakker 2.0?** The [standalone desktop beta](https://github.com/joega/yakker/tree/main/tools/desktop)
-runs on Linux, Windows and macOS without external mpv or FFmpeg. It keeps a
-separate library and settings. You can try it alongside the Omarchy widget.
-The installation and update instructions below apply to the original widget
-and its terminal tools. Existing installations need no changes.
+## Choose your player
+
+| Player | Where it runs | Get started |
+| --- | --- | --- |
+| **Omarchy widget · stable 1.11.0** | Omarchy / Quattro on Linux amd64 and arm64 | [Download the stable release](https://github.com/joega/yakker/releases/latest) · [Install or upgrade](#install-locally) |
+| **Yakker 2.0 · desktop beta** | Linux x86-64, Windows x64, Intel and Apple Silicon Macs | [Get a desktop build](#yakker-20-desktop-beta) |
+| **Terminal player** | Linux with mpv | [Run the TUI or command-line player](#terminal-player) |
+
+**Already using Yakker on Omarchy?** Keep your current installation. The
+desktop beta has its own settings, library and schedules. You can run both
+side by side. Schedule each show in just one player to avoid duplicate recordings.
+
+## Yakker 2.0 desktop beta
+
+Switch between a compact player and an expanded station browser, recording
+library and clip editor. The standalone Go engine handles decoding, up to
+30 minutes of disk-backed rewind and recording recovery. You don't need to
+install mpv or FFmpeg for this player.
+
+- **Linux** — [Build the AppImage](https://github.com/joega/yakker/tree/main/tools/desktop#linux-x86-64-appimage)
+  for Omarchy, GNOME or KDE. Choose how playback behaves when you close the
+  window. Omarchy users can add the [optional Quickshell companion](https://github.com/joega/yakker/tree/main/tools/desktop#optional-omarchy-quickshell-companion).
+- **Windows** — Download `Yakker-windows-x64`, extract the player ZIP and run
+  `Yakker.exe`. The [system tray](https://github.com/joega/yakker/blob/main/tools/desktop/phase5f.md)
+  keeps playback and recordings running with the window closed.
+- **macOS** — Choose `Yakker-macos-apple-silicon` or `Yakker-macos-intel`.
+  Extract `Yakker.app` and use the [menu bar](https://github.com/joega/yakker/blob/main/tools/desktop/phase6c.md)
+  for playback, recording and window controls. Recording alerts are opt-in.
+
+**Windows and Mac downloads** are test artifacts. Sign in to GitHub, open a
+successful **main** run under [Standalone desktop](https://github.com/joega/yakker/actions/workflows/desktop-native.yml)
+and scroll to **Artifacts**. Extract the downloaded archive and
+[verify the ZIP checksum](https://github.com/joega/yakker/blob/main/tools/desktop/phase5i.md)
+before opening it. Artifacts expire after seven days. Windows builds are
+unsigned and Mac builds are ad hoc signed without notarization.
+
+[Desktop build guide](https://github.com/joega/yakker/tree/main/tools/desktop) ·
+[Standalone engine and CLI](https://github.com/joega/yakker/tree/main/tools/go-player)
+
+## Omarchy widget
+
+The stable widget lives in the Quattro bar and follows your Omarchy theme.
+The screenshots, installation steps and reference below cover the widget
+and its Linux terminal tools.
 
 [Install](#install-locally) · [Updates](#app-updates) · [Listen](#listen) · [Recordings](#scheduled-recordings) · [Stations](#stations) · [Terminal player](#terminal-player) · [Troubleshooting](#troubleshooting)
 
@@ -55,7 +92,7 @@ and its terminal tools. Existing installations need no changes.
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## What’s new in 1.11.0
+### Widget highlights in 1.11.0
 
 Create Opus clips from the live rewind buffer or a saved recording. Start with
 the last 30 seconds, refine the cut on a zoomed waveform, and preview each edge.
@@ -63,6 +100,9 @@ Find saved clips in **Library → Clips**, jump to their source recordings, or
 use **Locate file…** to reconnect a moved clip after verifying its audio.
 Named bookmarks save places you want to revisit in a recording. See the
 [v1.11.0 release notes](docs/releases/1.11.0.md).
+
+<details>
+<summary>Earlier widget releases</summary>
 
 ### Also in 1.10.0
 
@@ -125,6 +165,8 @@ opening the right part. The station picker adds **All / Sports / News** and
 13 curated news/public-radio stations; Favorites stays inside the picker.
 See the [v1.8.0 release notes](docs/releases/1.8.0.md) for the full changes and
 upgrade details.
+
+</details>
 
 ## Install locally
 
@@ -588,7 +630,7 @@ The terminal player remembers its own last station, separately from the widget.
 Use Up / Down to browse, Enter to tune, Space to play/stop, P to pause/resume,
 [ / ] to skip, G for live, and Q to quit. Press **?** for the complete key list.
 
-### Standalone CLI
+### Command-line playback with mpv
 
 With `listen`, type commands such as `pause`, `play`, `back 30`, `live`,
 `volume 40`, `status`, or `quit`, then press Enter. Ctrl+C or EOF also exits.
