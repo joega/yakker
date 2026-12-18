@@ -18,18 +18,20 @@ func (p *panel) browser(g C) {
 	w := width(g)
 	p.label(g, 20, 12, 145, 32, 18, p.fg, true, "Stations")
 	p.field(g, &p.search, 16, 51, w-32, "Station, city or country")
-	for i, label := range []string{"All", "Sports", "News", "★"} {
-		span := (w - 26) / 4
-		selected := p.category == label || (i == 0 && p.category == "") || (i == 3 && p.starsOnly)
+	span := (w - 26) / 4
+	for i, label := range []string{"All", "Sports", "News"} {
+		selected := p.category == label || (i == 0 && p.category == "")
 		p.chip(g, "category"+label, label, 16+i*span, 95, span-5, selected, func() {
-			if i == 3 {
-				p.starsOnly = !p.starsOnly
-			} else {
-				p.category = label
-			}
+			p.category = label
 			p.stations.Position = layout.Position{}
 		})
 	}
+	// Use the same icon as station rows. A single Unicode star can load
+	// an entire fallback font when the primary UI face lacks that glyph.
+	p.chipContent(g, "categoryFavorites", "Favorites", 16+3*span, 95, span-5, p.starsOnly, icons.ActionFavorite, func() {
+		p.starsOnly = !p.starsOnly
+		p.stations.Position = layout.Position{}
+	})
 	query := strings.ToLower(strings.TrimSpace(p.search.Text()))
 	if query != p.query {
 		p.query = query
@@ -155,6 +157,9 @@ func (p *panel) switchTab(tab string) {
 	p.list.Position = layout.Position{}
 }
 func (p *panel) chip(g C, id, label string, x, y, w int, selected bool, fn func()) {
+	p.chipContent(g, id, label, x, y, w, selected, nil, fn)
+}
+func (p *panel) chipContent(g C, id, label string, x, y, w int, selected bool, icon []byte, fn func()) {
 	p.hit(g, id, label, x, y, w, 34, 9, fn, func(g C) {
 		c := p.sub
 		if selected {
@@ -162,6 +167,10 @@ func (p *panel) chip(g C, id, label string, x, y, w int, selected bool, fn func(
 			box(g, 0, 0, w, 34, 9, blend(p.bg, p.accent, 14))
 		} else if !p.buttons[id].Hovered() {
 			box(g, 0, 0, w, 34, 9, p.surface)
+		}
+		if icon != nil {
+			p.icon(g, (w-16)/2, 9, 16, c, icon)
+			return
 		}
 		l := material.Label(p.th, 13, label)
 		l.Color = c
