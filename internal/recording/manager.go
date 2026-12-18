@@ -1084,29 +1084,17 @@ func (m *Manager) recoverLocked() {
 }
 
 func finalizeFile(partial, final string) error {
-	// Linking is atomic and fails if the final name already exists. Never replace
-	// an existing file, including one planted after the capture began.
-	f, err := os.Open(partial)
+	f, err := os.OpenFile(partial, syncAudioAccess, 0)
 	if err != nil {
 		return err
 	}
-	err = f.Sync()
-	f.Close()
-	if err != nil {
+	if err = errors.Join(f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	if err := os.Link(partial, final); err != nil {
+	if err = PublishAudio(partial, final); err != nil {
 		return err
 	}
-	if err := os.Remove(partial); err != nil {
-		return err
-	}
-	dir, err := os.Open(filepath.Dir(final))
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return syncAudioDirectory(final)
 }
 
 func (m *Manager) compactLocked() error {
