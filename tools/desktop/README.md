@@ -1,4 +1,6 @@
-# Yakker desktop • Phase 6A/6B
+# Yakker desktop • Phase 6C
+
+See [Mac menu bar, background recording and media controls](phase6c.md).
 
 See [Mac settings, recording, playback and validation](phase6ab.md).
 

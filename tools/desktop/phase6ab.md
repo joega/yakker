@@ -10,9 +10,10 @@ have no Apple notarization.
   volume, mute and theme and leaves playback stopped. Favorites, custom
   stations, rewind length and recording duration also persist.
 - Open the expanded player to record now or schedule one-time and
-  weekly shows. **Keep Yakker open and the Mac awake for schedules.**
-  The window owns the recording library. Closing it or choosing Quit
-  finalizes captured audio. Reopening during an unfinished scheduled
+  weekly shows. **Keep Yakker running and the Mac awake for schedules.**
+  From [Phase 6C](phase6c.md), closing the window during playback or with
+  recordings or schedules keeps Yakker in the menu bar. Quit finalizes
+  captured audio. Reopening during an unfinished scheduled
   broadcast can capture the remainder as a linked part. Time spent
   offline cannot be recovered.
 - In the library, resume a show, change playback speed or jump to a
