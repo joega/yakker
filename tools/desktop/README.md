@@ -1,8 +1,9 @@
-# Yakker desktop • Phase 4J
+# Yakker desktop • Phase 5A
 
 Gio is the native Linux desktop prototype. It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app remains available.
 Fyne remains available for the original Phase 4A comparison.
+See the [platform boundaries and Linux RC5 comparison](phase5a.md).
 
 Continuous Gio rewind uses a private temporary file on the user cache
 filesystem by default. Set `YAKKER_REWIND=memory` before launching for
@@ -56,7 +57,7 @@ Yakker's menu entry and icon. The launcher starts the executable directly,
 so on a FUSE-less host you can instead extract once with `--appimage-extract`
 and run `squashfs-root/AppRun -launcher install` from a permanent location.
 
-The measured package is 7,551,480 bytes (7.20 MiB), including a 17,885,160-byte
+The Phase 5A build is 7,559,672 bytes (7.21 MiB), including a 17,897,576-byte
 Gio executable. The highest imported glibc symbol is 2.34. The package still
 uses system EGL, Wayland and X11 client libraries including xkbcommon-x11,
 a working PulseAudio or ALSA output and system CA certificates. See
@@ -65,7 +66,8 @@ licenses, codec notices and station artwork credits.
 
 ## Linux candidate upgrades
 
-Check the candidate with `-version` (2.0.0-rc.5). Keep the previous image
+Check `-version` for RC5 (2.0.0-rc.5) or the development build
+(2.0.0-rc.5+phase5a). Keep the previous image
 until playback and the recording schedule have been checked. Close Gio before
 replacing the file at the same path. Reinstall the launcher after changing
 paths. The background recorder uses a separate installed copy. Wait for

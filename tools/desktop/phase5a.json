@@ -1,0 +1,173 @@
+{
+  "baseline_commit": "47b6552",
+  "tested_source": "453bae2",
+  "platform": "Linux x86_64, AMD, isolated Wayland sessions, silent output",
+  "units": {
+    "rss": "MiB",
+    "pss": "MiB",
+    "cpu": "percent of one core",
+    "oldest": "seconds behind live"
+  },
+  "rc5": {
+    "image": "Yakker-2.0.0-rc.5-x86_64.AppImage",
+    "sha256": "575dbc2fd5233ec26b215d12407a3c76a7ae266372cbca46efd6795a1aab7873",
+    "image_bytes": 7551480,
+    "executable_bytes": 17885160,
+    "compact_history": {
+      "received": 1897.34,
+      "behind": 10.08997916666658,
+      "oldest": 1799.93,
+      "disk_bytes": 28917760,
+      "rss": 116.63,
+      "pss": 56.76,
+      "cpu": 2.68,
+      "rss_by_mapping": {
+        "player": 15.12,
+        "anonymous": 42.09,
+        "other": 8.82,
+        "llvm": 32.44,
+        "graphics": 18.18
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "resize_median_ms": 129.0,
+    "pixel_sha256": {
+      "compact": "0b470626af3eea52a1a61f10b7da1ec47dee9183282b59d3b6a67ec4bc4098a4",
+      "expanded": "e282ab2b067195fc0a6630778d244f263e3c8a804857dbd0b3fd641079fd0739"
+    }
+  },
+  "phase5a": {
+    "image": "Yakker-2.0.0-rc.5+phase5a-x86_64.AppImage",
+    "sha256": "b868b5d714324334c6552dc9313e5aac7e51955a68c9079ede0906221fa921b9",
+    "image_bytes": 7559672,
+    "executable_bytes": 17897576,
+    "compact_history": {
+      "received": 1897.34,
+      "behind": 10.1099999999999,
+      "oldest": 1799.93,
+      "disk_bytes": 28917760,
+      "rss": 116.25,
+      "pss": 51.6,
+      "cpu": 2.58,
+      "rss_by_mapping": {
+        "player": 15.19,
+        "anonymous": 41.77,
+        "other": 8.76,
+        "llvm": 32.44,
+        "graphics": 18.12
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "resize_median_ms": 128.5,
+    "pixel_sha256": {
+      "compact": "0b470626af3eea52a1a61f10b7da1ec47dee9183282b59d3b6a67ec4bc4098a4",
+      "expanded": "e282ab2b067195fc0a6630778d244f263e3c8a804857dbd0b3fd641079fd0739"
+    }
+  },
+  "stations_passed": [
+    "weei-fm",
+    "wzgc-fm",
+    "wscr",
+    "wbz-fm",
+    "wkrk-fm",
+    "krld-fm",
+    "wbns-fm",
+    "kkfn-fm",
+    "klac",
+    "wxyt-fm",
+    "kfan",
+    "espn-new-york",
+    "wfan",
+    "wip-fm",
+    "kdka-fm",
+    "kwfn-fm",
+    "tsn-690",
+    "kiro-am",
+    "tsn-1050",
+    "sportsnet-590",
+    "bbc-radio-5-live",
+    "talksport",
+    "talksport-2",
+    "off-the-ball",
+    "wbz-am",
+    "wins",
+    "wbur",
+    "wnyc-fm",
+    "knx-am",
+    "wbbm-am",
+    "kpcc",
+    "kyw-am",
+    "wwj-am",
+    "know",
+    "kcfr",
+    "kuow",
+    "kpbs"
+  ],
+  "station_reconnects": 0,
+  "recovery": [
+    {
+      "desktop": "Hyprland",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.12,
+      "peak_rss": 160.13
+    },
+    {
+      "desktop": "GNOME",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.31,
+      "peak_rss": 159.23
+    },
+    {
+      "desktop": "KDE",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.31,
+      "peak_rss": 157.08
+    }
+  ],
+  "disk_fault": {
+    "injected_at": 25.82,
+    "file_bytes": 409600,
+    "recovery_lag": 0.1,
+    "ram_rewind_lag": 5.08,
+    "rendered_after": 15.43
+  },
+  "cache_cycles": [
+    {
+      "cycle": 1,
+      "disk": [
+        163840
+      ],
+      "behind": 10.11,
+      "advanced": 5.51,
+      "released": true
+    },
+    {
+      "cycle": 2,
+      "disk": [],
+      "behind": 10.1,
+      "advanced": 5.5,
+      "released": true
+    },
+    {
+      "cycle": 3,
+      "disk": [
+        245760
+      ],
+      "behind": 10.1,
+      "advanced": 5.01,
+      "released": true
+    }
+  ],
+  "playback_only_frames": [
+    0,
+    377280,
+    666720
+  ]
+}
