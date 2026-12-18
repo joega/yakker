@@ -1,0 +1,539 @@
+--- a/BarWidget.qml
++++ b/BarWidget.qml
+@@ -31,8 +31,9 @@
+     font.family: button.fontFamily
+     font.pixelSize: Style.font.body
+   }
++  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+   function tooltipText(value) {
+-    return String(value || "").replace(/\s+/g, " ").trim()
++    return String(value || "").replace(/</g, "‹").replace(/\s+/g, " ").trim()
+   }
+   function tooltipLine(value) {
+     return tooltipMetrics.elidedText(tooltipText(value), Text.ElideRight, Style.space(340))
+@@ -95,8 +96,7 @@
+       if (count > 3) captures.push("+ " + (count - 3) + " more in Library")
+       groups.push(captures.join("\n"))
+     }
+-    if (Radio.UpdateService.available) groups.push("Yakker " + Radio.UpdateService.status.available + " available · Settings → Listening → App updates")
+-    groups.push("Click: player · Right-click: stations")
++    groups.push(strings.t("controls"))
+     return groups.join("\n\n")
+   }
+
+@@ -113,42 +113,15 @@
+     panelLoader.item.anchorItem = button
+     panelLoader.item.hostWidget = root
+   }
+-  function savePreferences(volume, muted, stationId, bufferMinutes) {
+-    if (!root.bar || !root.bar.shell) return
+-    const entry = {id: root.moduleName}
+-    for (let key in root.settings) if (key !== "id") entry[key] = root.settings[key]
+-    const favorites = Radio.RadioService.favoriteIds
+-    const notifications = Radio.RadioService.recordingNotifications
+-    const startNotifications = Radio.RadioService.recordingStartNotifications
+-    const sleepProtection = Radio.RadioService.recordingSleepProtection
+-    if (entry.volume === volume && entry.muted === muted && entry.stationId === stationId && entry.bufferMinutes === bufferMinutes && JSON.stringify(entry.favorites || []) === JSON.stringify(favorites) && entry.recordingNotifications === notifications && entry.recordingStartNotifications === startNotifications && (entry.recordingSleepProtection === true) === sleepProtection) return
+-    entry.volume = volume
+-    entry.muted = muted
+-    entry.stationId = stationId
+-    entry.bufferMinutes = bufferMinutes
+-    entry.favorites = favorites.slice()
+-    entry.recordingNotifications = notifications
+-    entry.recordingStartNotifications = startNotifications
+-    entry.recordingSleepProtection = sleepProtection
+-    root.bar.shell.updateEntryInline(root.moduleName, entry)
+-  }
+-
+   implicitWidth: button.implicitWidth
+   implicitHeight: button.implicitHeight
+   onBarChanged: injectPanel()
+-  onSettingsChanged: { if (attached) Radio.RadioService.configureSettings(root.settings) }
+   Component.onCompleted: Qt.callLater(function() {
+     root.attached = true
+-    Radio.RadioService.acquire(root.settings)
+-    Radio.UpdateService.acquire()
++    Radio.RadioService.acquire()
+   })
+-  Component.onDestruction: { if (attached) { Radio.RadioService.release(); Radio.UpdateService.release() } }
+-
+-  Connections {
+-    target: Radio.RadioService
+-    function onPreferencesChanged(volume, muted, stationId, bufferMinutes) { root.savePreferences(volume, muted, stationId, bufferMinutes) }
+-    function onFavoritesUpdated() { root.savePreferences(Radio.RadioService.volume, Radio.RadioService.muted, Radio.RadioService.stationId, Radio.RadioService.bufferMinutes) }
+-  }
++  Component.onDestruction: { if (attached) { Radio.RadioService.release() } }
++
+   Loader {
+     id: panelLoader
+     active: true
+@@ -160,11 +133,7 @@
+     id: widgetIPC
+     target: root.moduleName
+     function checkUpdate(): int { return Radio.RadioService.send({action: "status"}) }
+-    function prepareUpdate(): void { Radio.RadioService.send({action: "prepareUpdate"}) }
+-    function cancelUpdate(): void { Radio.RadioService.send({action: "cancelUpdate"}) }
+-    function showUpdates(): void {
+-      if (panelLoader.item) panelLoader.item.showUpdates()
+-    }
++    function openDesktop(): void { Radio.RadioService.send({action: "openDesktop"}) }
+     function play(): void { Radio.RadioService.play() }
+     function stop(): void { Radio.RadioService.stop() }
+     function pause(): void { if (!Radio.RadioService.paused) Radio.RadioService.togglePause() }
+@@ -177,7 +146,7 @@
+     function setStation(stationId: string): void { Radio.RadioService.selectStation(stationId) }
+     function chooseStation(): void { root.chooseStation() }
+     function status(): string {
+-      return JSON.stringify({version: Radio.RadioService.controllerVersion, shellPid: Quickshell.processId, controllerSerial: Radio.RadioService.controllerSerial, updateHold: Radio.RadioService.updateHold, updateReady: Radio.RadioService.updateReady, updateError: Radio.RadioService.updateError, update: Radio.UpdateService.status,
++      return JSON.stringify({version: Radio.RadioService.controllerVersion, shellPid: Quickshell.processId, controllerSerial: Radio.RadioService.controllerSerial, updateHold: Radio.RadioService.updateHold, updateReady: Radio.RadioService.updateReady, updateError: Radio.RadioService.updateError,
+         state: Radio.RadioService.playbackState, wanted: Radio.RadioService.wanted,
+         volume: Radio.RadioService.volume, muted: Radio.RadioService.muted,
+         error: Radio.RadioService.error, playerPid: Radio.RadioService.playerPid,
+@@ -210,8 +179,10 @@
+     Accessible.name: "Yakker · " + (root.radio.playbackKind === "recording" ? root.radio.recordingTitle : root.radio.station.name) + " · " + root.radio.statusText
+     Accessible.description: root.tooltipStatus
+     tooltipText: root.tooltipStatus
++    onWheelMoved: delta => { if (delta) root.radio.commitVolume(root.radio.volume + (delta > 0 ? 5 : -5)) }
+     onPressed: buttonCode => {
+-      if (buttonCode === Qt.LeftButton) root.toggle()
++      if (buttonCode === Qt.MiddleButton) root.radio.skip(-30)
++      else if (buttonCode === Qt.LeftButton) root.toggle()
+       else if (buttonCode === Qt.RightButton) root.chooseStation()
+     }
+
+@@ -234,12 +205,6 @@
+           fallbackIconSize: Style.bar.iconSize
+         }
+         Rectangle {
+-          visible: Radio.UpdateService.available
+-          anchors.top: parent.top; anchors.left: parent.left
+-          width: Style.space(5); height: width; radius: width / 2
+-          color: Commons.Color.accent
+-        }
+-        Rectangle {
+           visible: root.vertical
+           anchors.right: parent.right
+           anchors.bottom: parent.bottom
+--- a/Panel.qml
++++ b/Panel.qml
+@@ -42,7 +42,7 @@
+   property bool confirmStationDelete: false
+   property string editingStationId: ""
+   readonly property var radio: Radio.RadioService
+-  readonly property var updater: Radio.UpdateService
++  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+   property var scrollTarget: null
+   property string sleepError: ""
+   readonly property string uiFontFamily: "Adwaita Sans"
+@@ -222,19 +222,6 @@
+     keyboardNavigation = true
+     keyCatcher.forceActiveFocus()
+   }
+-  function showUpdates() {
+-    open()
+-    if (stationMutationPending || recordingsView.pending) return
+-    if (!settingsOpen) openSettings()
+-    selectSettingsTab("listening")
+-    Qt.callLater(function() {
+-      if (!root.settingsOpen || root.settingsTab !== "listening") return
+-      root.keyboardNavigation = true
+-      root.cursor = 44
+-      keyCatcher.forceActiveFocus()
+-      root.ensureCursorVisible()
+-    })
+-  }
+   function closeSettings() {
+     if (stationMutationPending || recordingsView.pending) return
+     scrollTarget = null
+@@ -444,14 +431,12 @@
+   function advanceCursor(direction) {
+     keyboardNavigation = true
+     keyCatcher.forceActiveFocus()
+-    let order = [20,14,21,4]
++    let order = [20,14,21,59,4]
+     if (settingsOpen) {
+       order = [30,31,32,33,4]
+       if (settingsTab === "listening") {
+         order = order.concat([40,41,42,43])
+-        if (updatesCard.controls[0].enabled) order.push(44)
+-        if (updatesCard.installControl.visible && updatesCard.installControl.enabled) order.push(45)
+-        if (updatesCard.controls[2].enabled) order.push(46)
++        if (desktopButton.enabled) order.push(44)
+       }
+       if (captureIndicator.visible) order.push(58)
+       if (dockBack.enabled) order.push(54)
+@@ -492,7 +477,7 @@
+     const targets = [stationPicker, playButton, volumeSlider, muteButton, root.settingsOpen ? settingsCloseButton : settingsButton,
+                      bufferPicker, stopButton, backButton, forwardButton, liveButton,
+                      addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton, clipButton, recentClipButton, bookmarkButton]
+-    ensureItemVisible(cursor >= 44 && cursor <= 46 ? updatesCard.controls[cursor - 44] : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
++    ensureItemVisible(cursor === 59 ? desktopShortcut : cursor === 44 ? desktopButton : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
+   }
+   Connections {
+     target: keyCatcher.Window.window
+@@ -523,11 +508,8 @@
+     }
+   }
+   function activate() {
+-    if (settingsOpen && settingsTab === "listening" && cursor >= 44 && cursor <= 46) {
+-      const control = updatesCard.controls[cursor - 44]
+-      if (control.visible && control.enabled) control.clicked()
+-      return
+-    }
++    if (cursor === 59 && desktopShortcut.enabled) { desktopShortcut.clicked(); return }
++    if (cursor === 44 && desktopButton.enabled) { desktopButton.clicked(); return }
+     if (cursor === 0) stationPicker.toggle()
+     else if (cursor === 1 && playButton.enabled) playButton.clicked()
+     else if (cursor === 3) radio.toggleMute()
+@@ -782,8 +764,22 @@
+               onClicked: root.openSchedules()
+             }
+             Item {
+-              width: Math.max(0, parent.width - listenButton.width - recordingsButton.width - schedulesButton.width - settingsButton.width - parent.spacing * 4)
++              width: Math.max(0, parent.width - listenButton.width - recordingsButton.width - schedulesButton.width - settingsButton.width - desktopShortcut.width - parent.spacing * 5)
+               height: 1
++            }
++            Radio.FocusButton {
++              id: desktopShortcut
++              anchors.verticalCenter: parent.verticalCenter
++              width: Style.space(32)
++              height: width
++              foreground: root.barForeground
++              iconName: "desktop"
++              tooltipText: strings.t("openDesktop")
++              focusable: root.auxiliaryView
++              enabled: root.radio.ready
++              hasCursor: root.virtualFocus && root.cursor === 59
++              onHovered: hovered => { if (hovered) { root.keyboardNavigation = false; root.cursor = 59 } }
++              onClicked: if (root.radio.send({action: "openDesktop"})) root.close()
+             }
+             SettingsControl {
+               id: settingsButton
+@@ -935,15 +931,13 @@
+                 Column {
+                   width: parent.width
+                   spacing: Style.space(8)
+-                  Radio.UpdateCard {
+-                    id: updatesCard
+-                    width: parent.width
+-                    radio: root.radio
+-                    updater: root.updater
+-                    ensureVisible: root.ensureItemVisible
++                  Radio.FocusButton {
++                    id: desktopButton
++                    text: strings.t("openDesktop")
++                    enabled: root.radio.ready
+                     foreground: root.barForeground
+-                    cursor: root.cursor
+-                    virtualFocus: root.virtualFocus
++                    hasCursor: root.virtualFocus && root.cursor === 44
++                    onClicked: if (root.radio.send({action: "openDesktop"})) root.close()
+                   }
+                   Ui.PanelSeparator { width: parent.width }
+                   SettingLabel { text: "Keyboard shortcuts" }
+--- a/FocusIcon.qml
++++ b/FocusIcon.qml
+@@ -8,6 +8,7 @@
+   readonly property color opaqueForeground: Qt.rgba(foreground.r, foreground.g, foreground.b, 1)
+   opacity: foreground.a
+   readonly property var paths: ({
++    "desktop": '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-5 0h10"/>',
+     "play": '<path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/>',
+     "pause": '<path d="M8 5v14M16 5v14" stroke-width="4"/>',
+     "back": '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/>',
+--- a/StationLogo.qml
++++ b/StationLogo.qml
+@@ -7,7 +7,7 @@
+   property var station: ({})
+   property color fallbackColor: Commons.Color.foreground
+   property real fallbackIconSize: Math.min(width, height)
+-  readonly property string artwork: station.artwork || ""
++  readonly property string artwork: /^assets\/[a-z0-9_-]+\.(png|webp)$/.test(station.artwork || "") ? station.artwork : ""
+
+   Rectangle {
+     anchors.fill: parent
+--- a/RecordingsView.qml
++++ b/RecordingsView.qml
+@@ -42,13 +42,13 @@
+     updating: ["Scheduler paused for update", "Wait for Yakker to finish restarting."],
+     busy: ["All recording slots are in use", "Upcoming captures can start when a slot frees up."],
+     index: ["Recording index needs attention", "Check or restore recording metadata in Storage."],
+-    tools: ["Recording tools unavailable", "Check FFmpeg and FFprobe in Storage → Diagnostics, then reopen Yakker."],
++    tools: ["Recording tools unavailable", "Reopen Yakker Desktop and check recording storage."],
+     folder: ["Recording folder unavailable", "Check that the drive is mounted and the folder is writable."],
+     cap: ["Recording library limit reached", "Free space or raise the library limit in Storage."],
+     space: ["Recording drive is low on space", "Free disk space or choose a different folder in Storage."],
+     history: ["Recording history is full", "Remove old entries from the Library."],
+     attention: ["Scheduler needs attention", "Review the recording error details."],
+-    unavailable: ["Scheduler unavailable", "Reopen Yakker and check Storage → Diagnostics if the problem continues."]
++    unavailable: ["Scheduler unavailable", "Reopen Yakker and check recording storage if the problem continues."]
+   })[readiness] || ["Checking scheduler…", ""]
+   readonly property var sleepStatus: ({
+     off: "Sleep protection is off.",
+@@ -409,8 +409,7 @@
+     storageEditing = true; localError = ""; focusItem(storageSection === "alerts" ? recordingAlertsToggle : folderField)
+   }
+   function focusStorage(section) {
+-    if (section === "diagnostics") diagnosticsSettings.focusCheck()
+-    else if (section === "background") focusItem(backgroundRetryButton.visible ? backgroundRetryButton : backgroundRecordingButton)
++    if (section === "background") focusItem(backgroundRetryButton.visible ? backgroundRetryButton : backgroundRecordingButton)
+     else focusItem(folderField)
+   }
+   function openStorage(section) {
+@@ -431,14 +430,13 @@
+     if (reason === "simultaneous recording limit reached")
+       return {title: "All recording slots were in use", detail: "Check for overlapping shows and adjust their start, end, or padding times.", action: "schedule"}
+     if (reason.startsWith("recording encoder unavailable") || reason.startsWith("recording probe unavailable"))
+-      return {title: "Recording tools were unavailable", detail: "Check FFmpeg, libopus, and FFprobe before the next capture.", action: "diagnostics"}
++      return {title: "Recording tools were unavailable", detail: "Check Yakker Desktop and recording storage before the next capture.", action: "storage"}
+     if (reason === "start time does not exist because of a timezone transition" || reason === "end time does not exist or is not after start")
+       return {title: "The scheduled time was unavailable", detail: "Check the saved timezone and choose times outside the clock change.", action: "schedule"}
+     return {title: "Recording missed", detail: reason || "No reason was saved for this capture.", action: ""}
+   }
+   function missedActionLabel(action, inSchedules) {
+     if (action === "storage") return "Open recording storage"
+-    if (action === "diagnostics") return "Check recording tools"
+     if (action === "background") return backgroundMode === "unavailable" ? "Retry background service" : "Background recording settings"
+     if (action === "schedule" && available && !inSchedules) return "Review schedules"
+     return ""
+@@ -1708,16 +1706,6 @@
+         onClicked: root.settingsTabbed ? root.beginStorage() : root.goBack()
+       }
+     }
+-    Radio.DiagnosticsCard {
+-      id: diagnosticsSettings
+-      width: parent.width
+-      radio: root.radio
+-      foreground: root.foreground
+-      ensureVisible: root.ensureVisible
+-      pathFromUrl: root.pathFromFolderUrl
+-      presentPicker: root.presentPicker
+-      pickerOpen: root.pickerOpen
+-    }
+     Column {
+       width: parent.width
+       spacing: Style.space(6)
+@@ -1786,12 +1774,6 @@
+       ensureVisible: root.ensureVisible
+       pathFromUrl: root.pathFromFolderUrl
+       presentPicker: root.presentPicker
+-    }
+-    Radio.BackupCard {
+-      id: backupSettings
+-      width: parent.width
+-      foreground: root.foreground
+-      ensureVisible: root.ensureVisible
+     }
+   }
+   Column {
+--- a/RadioService.qml
++++ b/RadioService.qml
+@@ -1,13 +1,11 @@
+ pragma Singleton
+ import QtQuick
+ import Quickshell.Io
+-import "RecordingNotices.js" as RecordingNotices
+
+ // One controller per shell engine, shared by every monitor and popup.
+ Item {
+   id: root
+   property int clients: 0
+-  property bool initialized: false
+   property int serial: 0
+   property int latestIntent: 0
+   property int latestStationIntent: 0
+@@ -77,8 +75,6 @@
+   property string backgroundRecording: ""
+   property string backgroundError: ""
+   property string backgroundRefresh: ""
+-  property var noticeState: ({initialized: false, rows: {}, error: ""})
+-  property var noticeQueue: []
+   property string customStationError: ""
+   property string customCatalogError: ""
+   property int customMutationSerial: 0
+@@ -120,7 +116,6 @@
+   property int retryDelay: 0
+   property int playerPid: 0
+   property string stationId: ""
+-  property string mprisPlugin: ""
+   property int pendingVolume: -1
+   readonly property bool playbackPaused: wanted && paused && playbackState === "paused"
+   readonly property bool playbackStopped: !wanted && playbackState === "stopped"
+@@ -134,7 +129,6 @@
+     : playbackPaused ? (playbackKind === "recording" ? "Position saved · Resume when ready"
+       : bufferExpired ? "Stream stays connected · Earlier audio expired" : "Stream stays connected · Resume keeps your place") : ""
+   signal preferencesChanged(int volume, bool muted, string stationId, int bufferMinutes)
+-  signal favoritesUpdated()
+   signal statusReceived(int serial)
+
+   function noteIssue(category) {
+@@ -160,7 +154,7 @@
+       next.push(id)
+     } else next.splice(index, 1)
+     favoriteIds = next
+-    favoritesUpdated()
++    send({action: "favorite", stationId: id, enabled: index < 0})
+   }
+
+   function clock(seconds) {
+@@ -168,20 +162,13 @@
+     return Math.floor(value / 60) + ":" + (value % 60 < 10 ? "0" : "") + (value % 60)
+   }
+
+-  function acquire(settings) {
++  function acquire() {
+     clients++
+     helperRetry.stop()
+     retire.stop()
+     shutdownGuard.stop()
+-    if (!initialized) {
+-      initialized = true
+-      const v = Number(settings.volume === undefined ? 65 : settings.volume)
+-      volume = isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 65
+-      muted = settings.muted === true
+-    }
+-    configureSettings(settings)
+     if (!helper.running) helper.running = true
+-    else configure()
++    else send({action: "status"})
+   }
+   function release() {
+     clients = Math.max(0, clients - 1)
+@@ -197,28 +184,8 @@
+     helper.write(JSON.stringify(command) + "\n")
+     return command.serial
+   }
+-  function configureSettings(settings) {
+-    const protect = settings.recordingSleepProtection === true
+-    if ((backgroundRecording === "" || backgroundRecording === "off") && recordingSleepProtection !== protect) {
+-      recordingSleepProtection = protect
+-      send({action: "initialRecordingSleepProtection", enabled: protect})
+-    }
+-    favoriteIds = normalizeFavorites(settings.favorites)
+-    recordingNotifications = settings.recordingNotifications !== false
+-    recordingStartNotifications = settings.recordingStartNotifications === true
+-    if (!recordingNotifications) noticeQueue = []
+-    else if (!recordingStartNotifications) noticeQueue = noticeQueue.filter(function(notice) { return notice.kind !== "start" })
+-    const selected = String(settings.stationId || "")
+-    const mpris = String(settings.mprisPlugin || "")
+-    const minutes = [0,5,15,30].indexOf(Number(settings.bufferMinutes)) >= 0 ? Number(settings.bufferMinutes) : 0
+-    if (stationId === selected && mprisPlugin === mpris && bufferMinutes === minutes) return
+-    stationId = selected
+-    mprisPlugin = mpris
+-    bufferMinutes = minutes
+-    configure()
+-  }
+   function configure() {
+-    send({action: "configure", incrementalLibrary: true, stationId: stationId, mprisPlugin: mprisPlugin, bufferMinutes: bufferMinutes})
++    send({action: "configure", incrementalLibrary: true, stationId: stationId, bufferMinutes: bufferMinutes})
+   }
+   function selectStation(id) {
+     if (id === stationId) { if (playbackKind === "recording") goLive(); return }
+@@ -307,13 +274,11 @@
+   function setSleepTimer(minutes) { return send({action: "sleepTimer", minutes: minutes}) }
+   function setRecordingNotifications(value) {
+     recordingNotifications = value === true
+-    if (!recordingNotifications) noticeQueue = []
+-    preferencesChanged(volume, muted, stationId, bufferMinutes)
++    send({action: "recordingNotifications", enabled: recordingNotifications})
+   }
+   function setRecordingStartNotifications(value) {
+     recordingStartNotifications = value === true
+-    if (!recordingStartNotifications) noticeQueue = noticeQueue.filter(function(notice) { return notice.kind !== "start" })
+-    preferencesChanged(volume, muted, stationId, bufferMinutes)
++    send({action: "recordingStartNotifications", enabled: recordingStartNotifications})
+   }
+   function setRecordingSleepProtection(value) {
+     if (backgroundRecording === "off") {
+@@ -324,32 +289,6 @@
+   }
+   function changeBackgroundRecording(operation) {
+     send({action: "backgroundRecording", operation: operation})
+-  }
+-  function observeRecordings(snapshot) {
+-    const result = RecordingNotices.update(noticeState, snapshot, recordingNotifications, recordingStartNotifications, backgroundRecording === "unavailable")
+-    if (result.failed) noteIssue("recording")
+-    noticeState = result.state
+-    noticeQueue = noticeQueue.concat(result.notices).slice(-20)
+-    pumpNotice()
+-  }
+-  function pumpNotice() {
+-    if (!recordingNotifications) { noticeQueue = []; return }
+-    if (notifier.running || !noticeQueue.length) return
+-    const queue = noticeQueue.slice(), notice = queue.shift()
+-    noticeQueue = queue
+-    notifier.command = ["notify-send", "--app-name=Yakker", "--icon=audio-radio", "--",
+-                        notice.title, RecordingNotices.escapeMarkup(notice.body)]
+-    notifier.running = true
+-    noticeTimeout.restart()
+-  }
+-  Process {
+-    id: notifier
+-    onExited: { noticeTimeout.stop(); Qt.callLater(root.pumpNotice) }
+-  }
+-  Timer {
+-    id: noticeTimeout
+-    interval: 5000
+-    onTriggered: { notifier.running = false; Qt.callLater(root.pumpNotice) }
+   }
+   function saveCustomStation(station) {
+     if (!ready || !helper.running) { customStationError = "Station manager is unavailable. Try again when Yakker reconnects."; return 0 }
+@@ -399,17 +338,15 @@
+   }
+   Process {
+     id: helper
+-    command: [decodeURIComponent(Qt.resolvedUrl("yakker-controller").toString().replace(/^file:\/\//, ""))]
++    command: [decodeURIComponent(Qt.resolvedUrl("yakker-controller").toString().replace(/^file:\/\//, "")), "-quickshell"]
+     stdinEnabled: true
+     onStarted: {
+       helperStable.restart()
+       root.retiring = false
+       root.ready = true
+       root.customCatalogError = ""
+-      root.configure()
+-      if (root.recordingSleepProtection) root.send({action: "initialRecordingSleepProtection", enabled: true})
+-      root.send({action: "volume", value: root.volume})
+-      root.send({action: "mute", value: root.muted})
++      // The engine owns preferences and playback across shell restarts.
++      root.send({action: "status"})
+       if (root.pendingPlay) { root.pendingPlay = false; root.send({action: "play"}) }
+     }
+     stdout: SplitParser {
+@@ -434,21 +371,19 @@
+           root.clipSaved = next.clipSaved === true
+           root.clipInLibrary = next.clipInLibrary === true
+           root.clipError = String(next.clipError || "")
+-          const previousBackground = root.backgroundRecording
+           root.backgroundRecording = String(next.backgroundRecording || "")
+           root.backgroundError = String(next.backgroundError || "")
+           root.backgroundRefresh = String(next.backgroundRefresh || "")
+           if (next.recordings && typeof next.recordings === "object") {
+             root.recordings = next.recordings
+-            if (root.backgroundRecording === "running" || root.backgroundRecording === "off" && previousBackground && previousBackground !== "off") {
+-              const protect = next.recordings.sleepProtectionEnabled === true
+-              if (protect !== root.recordingSleepProtection) {
+-                root.recordingSleepProtection = protect
+-                root.preferencesChanged(root.volume, root.muted, root.stationId, root.bufferMinutes)
+-              }
+-            }
+-            root.observeRecordings(next.recordings)
+-          }
++            root.recordingSleepProtection = next.recordings.sleepProtectionEnabled === true
++          }
++          if (Array.isArray(next.favorites)) {
++            const ids = root.normalizeFavorites(next.favorites)
++            if (JSON.stringify(ids) !== JSON.stringify(root.favoriteIds)) root.favoriteIds = ids
++          }
++          if (typeof next.recordingNotifications === "boolean") root.recordingNotifications = next.recordingNotifications
++          if (typeof next.recordingStartNotifications === "boolean") root.recordingStartNotifications = next.recordingStartNotifications
+           if (typeof next.schedulePreviewSerial === "number" && next.schedulePreviewSerial > root.schedulePreviewSerial) {
+             root.schedulePreview = next.schedulePreview || ({})
+             root.schedulePreflight = next.schedulePreflight || null
+@@ -524,7 +459,6 @@
+       root.clipWaveBusy = false
+       root.clipBusy = false
+       root.recordings = Object.assign({}, root.recordings, {available: false, activeCount: 0, error: "Recording manager disconnected."})
+-      if (!root.retiring && root.clients > 0) root.observeRecordings(root.recordings)
+       root.playerPid = 0
+       root.sleepRemaining = 0
+       root.playbackSpeed = 1
