@@ -128,7 +128,7 @@ func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 	}
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
-	var nextReport time.Time
+	var nextReport, nextCheckpoint time.Time
 	var pending <-chan refreshResult
 	defer func() {
 		if pending != nil {
@@ -160,7 +160,16 @@ func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 				p.checkSleep()
 			}
 			if !p.playbackOnly() && pending == nil && !p.changing && time.Since(p.lastRead) >= 3*time.Second {
-				pending = p.requestRefresh()
+				// The tray tracks changes through NoticeSnapshot. Avoid scanning
+				// the entire library for a hidden UI, but retain playback checkpoints.
+				if p.inTray() {
+					if now := time.Now(); !now.Before(nextCheckpoint) {
+						p.checkpointPlayback()
+						nextCheckpoint = now.Add(3 * time.Second)
+					}
+				} else {
+					pending = p.requestRefresh()
+				}
 			}
 		}
 		if media != nil {

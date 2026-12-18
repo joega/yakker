@@ -36,9 +36,9 @@ func BenchmarkLibrarySnapshot(b *testing.B) {
 
 func TestNoticeBaseline(t *testing.T) {
 	var m Manager
-	m.state.Recordings = []entry{{Recording: Recording{ID: "a", Status: "recording"}}}
+	m.state.Recordings = []entry{{Recording: Recording{ID: "a", StationID: "radio", Status: "recording"}}}
 	last := m.NoticeSnapshot(nil)
-	if len(last.Recordings) != 1 || m.NoticeSnapshot(&last).Recordings != nil {
+	if len(last.Recordings) != 1 || last.Recordings[0].StationID != "radio" || m.NoticeSnapshot(&last).Recordings != nil {
 		t.Fatal("unchanged baseline")
 	}
 	m.state.Revision++

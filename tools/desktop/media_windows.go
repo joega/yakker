@@ -116,9 +116,15 @@ func (m *windowsMedia) update(s mediaState) {
 		return
 	}
 	next := m.p.r.manager.NoticeSnapshot(&m.last)
+	if next.Recordings != nil {
+		for _, msg := range updates(m.last, next, m.p.preferences) {
+			m.tray.notify(msg.title, msg.body)
+		}
+		m.last = next
+	}
 	recordingHere := false
-	if next.ActiveCount > 0 && m.p.snapshot != nil {
-		for _, r := range m.p.snapshot.Recordings {
+	if next.ActiveCount > 0 {
+		for _, r := range m.last.Recordings {
 			if r.Status == "recording" && r.StationID == m.p.r.current.ID {
 				recordingHere = true
 				break
@@ -126,12 +132,6 @@ func (m *windowsMedia) update(s mediaState) {
 		}
 	}
 	m.tray.update(s.playing && !s.paused, next.ActiveCount, m.hidden, recordingHere)
-	if next.Recordings != nil {
-		for _, msg := range updates(m.last, next, m.p.preferences) {
-			m.tray.notify(msg.title, msg.body)
-		}
-		m.last = next
-	}
 }
 
 func (m *windowsMedia) close() {

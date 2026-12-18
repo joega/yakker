@@ -15,14 +15,18 @@ type refreshResult struct {
 	err    error
 }
 
-// The desktop loop holds at most one outstanding poll. Only explicit user
-// mutations and handoffs can supersede it, even at the same library revision.
-func (p *panel) requestRefresh() <-chan refreshResult {
+func (p *panel) checkpointPlayback() {
 	if p.l.writing == nil || len(p.l.writing) > 0 {
 		if err := p.l.checkpoint(false); err != nil {
 			p.check(err)
 		}
 	}
+}
+
+// The desktop loop holds at most one outstanding poll. Only explicit user
+// mutations and handoffs can supersede it, even at the same library revision.
+func (p *panel) requestRefresh() <-chan refreshResult {
+	p.checkpointPlayback()
 	out := make(chan refreshResult, 1)
 	r := refreshResult{owner: p.r, before: p.lastRead}
 	worker := listener{backend: p.l.backend}
