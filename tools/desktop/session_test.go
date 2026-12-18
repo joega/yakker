@@ -100,13 +100,18 @@ func TestDesktopRadio(t *testing.T) {
 	}))
 	defer server.Close()
 	list := []station{{"radio", "Radio", server.URL + "/live.mp3"}, {"other", "Other", server.URL + "/other.mp3"}}
-	r, err := openRecorder(t.Context(), t.TempDir(), list, list[0], false, false)
+	base := t.TempDir()
+	r, err := openRecorder(t.Context(), base, list, list[0], false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := &session{ctx: t.Context(), r: r, null: true, volume: 60}
 	s.l.backend = r.backend
-	defer s.close()
+	defer func() {
+		if s != nil {
+			s.close()
+		}
+	}()
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -138,7 +143,17 @@ func TestDesktopRadio(t *testing.T) {
 		must(s.refresh())
 		return len(s.snapshot.Recordings) == 1 && s.snapshot.Recordings[0].Playable
 	})
-	must(s.play(s.snapshot.Recordings[0].ID))
+	id := s.snapshot.Recordings[0].ID
+	s.close()
+	s = nil
+	r, err = openRecorder(t.Context(), base, list, list[0], false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = &session{ctx: t.Context(), r: r, null: true, volume: 60}
+	s.l.backend = r.backend
+	must(s.refresh())
+	must(s.play(id))
 	wait(func() bool { return s.l.deck.Head().Frame > 0 })
 	must(s.toggle())
 	must(s.seek(.5))

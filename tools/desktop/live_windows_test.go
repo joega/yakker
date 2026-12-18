@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,7 +25,7 @@ func TestWindowsLivePlayer(t *testing.T) {
 	if err != nil || len(audio) < 1600 {
 		t.Fatal("bad MP3 fixture", err)
 	}
-	base := t.TempDir()
+	base := filepath.Join(t.TempDir(), "Yakker café 電台")
 	t.Setenv("LocalAppData", base)
 	t.Setenv("YAKKER_REWIND", "disk")
 	var first, second atomic.Int32
@@ -59,7 +61,11 @@ func TestWindowsLivePlayer(t *testing.T) {
 	}
 	s := &session{ctx: t.Context(), r: r, dataDir: filepath.Join(base, "yakker-go"), null: os.Getenv("YAKKER_TEST_DEVICE") != "1", desktopPolling: true, volume: 60}
 	s.l.backend = r.backend
-	defer s.close()
+	defer func() {
+		if s != nil {
+			s.close()
+		}
+	}()
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -123,6 +129,15 @@ func TestWindowsLivePlayer(t *testing.T) {
 	if s.read().fraction < .95 {
 		t.Fatal("failed to return live", s.read())
 	}
+	// Use the suggested path without making the destination folder first.
+	must(p.prepareCut())
+	if p.cut == nil {
+		t.Fatal("missing live clip editor")
+	}
+	must(p.saveCut())
+	if len(p.snapshot.Clips) != 1 || !p.snapshot.Clips[0].Playable {
+		t.Fatal("clip missing after save", p.snapshot.Clips)
+	}
 	p.selectStation(1)
 	if s.p == nil {
 		t.Fatal("station change", s.status)
@@ -130,5 +145,49 @@ func TestWindowsLivePlayer(t *testing.T) {
 	wait("station change", func() bool { return second.Load() > 0 && s.read().played > 0 })
 	if s.read().title != "Second" || s.p.Gain() != 35 || ring() == old {
 		t.Fatal("station switch failed", s.read())
+	}
+
+	must(p.flushListening())
+	s.close()
+	s = nil
+	exe, err := os.Executable()
+	must(err)
+	child := exec.CommandContext(t.Context(), exe, "-test.run=^TestWindowsReopenClip$", "-test.v")
+	child.Env = append(os.Environ(), "YAKKER_TEST_REOPEN="+base)
+	out, err := child.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- PASS: TestWindowsReopenClip") {
+		t.Fatalf("reopen failed: %v %s", err, out)
+	}
+}
+
+// Run from the live test so all application and codec state starts fresh.
+func TestWindowsReopenClip(t *testing.T) {
+	base := os.Getenv("YAKKER_TEST_REOPEN")
+	if base == "" {
+		t.Skip("called by TestWindowsLivePlayer")
+	}
+	list := []station{{ID: "first", Name: "First"}, {ID: "second", Name: "Second"}}
+	r, _, err := desktopRecorder(t.Context(), base, list, list[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{ctx: t.Context(), r: r, dataDir: filepath.Join(base, "yakker-go"), null: true}
+	s.l.backend = r.backend
+	defer s.close()
+	p := panel{session: s}
+	if err := p.loadPreferences(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if p.index != 1 || p.volume != 35 || len(p.snapshot.Clips) != 1 || !p.snapshot.Clips[0].Playable {
+		t.Fatal("missing saved state", p.currentListening(), p.snapshot.Clips)
+	}
+	if err := s.l.play(p.snapshot.Clips[0].ID, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if s.l.deck.Head().Length < sampleRate {
+		t.Fatal("short saved clip")
 	}
 }

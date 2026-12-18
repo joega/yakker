@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -250,8 +251,16 @@ func (p *panel) saveCut() error {
 	}
 	c.saving = true
 	first, last := c.in, c.out
+	folder := p.snapshot.Settings.Folder
 	l := listener{backend: p.l.backend}
 	return p.cutWork(func() error {
+		// A first clip can precede the first recording. Only create the
+		// configured audio folder, never arbitrary mistyped parent paths.
+		if filepath.Dir(path) == folder {
+			if err := os.MkdirAll(folder, 0700); err != nil {
+				return err
+			}
+		}
 		return l.publishClip(path, last-first, source, func(abs string) error { return c.audio.Export(c.ctx, abs, first, last) })
 	}, func(err error) {
 		if p.cut != c {
