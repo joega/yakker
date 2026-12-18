@@ -5,7 +5,7 @@
 ## Choose a beta build
 
 The standalone Gio player uses Yakker’s Go engine without external mpv,
-FFmpeg or a WebView. The [original Omarchy widget](../../README.md) keeps
+FFmpeg or a WebView. The [original Omarchy widget](../../docs/omarchy.md) keeps
 its existing installer, updater and library. On Linux the widget uses
 `$XDG_DATA_HOME/yakker` and the standalone player uses `$XDG_DATA_HOME/yakker-go`.
 The default data root is `~/.local/share`. Schedules and favorites do not
