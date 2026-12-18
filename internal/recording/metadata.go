@@ -185,7 +185,7 @@ func (m *Manager) metadataRoot() (*os.Root, error) {
 		return nil, errors.New("recording metadata folder is unavailable")
 	}
 	defer base.Close()
-	if err = base.Mkdir("metadata-backups", 0700); err != nil && !errors.Is(err, os.ErrExist) {
+	if err = createBackupDir(base); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, errors.New("cannot create metadata backup folder")
 	}
 	info, err := base.Lstat("metadata-backups")
@@ -197,7 +197,7 @@ func (m *Manager) metadataRoot() (*os.Root, error) {
 		return nil, errors.New("cannot open metadata backup folder")
 	}
 	opened, err := root.Stat(".")
-	if err == nil && os.SameFile(info, opened) && privateMetadataDirectory(opened) {
+	if err == nil && os.SameFile(info, opened) && privateMetadataDirectory(root, opened) {
 		return root, nil
 	}
 	root.Close()
@@ -227,7 +227,7 @@ func writeMetadataFile(root *os.Root, name string, raw []byte) error {
 	}
 	dir, err := root.Open(".")
 	if err == nil {
-		err = dir.Sync()
+		err = syncDirectory(dir)
 		dir.Close()
 	}
 	if err != nil {
@@ -641,4 +641,13 @@ func (m *Manager) MetadataRestore(token string) error {
 	m.automaticMetadataLocked(true)
 	m.notify()
 	return nil
+}
+
+// ReadPrivateFile applies the same ownership, link and size checks to
+// desktop state as to the recorder's metadata.
+func ReadPrivateFile(path string, limit int64) ([]byte, error) {
+	if limit <= 0 || limit > metadataLimit {
+		return nil, errors.New("invalid private file limit")
+	}
+	return readMetadataFile(path, limit)
 }

@@ -182,7 +182,7 @@ func persistState(path string, s diskState) error {
 }
 
 func replaceIndexFile(path string, b []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".recordings-*.tmp")
+	f, err := createIndexTemp(filepath.Dir(path))
 	if err != nil {
 		return errors.New("cannot create recording index temporary file")
 	}
@@ -201,12 +201,12 @@ func replaceIndexFile(path string, b []byte) error {
 	if err != nil {
 		return errors.New("cannot write recording index")
 	}
-	if err = os.Rename(name, path); err != nil {
+	if err = replaceIndex(name, path); err != nil {
 		return errors.New("cannot replace recording index")
 	}
 	dir, err := os.Open(filepath.Dir(path))
 	if err == nil {
-		err = dir.Sync()
+		err = syncDirectory(dir)
 		dir.Close()
 	}
 	if err != nil {
@@ -317,7 +317,7 @@ func removeManaged(r entry) error {
 		return err
 	}
 	defer dir.Close()
-	return dir.Sync()
+	return syncDirectory(dir)
 }
 
 // A UTC high-water checkpoint excludes all older ended intervals. Keeping three
@@ -360,3 +360,9 @@ func machineTimezone() string {
 }
 
 func indexError(err error) string { return fmt.Sprintf("recording index unavailable: %s", err) }
+
+// ReplacePrivateFile publishes desktop state through the same durable
+// temporary-file path as the index.
+func ReplacePrivateFile(path string, data []byte) error {
+	return replaceIndexFile(path, data)
+}

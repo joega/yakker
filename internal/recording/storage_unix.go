@@ -97,7 +97,7 @@ func openMetadataAt(root *os.Root, name string, limit int64) (*os.File, error) {
 	return f, nil
 }
 
-func privateMetadataDirectory(opened os.FileInfo) bool {
+func privateMetadataDirectory(_ *os.Root, opened os.FileInfo) bool {
 	stat, ok := opened.Sys().(*syscall.Stat_t)
 	return ok && stat.Uid == uint32(os.Getuid()) && opened.Mode().Perm() == 0700
 }
