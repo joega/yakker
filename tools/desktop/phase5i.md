@@ -51,3 +51,6 @@ exercises playback, rewind and recording. The packaged smoke test
 checks first layout, frame progress, expansion and seeking. Windows
 jobs report a warning when D3D11 hardware or a notification area is
 unavailable and skip only the corresponding integration cases.
+On GitHub-hosted Windows runners with Explorer, CI also drives open,
+save and folder dialogs, Explorer reveal and simulated media keys.
+These interactions stay disabled by default on developer machines.

@@ -68,6 +68,13 @@ PY
 # Fail if notification registration regresses on a desktop with Explorer.
 YAKKER_TEST_TRAY=$(python -c 'import ctypes; print(int(bool(ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None))), end="")')
 export YAKKER_TEST_TRAY
+# Only send synthetic keystrokes and operate dialogs on the hosted VM.
+# A developer running this script locally keeps control of their desktop.
+if [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && $YAKKER_TEST_TRAY == 1 ]]; then
+    export YAKKER_TEST_KEY_INPUT=1 YAKKER_DIALOG_QA=1 YAKKER_REVEAL_QA=1
+else
+    echo '::warning::Skipping interactive Windows tests outside an isolated hosted Explorer session.'
+fi
 go test -count=1 -timeout 6m -v ./internal/recording
 (cd tools/go-player && go test -count=1 -timeout 6m -v -tags "$tags" ./engine)
 (cd "$stage" && go test -count=1 -timeout 6m -v -tags "$tags" .) | tee "$out/logs/desktop.txt"
