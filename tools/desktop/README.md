@@ -7,6 +7,7 @@ Fyne remains available for the original Phase 4A comparison.
 Continuous Gio rewind uses a private temporary file on the user cache
 filesystem by default. Set `YAKKER_REWIND=memory` before launching for
 RAM-only rewind. Live Only and saved playback do not create a disk ring.
+See the [overnight results and remaining field checks](phase4j.md).
 RC5 checks each page when reading it back. If playback needs an unreadable
 or damaged page, it returns to live and rebuilds the history in memory.
 A failed clip read leaves playback alone. See [storage stress tests and
