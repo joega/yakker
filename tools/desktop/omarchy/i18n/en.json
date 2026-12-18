@@ -1,4 +1,10 @@
 {
   "openDesktop": "Open Yakker Desktop",
-  "controls": "Click: player · Right-click: stations\nMiddle-click: back 30s · Scroll: volume"
+  "controls": "Click: player · Right-click: stations\nMiddle-click: back 30s · Scroll: volume",
+  "clipTitle": "Clip title",
+  "edit": "Edit",
+  "save": "Save",
+  "cancel": "Cancel",
+  "show": "Show",
+  "showInFolder": "Show clip in folder"
 }

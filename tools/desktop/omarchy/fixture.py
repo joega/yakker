@@ -9,8 +9,11 @@ stations = json.loads(Path(__file__).with_name("stations.json").read_text())
 state = dict(stations=stations, station=stations[0], volume=42, muted=False, favorites=["wbz-fm"],
              state="playing", wanted=True, bufferMinutes=30, dvr=True, bufferEnd=90, position=90,
              recordingNotifications=True, recordingStartNotifications=False,
-             recordings=dict(activeCount=1, available=True, settings={}, recordings=[], clips=[], schedules=[]))
-expected = ["status", "volume", "volume", "skip", "favorite", "recordingNotifications",
+             recordings=dict(activeCount=1, available=True, revision=3, settings={}, recordings=[],
+                             clips=[dict(id="clip-1", title="Old title", stationName="Radio", playable=True,
+                                         createdAt="2026-10-10T16:04:00Z", durationSeconds=12)], schedules=[]))
+library = state["recordings"]
+expected = ["status", "editClip", "volume", "volume", "skip", "favorite", "recordingNotifications",
             "recordingStartNotifications", "openDesktop"]
 for line in sys.stdin:
     command = json.loads(line)
@@ -19,7 +22,13 @@ for line in sys.stdin:
         break
     assert expected and action == expected.pop(0), command
     state["serial"] = command["serial"]
-    if action == "volume":
+    if action == "editClip":
+        assert command["revision"] == 3 and command["id"] == "clip-1"
+        assert command["clip"]["title"] == "New title"
+        library["clips"][0]["title"] = "New title"
+        library["revision"] += 1
+        state.update(recordings=library, recordingMutationSerial=command["serial"], recordingMutationOK=True)
+    elif action == "volume":
         state["volume"] = command["value"]
     elif action == "skip":
         assert command["value"] == -30

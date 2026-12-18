@@ -45,29 +45,41 @@ ShellRoot {
         break
       case 3:
         if (!panel.recordingsOpen || panel.testLibrary.tab !== "library") return
-        panel.openSchedules()
+        if (root.fixture) {
+          panel.testLibrary.librarySection = "clips"
+          const row = panel.testLibrary.testClips.itemAt(0)
+          if (!row || !row.testEdit.enabled) return
+          row.testEdit.clicked()
+          row.testName.text = "New title"
+          row.testEdit.clicked()
+        }
         break
       case 4:
+        if (root.fixture && (panel.testLibrary.pending || panel.testLibrary.editingClipId ||
+            radio.recordings.clips[0].title !== "New title")) return
+        panel.openSchedules()
+        break
+      case 5:
         if (panel.testLibrary.tab !== "schedules") return
         panel.openSettings()
         break
-      case 5:
+      case 6:
         if (!panel.settingsOpen) return
         panel.selectSettingsTab("storage")
         break
-      case 6:
+      case 7:
         if (!panel.settingsStorage) return
         panel.selectSettingsTab("alerts")
         break
-      case 7:
+      case 8:
         panel.selectSettingsTab("stations")
         break
-      case 8:
+      case 9:
         panel.closeSettings()
         panel.showPlayer()
         radio.commitVolume(37)
         break
-      case 9:
+      case 10:
         if (radio.controllerSerial < 2 || radio.volume !== 37) return
         if (root.fixture) {
           widget.testButton.wheelMoved(120)
@@ -78,9 +90,9 @@ ShellRoot {
           panel.testDesktop.clicked()
         } else widget.close()
         break
-      case 10:
+      case 11:
         if (widget.opened) return
-        if (root.fixture && (radio.controllerSerial < 8 || radio.volume !== 42 ||
+        if (root.fixture && (radio.controllerSerial < 9 || radio.volume !== 42 ||
             radio.favoriteIds.length || radio.recordingNotifications || !radio.recordingStartNotifications)) return
         console.log("WIDGET_SMOKE_PASS", radio.stations.length, "stations")
         Qt.quit()

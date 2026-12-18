@@ -125,10 +125,30 @@
    property var scrollTarget: null
    property string sleepError: ""
    readonly property string uiFontFamily: "Adwaita Sans"
-@@ -222,19 +222,6 @@
+@@ -58,7 +58,6 @@
+   readonly property bool canBookmark: canClip && radio.playbackKind === "recording" && !radio.playingClip && radio.recordings.available === true
+   readonly property bool canRewind: seekable && radio.position > (radio.playbackKind === "recording" ? 0 : radio.bufferStart) + 0.5
+   readonly property bool canForward: seekable && (radio.playbackKind === "recording" ? radio.duration - radio.position > 0.5 : radio.behindLive > 3)
+-  readonly property string retryCountdown: Math.max(0, radio.retryDelay) + (radio.retryDelay === 1 ? " second" : " seconds")
+   readonly property bool connectionIssue: radio.playbackKind === "live" && (radio.playbackState === "error" || radio.playbackState === "retrying")
+   readonly property bool canPlay: (radio.hasStation || radio.wanted) && (!radio.wanted || radio.paused || radio.playbackState === "playing")
+   readonly property string playTooltip: !radio.hasStation && !radio.wanted ? "Choose a station first" : radio.wanted ? (radio.paused ? "Resume" : "Pause") : radio.playbackState === "error" ? "Retry" : "Play"
+@@ -73,8 +72,8 @@
+     : radio.continuedRecording ? "Continued to the next available part after a capture interruption"
+     : radio.playbackKind === "recording" ? "Saved recording · Position saved as you listen"
+     : radio.playbackState === "connecting" ? "Connecting to the station"
+-    : radio.temporaryBuffer ? "Temporary 15 min replay · In memory"
+-    : radio.bufferMinutes > 0 ? radio.bufferMinutes + " min replay · In memory" : "Live only · Pause to keep your place"
++    : radio.temporaryBuffer ? "Temporary 15 min replay"
++    : radio.bufferMinutes > 0 ? radio.bufferMinutes + " min replay" : "Live only · Pause to keep your place"
+   readonly property string playbackDescription: radio.playbackPaused ? (pausedLive
+       ? "Resume from your paused position. The station is still buffering." : "Resume this recording from the paused position.")
+     : radio.playbackStopped ? (radio.playbackKind === "recording"
+@@ -221,19 +220,6 @@
+     cursor = 30
      keyboardNavigation = true
      keyCatcher.forceActiveFocus()
-   }
+-  }
 -  function showUpdates() {
 -    open()
 -    if (stationMutationPending || recordingsView.pending) return
@@ -141,11 +161,10 @@
 -      keyCatcher.forceActiveFocus()
 -      root.ensureCursorVisible()
 -    })
--  }
+   }
    function closeSettings() {
      if (stationMutationPending || recordingsView.pending) return
-     scrollTarget = null
-@@ -444,14 +431,12 @@
+@@ -444,14 +430,12 @@
    function advanceCursor(direction) {
      keyboardNavigation = true
      keyCatcher.forceActiveFocus()
@@ -162,7 +181,7 @@
        }
        if (captureIndicator.visible) order.push(58)
        if (dockBack.enabled) order.push(54)
-@@ -492,7 +477,7 @@
+@@ -492,7 +476,7 @@
      const targets = [stationPicker, playButton, volumeSlider, muteButton, root.settingsOpen ? settingsCloseButton : settingsButton,
                       bufferPicker, stopButton, backButton, forwardButton, liveButton,
                       addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton, clipButton, recentClipButton, bookmarkButton]
@@ -171,7 +190,7 @@
    }
    Connections {
      target: keyCatcher.Window.window
-@@ -523,11 +508,8 @@
+@@ -523,11 +507,8 @@
      }
    }
    function activate() {
@@ -185,7 +204,7 @@
      if (cursor === 0) stationPicker.toggle()
      else if (cursor === 1 && playButton.enabled) playButton.clicked()
      else if (cursor === 3) radio.toggleMute()
-@@ -782,8 +764,22 @@
+@@ -782,8 +763,22 @@
                onClicked: root.openSchedules()
              }
              Item {
@@ -209,7 +228,16 @@
              }
              SettingsControl {
                id: settingsButton
-@@ -935,15 +931,13 @@
+@@ -925,7 +920,7 @@
+                     SettingHint {
+                       id: bufferDescription
+                       text: root.radio.bufferMinutes
+-                        ? "History grows as you listen and stays in memory. No recording files are created."
++                        ? "Yakker caches recent audio as you listen. Stopping playback clears the replay history."
+                         : "Pause still keeps your place with a temporary 15-minute buffer."
+                     }
+                   }
+@@ -935,15 +930,13 @@
                  Column {
                    width: parent.width
                    spacing: Style.space(8)
@@ -231,6 +259,24 @@
                    }
                    Ui.PanelSeparator { width: parent.width }
                    SettingLabel { text: "Keyboard shortcuts" }
+@@ -1444,7 +1437,7 @@
+                 visible: root.connectionIssue
+                 title: !root.radio.ready ? "Playback unavailable" : root.radio.playbackState === "retrying" ? "Reconnecting to station" : "Can’t connect to this station"
+                 description: root.radio.playbackState === "retrying"
+-                  ? "Trying again in " + root.retryCountdown + ". Retry now or choose another station."
++                  ? "Trying to reconnect. Choose another station or wait for the stream to return."
+                   : "This stream didn’t start. Try again, or choose another station."
+                 iconName: "radio"
+                 iconColor: Commons.Color.urgent
+@@ -1797,7 +1790,7 @@
+             width: parent.width
+             visible: root.auxiliaryView && root.connectionIssue
+             spacing: Style.space(8)
+-            Text { width: parent.width - dockRetry.width - parent.spacing; anchors.verticalCenter: parent.verticalCenter; text: root.radio.playbackState === "retrying" ? "Reconnecting in " + root.retryCountdown : "Station connection unavailable"; textFormat: Text.PlainText; color: Qt.alpha(root.barForeground, 0.8); font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
++            Text { width: parent.width - dockRetry.width - parent.spacing; anchors.verticalCenter: parent.verticalCenter; text: root.radio.playbackState === "retrying" ? "Reconnecting…" : "Station connection unavailable"; textFormat: Text.PlainText; color: Qt.alpha(root.barForeground, 0.8); font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
+             Radio.FocusButton { id: dockRetry; text: "Retry"; fontSize: Style.fontPx(1); foreground: root.barForeground; color: Qt.alpha(Commons.Color.accent, 0.12); enabled: root.radio.hasStation; focusable: true; hasCursor: root.virtualFocus && root.cursor === 53; onHovered: hovered => { if (hovered) { root.keyboardNavigation = false; root.cursor = 53 } }; onClicked: root.radio.play() }
+           }
+           Text { width: parent.width; visible: root.auxiliaryView && !root.connectionIssue && text.length > 0; text: root.radio.error || root.radio.playbackProgressError; textFormat: Text.PlainText; color: Commons.Color.urgent; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
 --- a/FocusIcon.qml
 +++ b/FocusIcon.qml
 @@ -8,6 +8,7 @@
@@ -270,7 +316,17 @@
    })[readiness] || ["Checking scheduler…", ""]
    readonly property var sleepStatus: ({
      off: "Sleep protection is off.",
-@@ -409,8 +409,7 @@
+@@ -88,6 +88,9 @@
+   property string tab: "library"
+   property string librarySection: "recordings"
+   property int clipsPage: 0
++  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
++  property string editingClipId: ""
++  property int editingClipRevision: 0
+   property int revealSerial: 0
+   property bool nowEditing: false
+   readonly property string viewMode: settingsTabbed ? "storage" : editing ? "editor" : storageEditing ? "storage" : nowEditing ? "now" : tab
+@@ -409,8 +412,7 @@
      storageEditing = true; localError = ""; focusItem(storageSection === "alerts" ? recordingAlertsToggle : folderField)
    }
    function focusStorage(section) {
@@ -280,7 +336,7 @@
      else focusItem(folderField)
    }
    function openStorage(section) {
-@@ -431,14 +430,13 @@
+@@ -431,14 +433,13 @@
      if (reason === "simultaneous recording limit reached")
        return {title: "All recording slots were in use", detail: "Check for overlapping shows and adjust their start, end, or padding times.", action: "schedule"}
      if (reason.startsWith("recording encoder unavailable") || reason.startsWith("recording probe unavailable"))
@@ -296,7 +352,85 @@
      if (action === "background") return backgroundMode === "unavailable" ? "Retry background service" : "Background recording settings"
      if (action === "schedule" && available && !inSchedules) return "Review schedules"
      return ""
-@@ -1708,16 +1706,6 @@
+@@ -695,8 +696,9 @@
+           if (root.settingsTabbed) { root.beginStorage(); root.storageFeedback = "Storage saved." }
+           else { root.storageEditing = false; root.storageClosed() }
+         }
++        if (kind === "editClip") root.editingClipId = ""
+         if (kind === "now") { root.nowEditing = false; root.tab = "library" }
+-        if (["deleteRecording", "locateClip", "removeClip", "removeBookmark"].indexOf(kind) >= 0 && root.visible && root.viewMode === "library") root.activate()
++        if (["deleteRecording", "locateClip", "removeClip", "removeBookmark", "editClip"].indexOf(kind) >= 0 && root.visible && root.viewMode === "library") root.activate()
+       }
+     }
+     function onStatusReceived(serial) {
+@@ -1450,7 +1452,18 @@
+         readonly property bool playing: root.radio.playingClip && root.radio.wanted && root.radio.recordingId === rowData.id
+         width: root.width
+         spacing: Style.space(6)
+-        FieldLabel { text: savedClipRow.rowData.title }
++        readonly property bool renaming: root.editingClipId === rowData.id
++        FieldLabel { visible: !savedClipRow.renaming; text: savedClipRow.rowData.title }
++        Radio.FocusTextField {
++          id: clipName
++          width: parent.width
++          visible: savedClipRow.renaming
++          enabled: !root.pending
++          maximumLength: 256
++          Accessible.name: strings.t("clipTitle")
++          foreground: root.foreground
++          onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
++        }
+         Hint {
+           text: [savedClipRow.rowData.stationName, root.shortDateText(savedClipRow.rowData.createdAt), root.radio.clock(Math.round(savedClipRow.rowData.durationSeconds))].filter(Boolean).join(" · ")
+         }
+@@ -1478,6 +1491,28 @@
+             }
+           }
+           LibraryAction {
++            id: clipEdit
++            text: savedClipRow.renaming ? strings.t("save") : strings.t("edit")
++            enabled: root.available && !root.pending && (!savedClipRow.renaming || !!clipName.text.trim())
++            onClicked: {
++              if (savedClipRow.renaming) {
++                root.submit(root.radio.send({action: "editClip", revision: root.editingClipRevision,
++                  id: savedClipRow.rowData.id, clip: {title: clipName.text.trim()}}), "editClip")
++                return
++              }
++              root.editingClipId = savedClipRow.rowData.id
++              root.editingClipRevision = root.snapshot.revision
++              clipName.text = savedClipRow.rowData.title
++              root.focusItem(clipName)
++            }
++          }
++          LibraryAction {
++            visible: savedClipRow.renaming
++            enabled: !root.pending
++            text: strings.t("cancel")
++            onClicked: { root.editingClipId = ""; root.focusItem(clipEdit) }
++          }
++          LibraryAction {
+             id: playOriginal
+             text: "Play original here"
+             visible: !!savedClipRow.rowData.sourceRecordingId
+@@ -1486,7 +1521,8 @@
+           }
+           LibraryAction {
+             id: revealSavedClip
+-            text: "Reveal in folder"
++            text: strings.t("show")
++            tooltipText: strings.t("showInFolder")
+             visible: !!savedClipRow.rowData.playable
+             enabled: root.available && !root.pending && !root.revealSerial
+             onClicked: {
+@@ -1506,6 +1542,7 @@
+             }
+           }
+           LibraryAction {
++            visible: !savedClipRow.renaming
+             text: "Remove from Library"
+             tooltipText: "Remove this entry and keep the audio file"
+             enabled: root.available && !root.pending
+@@ -1708,16 +1745,6 @@
          onClicked: root.settingsTabbed ? root.beginStorage() : root.goBack()
        }
      }
@@ -313,7 +447,7 @@
      Column {
        width: parent.width
        spacing: Style.space(6)
-@@ -1786,12 +1774,6 @@
+@@ -1786,12 +1813,6 @@
        ensureVisible: root.ensureVisible
        pathFromUrl: root.pathFromFolderUrl
        presentPicker: root.presentPicker
@@ -351,7 +485,7 @@
    property string customStationError: ""
    property string customCatalogError: ""
    property int customMutationSerial: 0
-@@ -120,7 +116,6 @@
+@@ -120,21 +116,19 @@
    property int retryDelay: 0
    property int playerPid: 0
    property string stationId: ""
@@ -359,7 +493,14 @@
    property int pendingVolume: -1
    readonly property bool playbackPaused: wanted && paused && playbackState === "paused"
    readonly property bool playbackStopped: !wanted && playbackState === "stopped"
-@@ -134,7 +129,6 @@
+   readonly property string statusText: playbackState === "playing" ? (playbackKind === "recording" ? (playingClip ? "Playing clip" : "Playing recording") : (dvr && behindLive > 3 ? "Delayed · " + clock(behindLive) : "Live"))
+     : playbackPaused ? (playbackKind === "recording" ? (playingClip ? "Clip paused" : "Recording paused") : "Paused · buffering")
+     : playbackState === "connecting" ? "Connecting…"
+-    : playbackState === "retrying" ? "Reconnecting in " + retryDelay + "s · attempt " + retry + "/5"
++    : playbackState === "retrying" ? "Reconnecting…"
+     : playbackState === "error" ? "Unable to play" : playbackKind === "recording" ? "Recording stopped" : !hasStation ? "Choose a station to start listening" : "Listening stopped"
+   readonly property string playbackDetail: playbackStopped ? (playbackKind === "recording" ? "Position saved · Resume from Library"
+       : hasStation ? "Stream disconnected · Replay cleared" : "Choose a station, then press Play")
      : playbackPaused ? (playbackKind === "recording" ? "Position saved · Resume when ready"
        : bufferExpired ? "Stream stays connected · Earlier audio expired" : "Stream stays connected · Resume keeps your place") : ""
    signal preferencesChanged(int volume, bool muted, string stationId, int bufferMinutes)
