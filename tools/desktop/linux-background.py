@@ -1,0 +1,139 @@
+"""Click the Linux close preferences and verify a cold launch on private Sway."""
+import json
+import os
+from pathlib import Path
+import socket
+import struct
+import subprocess as sp
+import sys
+import threading
+import time
+from http.server import ThreadingHTTPServer
+
+import compare
+
+if not __debug__ or Path.home() != Path(os.environ["XDG_RUNTIME_DIR"]) or os.environ["XDG_CURRENT_DESKTOP"] != "sway":
+    raise RuntimeError("use compositor.sh sway with assertions enabled")
+exe = Path(sys.argv[1]).resolve()
+prefs = Path(os.environ["XDG_DATA_HOME"])/"yakker-go"/"desktop.json"
+
+
+def wait(check):
+    deadline = time.monotonic()+10
+    while time.monotonic()<deadline:
+        value = check()
+        if value:
+            return value
+        time.sleep(.1)
+    raise TimeoutError(check)
+
+
+def window():
+    todo = [json.loads(sp.check_output(["swaymsg", "-rt", "get_tree"]))]
+    while todo:
+        node = todo.pop()
+        if node.get("name") == "Yakker" and node.get("visible"):
+            return node
+        todo.extend(node["nodes"]+node["floating_nodes"])
+
+
+def sway(cmd):
+    sp.run(["swaymsg", cmd], check=True, stdout=sp.DEVNULL)
+
+
+# A headless Sway seat needs a pointer before Gio subscribes to mouse events.
+# Bind a virtual pointer on this test's private Wayland socket.
+wayland = socket.socket(socket.AF_UNIX)
+wayland.settimeout(4)
+wayland.connect(str(Path.home()/os.environ["WAYLAND_DISPLAY"]))
+
+
+def send(obj, opcode, payload=b""):
+    wayland.sendall(struct.pack("IHH", obj, opcode, 8+len(payload))+payload)
+
+
+send(1, 1, struct.pack("I", 2))  # wl_display.get_registry
+send(1, 0, struct.pack("I", 3))  # wl_display.sync
+while True:
+    obj, event, size = struct.unpack("IHH", wayland.recv(8, socket.MSG_WAITALL))
+    data = wayland.recv(size-8, socket.MSG_WAITALL)
+    if obj == 3:
+        break
+    if obj == 2 and event == 0 and data[8:].startswith(b"zwlr_virtual_pointer_manager_v1\0"):
+        send(2, 0, data[:-4]+struct.pack("II", 1, 4))
+        send(4, 0, struct.pack("II", 0, 5))
+
+
+def click(x,y):
+    n = wait(window)
+    a,b = n["rect"],n["window_rect"]
+    sway(f'seat seat0 cursor set {a["x"]+b["x"]+x} {a["y"]+b["y"]+y}')
+    time.sleep(.15)
+    for state in (1,0):
+        send(5, 2, struct.pack("III",int(time.monotonic()*1000) & 0xffffffff,272,state))
+        send(5, 4)
+        time.sleep(.1)
+    time.sleep(.3)
+
+
+previous = ""
+for mode, index in [("always", 2), ("always", 2), ("busy", 1), ("busy", 1),
+                    ("always", 2), ("", 0), ("always", 2)]:
+    with sp.Popen([exe, "-null", "-expanded"]) as p:
+        try:
+            n = wait(window)
+            assert (n["pid"] != p.pid) == bool(previous)
+            time.sleep(.5)
+            click(908,435)
+            click(330+74+126*index,580)
+            if len(sys.argv)>2 and mode=="busy":
+                sp.run(["grim",sys.argv[2]],check=True)
+            wait(lambda: prefs.exists() and json.loads(prefs.read_bytes()).get("Background","") == mode)
+            sway(f'[pid={n["pid"]}] kill')
+            wait(lambda: not window())
+            if previous and mode=="always":
+                sp.run([exe,"-quit-background"],check=True,timeout=5)
+            assert p.wait(timeout=6)==0
+        finally:
+            if p.poll() is None:
+                p.terminate()
+    previous = mode
+print("Settings saved, split mode restored and idle close policies passed")
+
+# Verify the saved busy policy preserves paused playback, then quit via
+# the app itself, without requiring a tray extension.
+compare.audio = Path("build/go-player/tone.mp3").read_bytes()
+with ThreadingHTTPServer(("127.0.0.1", 0), compare.Radio) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/station.mp3"
+    with sp.Popen([exe, "-null", "-expanded", "-stream", url]) as p:
+        try:
+            n = wait(window)
+            time.sleep(.6)
+            click(908,435)
+            click(330+74+126,580)
+            wait(lambda: json.loads(prefs.read_bytes()).get("Background")=="busy")
+            bus = ["gdbus","call","--session","--dest","org.mpris.MediaPlayer2.Yakker",
+                   "--object-path","/org/mpris/MediaPlayer2","--method"]
+            player = "org.mpris.MediaPlayer2.Player"
+            def state():
+                return sp.check_output(bus+["org.freedesktop.DBus.Properties.Get",player,"PlaybackStatus"],text=True)
+            for method, status in [("Play","Playing"), ("Pause","Paused")]:
+                sp.check_output(bus+[player+"."+method])
+                wait(lambda: status in state())
+            sway(f'[pid={n["pid"]}] kill')
+            wait(lambda: not window())
+            assert "Paused" in state()
+            sp.run([exe],check=True,timeout=5)
+            wait(window)
+            time.sleep(.6)
+            assert "Paused" in state()
+            click(908,435)
+            click(780,580)
+            click(780,580)
+            assert p.wait(timeout=6)==0
+        finally:
+            if p.poll() is None:
+                p.terminate()
+            server.shutdown()
+print("Paused playback survived closing and reopening. Confirmed quit passed.")

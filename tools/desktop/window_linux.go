@@ -60,11 +60,11 @@ func (p *panel) linuxListening(g C) {
 	if p.remote == nil && p.Background != "" {
 		text = "On close   ·   Restart to enable. A desktop session bus is required."
 	}
-	if p.remote != nil && p.Background == "" {
-		text = "On close   ·   Command-line options can keep Yakker running"
+	if p.remote != nil && *splitPlayer {
+		text = "This launch stays in the background. Choices apply next launch."
 	}
 	p.label(g, 24, 480, width(g)-48, 26, 13, p.sub, false, text)
-	for i, item := range []struct{ mode, label string }{{"", "Exit"}, {"busy", "Keep if busy"}, {"always", "Always keep"}} {
+	for i, item := range []struct{ mode, label string }{{"", "Exit"}, {backgroundBusy, "Keep if busy"}, {backgroundAlways, "Always keep"}} {
 		p.chip(g, "background"+item.mode, item.label, 24+i*126, 509, 118, p.Background == item.mode, func() { p.setBackground(item.mode) })
 	}
 	if p.remote != nil {
@@ -159,6 +159,10 @@ type hostWindow struct {
 }
 
 func configureChild(cmd *exec.Cmd) {
+	if *splitPlayer || *backgroundStart {
+		// Tell the window about a one-launch override without changing saved preferences.
+		cmd.Args = append(cmd.Args, "-split")
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 }
 func watchGUIOwner(pid uint32) {

@@ -8,7 +8,7 @@ import (
 	"os"
 )
 
-var desktopVersion = "2.0.0-rc.5+phase5a"
+var desktopVersion = "2.0.0-rc.5+phase5h"
 
 func init() {
 	flag.BoolFunc("version", "print the desktop release and exit", func(string) error {
