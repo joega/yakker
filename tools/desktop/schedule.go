@@ -183,27 +183,3 @@ func (p *panel) scheduleEditor(g C) {
 	p.label(g, 26, 450, w-52, 28, 13, p.red, false, p.status)
 	p.chip(g, "saveRule", save, 26, 491, 162, true, func() { p.check(p.reviewRule()) })
 }
-func (p *panel) schedules(g C, y int) {
-	p.chip(g, "newRule", "+ Schedule", 24, y, 113, true, func() { p.editRule(recording.Schedule{}) })
-	p.label(g, 150, y, width(g)-174, 34, 13, p.sub, false, p.snapshot.SchedulerReadiness)
-	var rows []entry
-	for _, r := range p.snapshot.Schedules {
-		when := r.Date
-		if r.Kind != "once" {
-			var days []string
-			for _, d := range r.Weekdays {
-				days = append(days, time.Weekday(d).String()[:3])
-			}
-			when = strings.Join(days, " ")
-		}
-		action, command := "Pause", "disable"
-		if !r.Enabled {
-			action, command = "Enable", "enable"
-			when = "Paused  ·  " + when
-		}
-		rows = append(rows, entry{r.ID, r.Label, when + "   " + r.StartTime + "–" + r.EndTime + "   " + r.Timezone, r.StationID, []option{
-			{"Edit", func() { p.editRule(r) }}, {action, func() { p.check(p.change(command, r.ID)) }}, p.destructive(r.ID, "Delete", func() { p.check(p.change("unschedule", r.ID)) }),
-		}})
-	}
-	p.rows(g, y+44, rows, "No scheduled recordings.")
-}

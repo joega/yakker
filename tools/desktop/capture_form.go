@@ -26,8 +26,13 @@ func (p *panel) recordNow() {
 
 func (p *panel) openCapture() {
 	if !p.expanded {
-		p.expand()
+		p.expandForEditor()
 	}
+	if p.rule != nil || p.cut != nil || p.settings != nil {
+		p.status = "Finish the open editor before starting a recording."
+		return
+	}
+	p.recordDetail = ""
 	n := p.recordMinutes
 	if n < 1 || n > 720 {
 		n = 60

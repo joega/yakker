@@ -71,14 +71,15 @@ func TestDesktopLibraryRoundTrip(t *testing.T) {
 	}))
 	defer server.Close()
 	st := station{"fixture", "Local radio", server.URL + "/live.mp3"}
+	other := station{"other", "Second station", server.URL + "/other.mp3"}
 	open := func() *panel {
 		t.Helper()
-		r, _, err := desktopRecorder(t.Context(), base, []station{st}, st)
+		r, _, err := desktopRecorder(t.Context(), base, []station{st, other}, st)
 		must(err)
 		s := &session{ctx: t.Context(), r: r, dataDir: filepath.Join(base, "yakker-go"), desktopPolling: true, null: true, volume: 65}
 		s.l.backend = r.backend
 		s.l.asyncProgress = true
-		return &panel{session: s}
+		return &panel{session: s, expanded: true}
 	}
 	p := open()
 	defer func() {
@@ -127,13 +128,15 @@ func TestDesktopLibraryRoundTrip(t *testing.T) {
 	if _, after, _ := p.stats(); after != pos {
 		t.Fatal("live clip moved paused playhead", pos, after)
 	}
-	must(p.toggle())
-	wait("rewound playback", func() bool { _, _, n := p.stats(); return n > played+sampleRate/4 })
-	must(p.live())
-	if p.read().fraction < .95 {
-		t.Fatal("failed to return to live")
+	// Start a capture of another station while paused behind the live edge.
+	p.recordNow()
+	p.rule.station = other
+	p.rule.minutes.SetText("45")
+	p.rule.label.SetText("Afternoon show")
+	must(p.startCapture())
+	if len(p.snapshot.Recordings) != 1 || p.snapshot.Recordings[0].StationID != other.ID || p.snapshot.Recordings[0].Label != "Afternoon show" {
+		t.Fatal("capture did not use the chosen station", p.snapshot.Recordings)
 	}
-	must(p.record())
 	wait("encoded recording", func() bool {
 		paths, err := filepath.Glob(filepath.Join(p.snapshot.Settings.Folder, "*.partial"))
 		must(err)
@@ -143,7 +146,16 @@ func TestDesktopLibraryRoundTrip(t *testing.T) {
 		info, err := os.Stat(paths[0])
 		return err == nil && info.Size() > 32000
 	})
-	must(p.record())
+	if _, after, _ := p.stats(); after != pos || !p.paused || p.r.current != st {
+		t.Fatal("capture changed listening state", pos, after, p.paused, p.r.current)
+	}
+	must(p.change("stop", p.snapshot.Recordings[0].ID))
+	must(p.toggle())
+	wait("rewound playback", func() bool { _, _, n := p.stats(); return n > played+sampleRate/4 })
+	must(p.live())
+	if p.read().fraction < .95 {
+		t.Fatal("failed to return to live")
+	}
 	wait("finalized recording", func() bool {
 		must(p.refresh())
 		return len(p.snapshot.Recordings) == 1 && p.snapshot.Recordings[0].Playable
@@ -193,7 +205,11 @@ func TestDesktopLibraryRoundTrip(t *testing.T) {
 	}
 	linked := 0
 	for _, clip := range p.snapshot.Clips {
-		if !clip.Playable || clip.DurationSeconds != 3 || clip.StationName != st.Name {
+		wantStation := st.Name
+		if clip.SourceRecordingID != "" {
+			wantStation = other.Name
+		}
+		if !clip.Playable || clip.DurationSeconds != 3 || clip.StationName != wantStation {
 			t.Fatal("bad clip", clip)
 		}
 		if clip.SourceRecordingID != "" {
