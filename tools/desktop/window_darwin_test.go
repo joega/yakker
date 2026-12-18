@@ -3,8 +3,9 @@
 package main
 
 import (
-	"github.com/joega/yakker/internal/recording"
 	"testing"
+
+	"github.com/joega/yakker/internal/recording"
 )
 
 func TestMacBackgroundPolicy(t *testing.T) {

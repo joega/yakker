@@ -18,6 +18,7 @@ static YakkerStatus *host;
 @implementation YakkerStatus
 - (void)command:(NSMenuItem *)sender { yakkerMenuAction((int)sender.tag); }
 - (void)quit:(id)sender { yakkerMenuAction(8); }
+- (void)hidden:(NSNotification *)note { yakkerMenuAction(10); }
 - (void)unhidden:(NSNotification *)note { yakkerMenuAction(9); }
 @end
 
@@ -38,6 +39,8 @@ static int yakker_install(uintptr_t ref) {
     }
     [NSNotificationCenter.defaultCenter addObserver:host selector:@selector(unhidden:)
         name:NSApplicationDidUnhideNotification object:NSApp];
+    [NSNotificationCenter.defaultCenter addObserver:host selector:@selector(hidden:)
+        name:NSApplicationDidHideNotification object:NSApp];
     host.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     if (!host.item.button) return 0;
     host.item.button.title = @"Y";
@@ -118,8 +121,9 @@ static void yakker_exercise(int tag) {
 import "C"
 
 import (
-	"github.com/joega/yakker/internal/recording"
 	"unsafe"
+
+	"github.com/joega/yakker/internal/recording"
 )
 
 type macDisplay struct {
@@ -157,8 +161,10 @@ func (m *macMedia) dispatch(cmd string) {
 	switch cmd {
 	case "visibility":
 		p.setHidden(!p.hidden)
+	case "hidden":
+		p.hidden, p.appHidden = true, true
 	case "unhidden":
-		p.hidden = false
+		p.hidden, p.appHidden = false, false
 	case "play":
 		p.check(p.toggle())
 	case "prev":

@@ -32,7 +32,7 @@ class Station(BaseHTTPRequestHandler):
                     self.wfile.write(block)
                     sent += len(block)
                     time.sleep(max(0, start + sent / 16000 - time.monotonic()))
-                    if first and sent >= 64000:
+                    if first and self.server.disconnect.is_set():
                         self.server.dropped = time.monotonic()
                         return  # premature EOF on the live connection
         except ConnectionError:
@@ -123,6 +123,8 @@ def monitor(process, server):
             if len(markers) >= len(PHASES) or phase != PHASES[len(markers)]:
                 raise RuntimeError(f"unexpected phase {line} after {list(markers)}")
             markers[phase] = stamp
+            if phase == "hidden":
+                server.disconnect.set()
             next_sample = stamp + 1 if phase != "quit" else end
         elif line.startswith("frames ") and phase in played:
             played[phase].append(int(line.split()[3]))
@@ -132,7 +134,7 @@ def monitor(process, server):
     with server.lock:
         connections = list(server.connections)
     if (not server.dropped or len(connections) < 3
-            or not server.dropped <= connections[1] < markers["recording"]):
+            or not markers["hidden"] <= server.dropped <= connections[1] < markers["recording"]):
         raise RuntimeError(f"live reconnect or separate recording missing: {connections}")
     if not all(played.values()) or played["recording"][-1] - played["hidden"][0] < 4 * 48000:
         raise RuntimeError(f"playback stalled while hidden: {played}")
@@ -145,6 +147,7 @@ def main(exe):
         server.lock = threading.Lock()
         server.connections = []
         server.dropped = None
+        server.disconnect = threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/radio.mp3"
         try:

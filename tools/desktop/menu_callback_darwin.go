@@ -6,7 +6,7 @@ import "C"
 
 //export yakkerMenuAction
 func yakkerMenuAction(tag C.int) {
-	commands := [...]string{"", "visibility", "play", "prev", "next", "stop", "mute", "record", "quit", "unhidden"}
+	commands := [...]string{"", "visibility", "play", "prev", "next", "stop", "mute", "record", "quit", "unhidden", "hidden"}
 	if m := macOwner.Load(); m != nil && tag > 0 && int(tag) < len(commands) {
 		m.enqueue(commands[tag])
 	}

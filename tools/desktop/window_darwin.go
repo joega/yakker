@@ -13,7 +13,7 @@ import (
 type hostWindow struct {
 	mac                         *macMedia
 	menuReady, hidden, quitting bool
-	qaStarted                   bool
+	qaStarted, appHidden        bool
 	alertsPending               bool
 }
 

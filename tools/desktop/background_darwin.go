@@ -19,7 +19,7 @@ func (p *panel) exerciseBackground() {
 			ready := ok()
 			p.ui.Unlock()
 			if ready {
-				if name != "saved" {
+				if name != "" {
 					fmt.Fprintln(os.Stderr, "MACQA", name)
 				}
 				return
@@ -35,16 +35,25 @@ func (p *panel) exerciseBackground() {
 	stage("visible", func() bool { return p.active() && !p.hidden && p.read().played > sampleRate })
 	time.Sleep(12 * time.Second)
 	macCloseWindow()
-	stage("hidden", func() bool { return p.hidden })
+	stage("hidden", func() bool { return p.hidden && p.appHidden })
 	time.Sleep(11 * time.Second)
 	macExercise(7)
 	stage("recording", func() bool { return p.hidden && p.mac.last.ActiveCount == 1 })
 	time.Sleep(12 * time.Second)
 	macExercise(7)
-	stage("saved", func() bool { return p.hidden && p.mac.last.ActiveCount == 0 })
+	stage("", func() bool { return p.hidden && p.mac.last.ActiveCount == 0 })
 	macExercise(1)
-	stage("restored", func() bool { return !p.hidden && time.Since(p.lastFrame) < time.Second })
+	stage("restored", func() bool { return !p.hidden && !p.appHidden && time.Since(p.lastFrame) < time.Second })
 	time.Sleep(10 * time.Second)
+	// Recheck actual menu commands after recovery and window restoration.
+	macExercise(6)
+	stage("", func() bool { return p.muted })
+	macExercise(6)
+	stage("", func() bool { return !p.muted })
+	macExercise(2)
+	stage("", func() bool { return p.paused })
+	macExercise(2)
+	stage("", func() bool { return !p.paused })
 	fmt.Fprintln(os.Stderr, "MACQA quit")
 	macExercise(8)
 }
