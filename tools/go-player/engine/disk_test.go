@@ -134,3 +134,42 @@ func TestDiskReadFailureReturnsLive(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Exercise an active producer wrapping the file while the callback and
+// independent clip reader both need older pages.
+func TestDiskConcurrentWrap(t *testing.T) {
+	p := diskPlayer(t, 30)
+	feed(t, p, 35)
+	p.SeekFrames(8 * Rate)
+	start := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		<-start
+		var pcm stereo
+		for range 10 * Rate / block {
+			if err := p.Append(pcm[:]); err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
+	close(start)
+	defer func() {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	var out [4 * block]byte
+	for i := range 20 {
+		p.Render(out[:])
+		a, err := p.Freeze(16*Rate, 34*Rate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		samples, err := a.Samples(t.Context(), int64(i), Rate)
+		if err != nil || Peak(samples) < 5000 {
+			t.Fatal("lost retained audio", err)
+		}
+	}
+}

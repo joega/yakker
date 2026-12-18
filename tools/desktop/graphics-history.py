@@ -58,14 +58,18 @@ def measure(p):
             return [int(v)/48000 for v in line.split()[1:]]
 
         deadline = time.monotonic() + 90
+        # The burst can still be in flight at 1800 s. Wait for a full
+        # interval at real-time speed before testing the live edge.
+        last = 0
         while True:
             end, pos, played = counters()
-            if end > 1800:
+            if last > 1800 and 4 < end-last < 6:
                 break
-            assert time.monotonic() < deadline
+            last = end
+            assert time.monotonic() < deadline, end
         command("Seek", "1800000000")
         end, pos, played = counters()
-        assert end-pos < 2
+        assert end-pos < 2, (end, pos)
         command("Seek", "-10000000")
         end, pos, previous = counters()
         assert 8 < end-pos < 12 and previous > played
@@ -76,9 +80,34 @@ def measure(p):
         t, cpu, rss, pss = zip(*samples)
         end, pos, played = counters()
         assert 8 < end-pos < 12 and played > previous+4
-        print(json.dumps(dict(received=end, behind=end-pos, rss=round(median(rss), 2),
+        mappings = footprint(p.pid, exe)
+        files = []
+        for fd in (Path("/proc") / str(p.pid) / "fd").iterdir():
+            try:
+                target = os.readlink(fd)
+                if "/yakker-rewind-" in target:
+                    assert target.endswith(" (deleted)")
+                    files.append(fd.stat().st_size)
+            except FileNotFoundError:
+                continue
+        if os.getenv("YAKKER_VERIFY_DISK"):
+            assert files == [353 * 81920], files
+        command("Seek", "-1800000000")
+        # One diagnostic can still be queued from the measurement interval.
+        for _ in range(3):
+            oldest, cursor, rendered = counters()
+            if oldest-cursor > 1797:
+                break
+        assert 1797 < oldest-cursor <= 1800.01
+        latest, pos2, played2 = counters()
+        assert played2-rendered > 4 and latest-pos2 > 1797, (played2-rendered, latest-pos2)
+        command("Seek", "1800000000")
+        live, now, _ = counters()
+        assert live-now < 2
+        print(json.dumps(dict(received=end, behind=end-pos, oldest=round(oldest-cursor, 2),
+                              disk_bytes=sum(files), rss=round(median(rss), 2),
                               pss=round(median(pss), 2), cpu=round(100*(cpu[-1]-cpu[0])/(t[-1]-t[0]), 2),
-                              **footprint(p.pid, exe))), flush=True)
+                              **mappings)), flush=True)
         command("Stop")
 
 
