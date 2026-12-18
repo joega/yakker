@@ -1,4 +1,6 @@
-# Yakker desktop • Phase 5F
+# Yakker desktop • Phase 5G
+
+See [Phase 5G endurance tests and the opt-in Linux background player](phase5g.md).
 
 Gio powers the Linux desktop and the [Windows x64 prototype](phase5f.md). It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app remains available.
