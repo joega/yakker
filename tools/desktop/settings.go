@@ -29,6 +29,9 @@ type preferences struct {
 
 func (p *panel) loadPreferences() error {
 	p.preferences = preferences{Favorites: map[string]bool{}, Buffer: 30, Minutes: 60}
+	if p.playbackOnly() {
+		return nil
+	}
 	b, err := os.ReadFile(filepath.Join(p.dataDir, "desktop.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -56,6 +59,9 @@ func (p *panel) loadPreferences() error {
 	return nil
 }
 func (p *panel) savePreferences() error {
+	if p.playbackOnly() {
+		return nil
+	}
 	f, err := os.CreateTemp(p.dataDir, ".prefs-*")
 	if err != nil {
 		return err
@@ -156,7 +162,11 @@ func (p *panel) settingsView(g C) {
 	p.label(g, 24, 14, 240, 42, 23, p.fg, true, "Settings")
 	p.label(g, 145, 16, w-270, 40, 13, p.sub, false, "Yakker "+desktopVersion)
 	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = "" })
-	for i, label := range []string{"Listening", "Storage", "Stations", "Backups"} {
+	pages := []string{"Listening", "Storage", "Stations", "Backups"}
+	if p.playbackOnly() {
+		pages = []string{"Listening", "Stations"}
+	}
+	for i, label := range pages {
 		p.chip(g, "page"+label, label, 24+i*124, 74, 118, f.page == label, func() {
 			f.list.Position = layout.Position{}
 			f.preview = nil
@@ -189,6 +199,10 @@ func (p *panel) settingsView(g C) {
 			p.chip(g, "sleep"+label, label, 24+i*91, 252, 82, false, func() {
 				p.setTimer(n)
 			})
+		}
+		if p.playbackOnly() {
+			title(308, "Changes last until you close the player.")
+			break
 		}
 		title(308, "Record button duration in minutes   ·   1–720")
 		p.field(g, &f.minutes, 24, 344, 112, "Minutes")

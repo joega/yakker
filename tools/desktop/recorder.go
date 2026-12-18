@@ -34,6 +34,9 @@ func managedService(ctx context.Context, dir string) error {
 // An opted-in service owns the index even while restarting. Do not open
 // a second local scheduler when its socket is temporarily unavailable.
 func desktopRecorder(ctx context.Context, base string, list []station, current station) (*recorder, bool, error) {
+	if !librarySupported() {
+		return &recorder{stations: list, current: current, backend: playbackOnlyBackend{}}, false, nil
+	}
 	b := recording.StandaloneBackground(filepath.Join(base, "yakker-go"))
 	enabled, err := b.Enabled()
 	if err != nil {

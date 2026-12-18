@@ -372,7 +372,7 @@ func main() {
 		log.Fatal(err)
 	}
 	*base = abs
-	if (*service != "" || *server) && !recording.BackgroundSupported() {
+	if (*service != "" || *server) && (!librarySupported() || !recording.BackgroundSupported()) {
 		log.Fatal(recording.ErrServiceUnsupported)
 	}
 	if *service != "" {

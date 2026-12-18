@@ -96,7 +96,7 @@ func (p *panel) mediaTrack() mediaState {
 	if !p.muted {
 		state.volume = float64(p.volume) / 100
 	}
-	if p.snapshot != nil && !p.serviceDown {
+	if !p.playbackOnly() && p.snapshot != nil && !p.serviceDown {
 		state.countKnown = true
 		state.recordings = p.snapshot.ActiveCount
 	}
@@ -159,7 +159,7 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 			if p.p != nil {
 				p.checkSleep()
 			}
-			if pending == nil && !p.changing && time.Since(p.lastRead) >= 3*time.Second {
+			if !p.playbackOnly() && pending == nil && !p.changing && time.Since(p.lastRead) >= 3*time.Second {
 				pending = p.requestRefresh()
 			}
 		}

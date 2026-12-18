@@ -56,6 +56,9 @@ func (p *panel) cutWork(work func() error, finish func(error)) error {
 }
 
 func (p *panel) prepareCut() error {
+	if p.playbackOnly() {
+		return errors.ErrUnsupported
+	}
 	if p.cutCancel != nil {
 		return nil
 	}

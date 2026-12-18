@@ -354,7 +354,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 		})
 
 	}
-	if p.p != nil && !p.liveOnly {
+	if !p.playbackOnly() && p.p != nil && !p.liveOnly {
 		p.chip(g, "cut", "Clip", w-margin-56, ctrl+8, 56, false, p.beginCut)
 	}
 	p.transport(g, v, ctrl)
@@ -400,6 +400,9 @@ func (p *panel) levels(g C, v view, m, y int) {
 		slider.Layout(g)
 	})
 	p.label(g, m+159, y, 48, 34, 12, p.sub, false, fmt.Sprintf("%d%%", p.volume))
+	if p.playbackOnly() {
+		return
+	}
 	p.hit(g, "record", v.rec+" · "+p.r.current.Name, w-m-115, y, 115, 34, 10, func() { p.check(p.record()) }, func(g C) {
 		c := p.red
 		box(g, 0, 0, 115, 34, 10, blend(p.bg, c, 12))

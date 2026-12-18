@@ -102,6 +102,11 @@ func (p *panel) browser(g C) {
 func (p *panel) library(g C, y int) {
 	w := width(g)
 	box(g, 0, y, w, 1, 0, p.line)
+	if p.playbackOnly() {
+		p.chip(g, "tabSettings", "Settings", 20, y+8, 108, false, p.openSettings)
+		p.label(g, 20, y+58, w-40, 34, 14, p.sub, false, "Playback only · Recordings and clips are unavailable on this platform.")
+		return
+	}
 	if p.tab == "" {
 		p.tab = "Recordings"
 	}
