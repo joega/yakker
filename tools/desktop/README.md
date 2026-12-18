@@ -1,4 +1,6 @@
-# Yakker desktop • Phase 5G
+# Yakker desktop • Phase 5H
+
+See [Linux close settings, native tray controls and memory measurements](phase5h.md).
 
 See [Phase 5G endurance tests and the opt-in Linux background player](phase5g.md).
 
