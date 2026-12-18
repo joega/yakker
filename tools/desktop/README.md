@@ -1,4 +1,6 @@
-# Yakker desktop • Phase 5I
+# Yakker desktop • Phase 6A/6B
+
+See [Mac settings, recording, playback and validation](phase6ab.md).
 
 See [native Windows and macOS builds, tests and artifacts](phase5i.md).
 
@@ -6,7 +8,7 @@ See [Linux close settings, native tray controls and memory measurements](phase5h
 
 See [Phase 5G endurance tests and the opt-in Linux background player](phase5g.md).
 
-Gio powers the Linux desktop and the [Windows x64 prototype](phase5f.md). It uses the standalone Go engine
+Gio powers the Linux desktop, [Windows x64](phase5f.md) and [macOS](phase6ab.md). It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app remains available.
 Fyne remains available for the original Phase 4A comparison.
 See the [platform boundaries and Linux RC5 comparison](phase5a.md).
