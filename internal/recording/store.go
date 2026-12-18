@@ -346,17 +346,7 @@ func machineTimezone() string {
 	if tz := strings.TrimPrefix(os.Getenv("TZ"), ":"); valid(tz) {
 		return tz
 	}
-	if p, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
-		if _, tail, ok := strings.Cut(p, "/zoneinfo/"); ok && valid(tail) {
-			return tail
-		}
-	}
-	if b, err := os.ReadFile("/etc/timezone"); err == nil {
-		if tz := strings.TrimSpace(string(b)); valid(tz) {
-			return tz
-		}
-	}
-	return "UTC"
+	return hostTimezone(valid)
 }
 
 func indexError(err error) string { return fmt.Sprintf("recording index unavailable: %s", err) }
