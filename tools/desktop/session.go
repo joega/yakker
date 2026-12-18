@@ -203,7 +203,7 @@ func (s *session) available(end int64) int64 {
 	if s.bufferMinutes == -1 {
 		return min(end-s.historyFloor, 15*60*sampleRate)
 	}
-	if s.p != nil {
+	if s.active() {
 		if s.remote != nil {
 			end = max(0, end-s.state.Floor)
 		} else {
@@ -348,7 +348,7 @@ func (s *session) read() view {
 		if !h.Paused && !h.Completed {
 			v.play = "Pause"
 		}
-	} else if s.p != nil {
+	} else if s.active() {
 		end, pos, n := s.stats()
 		v.played = n
 		v.reconnecting = s.retryFrame.Load() == end+1

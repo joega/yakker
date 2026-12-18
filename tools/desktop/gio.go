@@ -237,10 +237,15 @@ func (p *panel) frame(g C) {
 		p.icon(g, x, 19, 16, p.red, icons.AVFiberManualRecord)
 		p.label(g, x+17, 10, 36, 34, 12, p.red, true, fmt.Sprint(n))
 	}
-	if p.p != nil {
+	if p.active() {
 		p.symbol(g, "stop", "Stop playback", w-196, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
 	}
-	p.hit(g, "theme", "Cycle theme", w-164, 10, 104, 34, 9, p.cycle, func(g C) {
+	p.hit(g, "theme", "Cycle theme", w-164, 10, 104, 34, 9, func() {
+		p.cycle()
+		if p.remote != nil {
+			p.check(p.savePreferences())
+		}
+	}, func(g C) {
 		p.icon(g, 9, 8, 18, p.sub, icons.ImagePalette)
 		p.label(g, 33, 0, 70, 34, 13, p.sub, false, p.name())
 	})
@@ -299,7 +304,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 	if a := p.ids[id]; a != nil {
 		subtitle = a.Subtitle
 	}
-	if title := p.program.Load(); title != nil && *title != "" && p.p != nil {
+	if title := p.program.Load(); title != nil && *title != "" && p.active() {
 		subtitle = *title
 	}
 	if h.ID != "" {
@@ -310,7 +315,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 	}
 	if big {
 		label := "N O W   P L A Y I N G"
-		if p.p == nil {
+		if !p.active() {
 			label = "S E L E C T E D   S T A T I O N"
 		} else if v.reconnecting {
 			label = "R E C O N N E C T I N G"
@@ -336,7 +341,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 	}
 	at(g, margin, plot, w-2*margin, plotHeight, func(g C) { p.plot(g, v, h) })
 	text := v.detail
-	if h.ID == "" && p.p != nil && p.status == "" && !v.reconnecting {
+	if h.ID == "" && p.active() && p.status == "" && !v.reconnecting {
 		end, pos, _ := p.stats()
 		if end > 0 && !p.liveOnly {
 			text = clock(p.available(end)) + " buffered"
@@ -348,7 +353,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 	p.label(g, margin, plot+plotHeight+1, w-2*margin-84, 23, 12, p.sub, false, text)
 	p.hit(g, "live", "Go live", w-margin-70, plot+plotHeight, 70, 25, 8, func() { p.check(p.live()) }, func(g C) {
 		active := false
-		if p.p != nil && h.ID == "" && v.play == "Pause" {
+		if p.active() && h.ID == "" && v.play == "Pause" {
 			end, pos, _ := p.stats()
 			active = !v.reconnecting && end > 0 && (p.liveOnly || end-pos <= sampleRate)
 		}
@@ -376,7 +381,7 @@ func (p *panel) playerView(g C, v view, big bool) {
 		})
 
 	}
-	if !p.playbackOnly() && p.p != nil && !p.liveOnly {
+	if !p.playbackOnly() && p.active() && !p.liveOnly {
 		p.chip(g, "cut", "Clip", w-margin-56, ctrl+8, 56, false, p.beginCut)
 	}
 	p.transport(g, v, ctrl)
@@ -442,7 +447,7 @@ func (p *panel) skip(direction string) {
 		p.check(p.adjust(direction, "30"))
 		return
 	}
-	if p.p == nil || p.liveOnly {
+	if !p.active() || p.liveOnly {
 		return
 	}
 	end, pos, _ := p.stats()
@@ -478,7 +483,7 @@ func (p *panel) shortcuts(g C) {
 		case "G":
 			p.check(p.live())
 		case "R":
-			if p.p == nil {
+			if !p.active() {
 				p.check(p.tune(p.index))
 			}
 		case "C":
@@ -515,7 +520,7 @@ func (p *panel) checkSleep() {
 	}
 	if !p.sleepUntil.IsZero() && !time.Now().Before(p.sleepUntil) {
 		p.setTimer(0)
-		if p.p != nil && p.read().play == "Pause" {
+		if p.active() && p.read().play == "Pause" {
 			p.check(p.toggle())
 		}
 		p.l.preview.set(nil)

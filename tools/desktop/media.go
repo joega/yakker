@@ -82,7 +82,7 @@ func (p *panel) mediaTrack() mediaState {
 				}
 			}
 		}
-	} else if p.p != nil {
+	} else if p.active() {
 		end, frame, _ := p.stats()
 		length = p.available(end)
 		pos = max(0, length-(end-frame))
@@ -91,7 +91,7 @@ func (p *panel) mediaTrack() mediaState {
 		}
 	}
 	state := mediaState{key: key, title: title, position: micros(pos), length: micros(length), speed: speed,
-		saved: h.ID != "", playing: p.p != nil, canChange: p.cut == nil, station: p.r.current.Name,
+		saved: h.ID != "", playing: p.active(), canChange: p.cut == nil, station: p.r.current.Name,
 		paused: (h.ID == "" && p.paused) || (h.ID != "" && (h.Paused || h.Completed))}
 	if !p.muted {
 		state.volume = float64(p.volume) / 100
@@ -156,7 +156,7 @@ func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 			if err := p.flushListening(); err != nil {
 				p.check(err)
 			}
-			if p.p != nil {
+			if p.active() {
 				p.checkSleep()
 			}
 			if !p.playbackOnly() && pending == nil && !p.changing && time.Since(p.lastRead) >= 3*time.Second {
@@ -178,14 +178,14 @@ func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 		reclaim := p.reclaimDue(time.Now())
 		// The rewind ring has finished allocating its pages. Release temporary
 		// decoder and layout storage once, keeping every retained packet.
-		if p.p != nil && p.reclaimAtFrame > 0 {
+		if p.active() && p.reclaimAtFrame > 0 {
 			if end, _, _ := p.stats(); end >= p.reclaimAtFrame {
 				p.reclaimAtFrame = 0
 				reclaim = true
 			}
 		}
 		var counters [3]int64
-		report := *diagnostics && p.p != nil && time.Now().After(nextReport)
+		report := *diagnostics && p.active() && time.Now().After(nextReport)
 		if report {
 			counters[0], counters[1], counters[2] = p.stats()
 			nextReport = time.Now().Add(5 * time.Second)

@@ -72,8 +72,11 @@ func (m *windowsMedia) visible(show bool) bool {
 	if show {
 		playerShow.Call(hwnd, 9)
 		playerForeground.Call(hwnd)
-	} else if ok, _, _ := playerPost.Call(hwnd, 0x10, 0, 0); ok == 0 {
-		return false
+	} else if !p.hideRequested {
+		if ok, _, _ := playerPost.Call(hwnd, 0x10, 0, 0); ok == 0 {
+			return false
+		}
+		p.hideRequested = true
 	}
 	m.hidden = !show
 	return true

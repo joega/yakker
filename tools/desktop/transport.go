@@ -24,6 +24,13 @@ type remotePlayer interface {
 	Preview([]int16, bool) error
 }
 
+func (s *session) active() bool {
+	if s.remote != nil {
+		return s.state.Active
+	}
+	return s.p != nil
+}
+
 func (s *session) head() engine.Playhead {
 	if s.remote != nil {
 		return s.state.Head
@@ -41,12 +48,7 @@ func (s *session) control(name string, args ...string) error {
 	if err != nil {
 		return err
 	}
-	if !st.Active {
-		s.p = nil
-	} else if s.p == nil || s.state.Generation != st.Generation {
-		// Identity token for asynchronous editor work. Never start a local engine.
-		s.p = new(player)
-	}
+	s.generation = st.Generation
 	s.state = st
 	s.l.clip, s.l.items = st.Clip, st.Items
 	s.index, s.volume, s.paused, s.muted = st.Index, st.Volume, st.Paused, st.Muted

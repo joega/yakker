@@ -64,7 +64,7 @@ func (p *panel) prepareCut() error {
 	if p.cutCancel != nil {
 		return nil
 	}
-	if p.p == nil {
+	if !p.active() {
 		return errors.New("start playback before making a clip")
 	}
 	h := p.head()
@@ -87,7 +87,7 @@ func (p *panel) prepareCut() error {
 	ctx, cancel := context.WithCancel(p.ctx)
 	p.cutCancel = cancel
 	c.ctx = ctx
-	player, owner, remote := p.p, p.r, p.remote
+	player, owner, remote, generation := p.p, p.r, p.remote, p.generation
 	l := listener{backend: p.l.backend, clip: p.l.clip, items: p.l.items}
 	name := p.r.current.Name
 	c.path = input(filepath.Join(p.snapshot.Settings.Folder, time.Now().Format("Yakker-20060102-150405.opus")))
@@ -136,7 +136,7 @@ func (p *panel) prepareCut() error {
 		if ctx.Err() != nil {
 			return
 		}
-		if err != nil || p.p != player || p.r != owner || p.head().ID != h.ID || p.settings != nil || p.rule != nil {
+		if err != nil || !p.active() || p.generation != generation || p.p != player || p.r != owner || p.head().ID != h.ID || p.settings != nil || p.rule != nil {
 			cancel()
 			p.cutCancel = nil
 			p.check(err)

@@ -101,7 +101,7 @@ func (p *panel) selectStation(i int) {
 	if p.Buffer != 0 {
 		p.nextBuffer = p.Buffer
 	}
-	if p.p == nil {
+	if !p.active() {
 		p.index = i
 		p.r.current = p.r.stations[i]
 		p.status = ""
@@ -332,7 +332,7 @@ func (p *panel) metadata(action, path, id string) {
 	f := p.settings
 	req := recording.Request{Action: action, Path: path, BackupID: id}
 	if action == "metadataRestore" {
-		if p.p != nil {
+		if p.active() {
 			p.status = "Stop playback before restoring"
 			return
 		}

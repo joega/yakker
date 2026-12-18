@@ -35,9 +35,10 @@ var (
 const playerRestore = 0x8000 + 0x352
 
 type hostWindow struct {
-	winMedia *windowsMedia // serialized by panel.ui
-	quitting bool
-	wake     chan struct{}
+	winMedia      *windowsMedia // serialized by panel.ui
+	quitting      bool
+	hideRequested bool
+	wake          chan struct{}
 }
 
 func windowsPlayerHandle() uintptr { return playerHWND.Load() }
@@ -131,6 +132,15 @@ func (p *panel) hostEvent(event any) {
 		p.ui.Lock()
 		defer p.ui.Unlock()
 		if p.remote != nil {
+			// Closing now releases the entire GUI, including unsaved editors.
+			if (p.cut != nil && !p.cut.saving) || p.rule != nil {
+				result, _ := windows.MessageBox(windows.HWND(windowsPlayerHandle()), windows.StringToUTF16Ptr("Discard unsaved edits and close the window?"), windows.StringToUTF16Ptr("Yakker"), 0x134)
+				if result != 6 {
+					e.Abort()
+					p.check(p.control("cancelClose"))
+					return
+				}
+			}
 			p.check(p.control("closing", fmt.Sprint(p.expanded)))
 			return
 		}
@@ -169,7 +179,7 @@ func (p *panel) recorderOwner() string {
 	if p.remote == nil && (p.winMedia == nil || p.winMedia.tray == nil) {
 		return "Tray unavailable. Keep Yakker open for schedules."
 	}
-	return "Closing keeps active recordings and schedules in the tray. Quit stops Yakker."
+	return "Playback, recordings and schedules continue in the tray. Quit stops Yakker."
 }
 func (p *panel) backgroundControls(g C) {
 	if p.remote == nil && (p.winMedia == nil || p.winMedia.tray == nil) {

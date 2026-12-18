@@ -45,7 +45,7 @@ func TestRemoteCutPlayback(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &cutTransport{source: source}
-	p := &panel{session: &session{ctx: t.Context(), r: &recorder{}, p: new(player), remote: r,
+	p := &panel{session: &session{ctx: t.Context(), r: &recorder{}, remote: r,
 		snapshot: &recording.Snapshot{}, state: transportState{Active: true, End: 4 * sampleRate, Cursor: 4 * sampleRate}}}
 	if err := p.prepareCut(); err != nil {
 		t.Fatal(err)

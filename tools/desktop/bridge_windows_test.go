@@ -1,0 +1,106 @@
+//go:build gio && !yakker_portable
+
+package main
+
+import (
+	"encoding/gob"
+	"errors"
+	"io"
+	"path/filepath"
+	"testing"
+
+	"github.com/joega/yakker/tools/go-player/engine"
+)
+
+// Drive the same pipe protocol as a real GUI, without a display or network.
+// Disconnect mid-playback and reconnect to the same engine and disk ring.
+func TestWindowsGUITransport(t *testing.T) {
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := t.TempDir()
+	st := station{"fixture", "Yakker café", "http://127.0.0.1:1/test"}
+	r, _, err := desktopRecorder(t.Context(), base, []station{st}, st)
+	must(err)
+	owner := &panel{session: &session{ctx: t.Context(), r: r, dataDir: filepath.Join(base, "yakker-go"), volume: 75, null: true, desktopPolling: true}}
+	owner.l.backend = r.backend
+	defer owner.close()
+	must(owner.loadPreferences())
+	must(owner.refresh())
+	source, err := engine.New(30)
+	must(err)
+	owner.p = source
+	owner.halt = source.Close
+	must(source.UseDiskHistory(base))
+	source.EnableWaveform()
+	must(source.Append(make([]int16, 12*sampleRate*2)))
+	connect := func() (*panel, func()) {
+		requests, send := io.Pipe()
+		replies, reply := io.Pipe()
+		done := make(chan error, 1)
+		go func() { done <- owner.serveGUI(requests, reply, 0); reply.Close() }()
+		c := &guiClient{send: gob.NewEncoder(send), receive: gob.NewDecoder(replies)}
+		hello, e := c.call(guiRequest{Op: "hello"})
+		must(e)
+		if len(hello.Stations) != 1 || hello.Stations[0] != st {
+			t.Fatal("wrong station catalog")
+		}
+		client := &panel{session: &session{ctx: t.Context(), remote: c, r: &recorder{stations: hello.Stations, current: st, backend: c}, dataDir: owner.dataDir, desktopPolling: true}}
+		client.l.backend = c
+		must(client.loadPreferences())
+		must(client.refresh())
+		must(client.control("state"))
+		return client, func() {
+			send.Close()
+			if e := <-done; !errors.Is(e, io.EOF) {
+				t.Fatal(e)
+			}
+			replies.Close()
+			requests.Close()
+		}
+	}
+	ui, detach := connect()
+	ui.gain(32)
+	ui.mute()
+	ui.toggleFavorite(st.ID)
+	must(ui.toggle())
+	must(ui.seek(.5))
+	end, pos, _ := ui.stats()
+	if !ui.paused || !ui.active() || ui.p != nil || end != 12*sampleRate || pos != 6*sampleRate || !owner.muted || owner.volume != 32 || !owner.Favorites[st.ID] {
+		t.Fatal("engine mismatch", end, pos)
+	}
+	detach()
+	ui, detach = connect()
+	defer detach()
+	if _, after, _ := ui.stats(); after != pos || !ui.paused || !ui.muted || ui.volume != 32 {
+		t.Fatal("lost transport state")
+	}
+	must(ui.prepareCut())
+	if ui.cut == nil {
+		t.Fatal("missing cut", ui.status)
+	}
+	ui.previewCut("Start")
+	if ui.status != "" {
+		t.Fatal(ui.status)
+	}
+	must(ui.saveCut())
+	if len(ui.snapshot.Clips) != 1 {
+		t.Fatal("clip publication failed", ui.status)
+	}
+	clip := ui.snapshot.Clips[0]
+	must(ui.restartSaved(clip.ID, true))
+	if ui.head().ID != clip.ID || !ui.l.clip {
+		t.Fatal("saved playback not attached")
+	}
+	must(ui.adjust("speed", "1.25"))
+	if ui.head().Speed != 1.25 {
+		t.Fatal("speed")
+	}
+	ui.stopAudio()
+	if ui.active() || owner.active() {
+		t.Fatal("still playing")
+	}
+}

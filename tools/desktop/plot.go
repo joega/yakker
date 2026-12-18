@@ -129,7 +129,7 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 			idx := i * n / len(w.peaks)
 			peaks[idx] = max(peaks[idx], a)
 		}
-	} else if p.p != nil {
+	} else if p.active() {
 		if !p.liveOnly {
 			if p.remote != nil {
 				for i, a := range p.state.Peaks {
@@ -169,7 +169,7 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 		}
 		box(g, x, (height(g)-size)/2, 2, size, 0, c)
 	}
-	if p.p != nil {
+	if p.active() {
 		box(g, min(width(g)-2, pos), 0, 2, height(g), 1, p.fg)
 	}
 	pointer.CursorPointer.Add(g.Ops)

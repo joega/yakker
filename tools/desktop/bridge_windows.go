@@ -43,6 +43,7 @@ type guiReply struct {
 	Frozen          []byte
 	Stations        []station
 	Bench, Expanded bool
+	Owner           uint32
 }
 type guiClient struct {
 	mu      sync.Mutex
@@ -98,6 +99,18 @@ func runGUIChild(ctx context.Context, base string, _ []station) bool {
 		fmt.Fprintln(os.Stderr, "GUI handshake failed", err)
 		os.Exit(1)
 	}
+	// A crashed owner must not leave an orphaned window or stale controls.
+	owner, err := windows.OpenProcess(windows.SYNCHRONIZE, false, hello.Owner)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	go func() {
+		if state, e := windows.WaitForSingleObject(owner, windows.INFINITE); e == nil && state == windows.WAIT_OBJECT_0 {
+			os.Exit(1)
+		}
+		windows.CloseHandle(owner)
+	}()
 	*bench, *expanded = hello.Bench, hello.Expanded
 	r := &recorder{backend: c, stations: hello.Stations, current: hello.Stations[0]}
 	s := &session{ctx: ctx, r: r, dataDir: filepath.Join(base, "yakker-go"), remote: c}
@@ -173,6 +186,7 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 	n, _ := strconv.Atoi(arg(0))
 	switch q.Op {
 	case "hello":
+		r.Owner = uint32(os.Getpid())
 		r.Stations = slices.Clone(p.r.stations[:len(p.r.stations)-len(p.Custom)])
 		r.Bench, r.Expanded = *bench, p.expanded
 	case "window":
@@ -186,15 +200,20 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 		if p.quitting || p.winMedia.hidden {
 			playerPost.Call(h, 0x10, 0, 0)
 		}
+	case "cancelClose":
+		p.quitting = false
+		p.winMedia.hidden = false
+		p.hideRequested = false
 	case "closing":
 		p.expanded = arg(0) == "true"
-		if !p.quitting && !p.winMedia.hidden {
+		if !p.quitting && !p.hideRequested && !p.winMedia.hidden {
 			if !*bench && (p.CloseToTray || p.p != nil || keepRecorder(p.r.manager.Snapshot())) {
 				p.winMedia.hidden = true
 			} else {
 				p.quitting = true
 			}
 		}
+		p.hideRequested = false
 		playerHWND.Store(0)
 	case "key":
 		p.winMedia.keys.deliver(arg(0), true, time.Now())
@@ -325,6 +344,7 @@ func (p *panel) superviseGUI() bool {
 		p.ui.Lock()
 		playerHWND.Store(0)
 		p.l.preview.set(nil)
+		p.hideRequested = false
 		if err != nil && !p.quitting {
 			p.winMedia.hidden = true
 			p.winMedia.tray.notify("Yakker window closed", "Select Show Yakker to reopen the player.")
