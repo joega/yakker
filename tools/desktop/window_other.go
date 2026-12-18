@@ -1,0 +1,9 @@
+//go:build gio && (!windows || yakker_portable)
+
+package main
+
+type hostWindow struct{}
+
+func (*panel) hostEvent(any)         {}
+func (*panel) recorderOwner() string { return "Window owns the recorder. Keep it open for schedules." }
+func (*panel) backgroundControls(C)  {}

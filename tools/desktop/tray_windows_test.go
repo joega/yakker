@@ -64,8 +64,8 @@ func TestWindowsTrayShell(t *testing.T) {
 	}
 	const command = 0x111 // WM_COMMAND
 	const callback = 0x8000 + 0x351
-	tray.update(true, 2, true)
-	for i, action := range []string{"show", "hide", "play", "prev", "next", "quit"} {
+	tray.update(true, 2, true, true)
+	for i, action := range []string{"show", "hide", "play", "prev", "next", "quit", "record"} {
 		expect(command, uintptr(i+1), 0, action)
 	}
 	expect(callback, 1, 0x202, "show") // WM_LBUTTONUP

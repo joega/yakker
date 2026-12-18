@@ -253,7 +253,7 @@ func (p *panel) settingsView(g C) {
 			})
 		}
 		title(361, fmt.Sprintf("Library used   %.1f MiB    ·    Active recordings   %d", float64(p.snapshot.UsedBytes)/(1<<20), p.snapshot.ActiveCount))
-		owner := "Window owns the recorder. Keep it open for schedules."
+		owner := p.recorderOwner()
 		if p.r.manager == nil {
 			owner = "Connected to the background recorder."
 		}
@@ -265,6 +265,7 @@ func (p *panel) settingsView(g C) {
 		}
 		title(402, owner)
 		p.serviceControls(g)
+		p.backgroundControls(g)
 		if recording.BackgroundSupported() {
 			title(432, p.snapshot.SleepProtection)
 		}

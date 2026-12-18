@@ -13,7 +13,7 @@ package main
 
 enum {
     trayCallback = WM_APP + 0x351, trayRefresh, trayBalloon, trayShutdown,
-    trayShow = 1, trayHide, trayPlay, trayPrev, trayNext, trayQuit
+    trayShow = 1, trayHide, trayPlay, trayPrev, trayNext, trayQuit, trayRecord
 };
 
 // A top-level tool window receives TaskbarCreated broadcasts. A message-only
@@ -75,7 +75,7 @@ static BOOL trayNotice(uintptr_t hwnd, const WCHAR *title, const WCHAR *body) {
     lstrcpynW(n.szInfo, body, ARRAYSIZE(n.szInfo));
     return Shell_NotifyIconW(NIM_MODIFY, &n);
 }
-static void trayPopup(uintptr_t hwnd, bool playing, int recordings, bool hidden) {
+static void trayPopup(uintptr_t hwnd, bool playing, int recordings, bool hidden, bool recording) {
     POINT pt;
     if (!GetCursorPos(&pt)) return;
     HMENU menu = CreatePopupMenu();
@@ -87,6 +87,7 @@ static void trayPopup(uintptr_t hwnd, bool playing, int recordings, bool hidden)
     AppendMenuW(menu, MF_STRING, trayPrev, L"Previous station");
     AppendMenuW(menu, MF_STRING, trayNext, L"Next station");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(menu, MF_STRING, trayRecord, recording ? L"Stop recording this station" : L"Record this station");
     AppendMenuW(menu, MF_STRING, trayQuit, recordings > 0 ? L"Quit and stop recording" : L"Quit Yakker");
     SetForegroundWindow((HWND)hwnd);
     TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, (HWND)hwnd, NULL);
@@ -111,6 +112,7 @@ type trayState struct {
 	playing    bool
 	recordings int
 	hidden     bool
+	recording  bool
 }
 type trayNoticeText struct{ title, body string }
 
@@ -196,8 +198,8 @@ func (t *windowsTray) snapshot() trayState {
 	return t.state
 }
 
-func (t *windowsTray) update(playing bool, recordings int, hidden bool) {
-	next := trayState{playing, recordings, hidden}
+func (t *windowsTray) update(playing bool, recordings int, hidden, recording bool) {
+	next := trayState{playing, recordings, hidden, recording}
 	t.mu.Lock()
 	changed := next != t.state
 	t.state = next
@@ -285,7 +287,7 @@ func trayWindowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 			t.send("show")
 		case C.WM_RBUTTONUP, C.WM_CONTEXTMENU:
 			state := t.snapshot()
-			C.trayPopup(C.uintptr_t(hwnd), C.bool(state.playing), C.int(state.recordings), C.bool(state.hidden))
+			C.trayPopup(C.uintptr_t(hwnd), C.bool(state.playing), C.int(state.recordings), C.bool(state.hidden), C.bool(state.recording))
 		}
 	case C.WM_COMMAND:
 		switch uint16(w) {
@@ -299,6 +301,8 @@ func trayWindowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 			t.send("prev")
 		case C.trayNext:
 			t.send("next")
+		case C.trayRecord:
+			t.send("record")
 		case C.trayQuit:
 			t.send("quit")
 		}

@@ -5,7 +5,8 @@ package main
 import "slices"
 
 type platformPreferences struct {
-	Listening *listeningPreferences `json:",omitempty"`
+	CloseToTray bool                  `json:",omitempty"`
+	Listening   *listeningPreferences `json:",omitempty"`
 }
 
 type listeningPreferences struct {
@@ -21,7 +22,7 @@ func (p *panel) currentListening() listeningPreferences {
 
 func (p *panel) listeningState() platformPreferences {
 	v := p.currentListening()
-	return platformPreferences{Listening: &v}
+	return platformPreferences{Listening: &v, CloseToTray: p.CloseToTray}
 }
 
 // Restore after custom stations have joined the catalog. Selecting by ID

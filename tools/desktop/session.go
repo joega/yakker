@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -22,6 +23,7 @@ var catalog []byte
 type station struct{ ID, Name, StreamURL string }
 
 var watchNotices func(context.Context, *recording.Manager, string) func()
+var restoreOwner = func(string) bool { return false }
 
 type session struct {
 	reclaimAtFrame                       int64
@@ -407,6 +409,9 @@ func main() {
 		return
 	}
 	r, managed, err := desktopRecorder(ctx, *base, list, list[0])
+	if errors.Is(err, recording.ErrRecorderOwned) && restoreOwner(filepath.Join(*base, "yakker-go")) {
+		return
+	}
 	if err != nil {
 		log.Fatal(err)
 	}

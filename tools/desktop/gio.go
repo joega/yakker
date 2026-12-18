@@ -32,6 +32,7 @@ func (p *panel) post(fn func()) {
 }
 
 type panel struct {
+	hostWindow
 	surfaceSize  image.Point
 	reclaimAfter time.Time
 	peakCache    peakCache
@@ -98,6 +99,7 @@ func runUI(s *session) {
 		first := p.w.Event()
 		go func() { defer close(stopped); p.desktopLoop(done) }()
 		for event := first; ; event = p.w.Event() {
+			p.hostEvent(event)
 			switch e := event.(type) {
 			case app.DestroyEvent:
 				p.handoff.Wait()
