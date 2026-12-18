@@ -173,3 +173,74 @@ func TestDiskConcurrentWrap(t *testing.T) {
 		}
 	}
 }
+
+// A file can return a full-length damaged page without an I/O error.
+// Clip reads must fail without moving playback. Only a required read
+// failure should discard history and restart the ring in RAM.
+func TestDiskDamagedPageRecovery(t *testing.T) {
+	for _, damage := range []string{"zeroed", "short"} {
+		t.Run(damage, func(t *testing.T) {
+			p := diskPlayer(t, 30)
+			feed(t, p, 24)
+			// The second page is cold and covers 5.12–10.24 seconds.
+			f := p.disk.file
+			if damage == "zeroed" {
+				if _, err := f.WriteAt(make([]byte, pageBytes), int64(pageBytes)); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := f.Truncate(int64(pageBytes) + 73); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.Freeze(7*Rate, 8*Rate); err == nil {
+				t.Fatal("damaged clip accepted")
+			}
+			if _, pos, _ := p.Stats(); pos != 0 || p.HistoryFloor() != 0 {
+				t.Fatal("clip failure moved playback")
+			}
+			p.SeekFrames(7 * Rate)
+			deadline := time.Now().Add(time.Second)
+			for p.HistoryFloor() == 0 {
+				if time.Now().After(deadline) {
+					t.Fatal("damaged page stalled playback")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if end, pos, _ := p.Stats(); end != 24*Rate || pos != end || p.HistoryFloor() != end {
+				t.Fatal("did not return live", end, pos, p.HistoryFloor())
+			}
+			if _, err := p.Freeze(0, Rate); err == nil {
+				t.Fatal("discarded history still accessible")
+			}
+			feed(t, p, 8)
+			pcm, err := p.ClipRange(24*Rate, 32*Rate)
+			if err != nil || Peak(pcm) < 5000 {
+				t.Fatal("cannot freeze new audio", err)
+			}
+			var out [4 * block]byte
+			p.Render(out[:])
+			if _, _, played := p.Stats(); played != block || bytes.Equal(out[:], make([]byte, len(out))) {
+				t.Fatal("playback did not recover", played)
+			}
+			feed(t, p, 30)
+			if _, err := p.Freeze(32*Rate, 62*Rate); err != nil {
+				t.Fatal("RAM history did not survive wrap", err)
+			}
+		})
+	}
+}
+
+// Even a valid checksum from a replacement page cannot satisfy an old
+// request once the producer has reused that physical slot.
+func TestDiskRejectsRecycledSlot(t *testing.T) {
+	p := diskPlayer(t, 30)
+	feed(t, p, 44)
+	data := make([]byte, pageBytes)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.readPage(0, data); err == nil {
+		t.Fatal("read newer audio for expired request")
+	}
+	if err := p.readPage(int64(len(p.packets.pages)), data); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"hash/crc32"
 	"os"
 )
 
@@ -13,6 +14,7 @@ const pageBytes = pageSize * len(packet{})
 // around the playback cursor. All metadata is protected by Player.mu.
 type diskHistory struct {
 	file       *os.File
+	checksums  []uint32
 	failed     bool
 	wake       chan struct{}
 	stop, done chan struct{}
@@ -43,7 +45,10 @@ func (p *Player) UseDiskHistory(dir string) error {
 	// Leave an extra page so starting a new page cannot overwrite a
 	// partially retained page (including the decoder's warm-up samples).
 	p.packets = newHistory((len(p.packets.pages) + 1) * pageSize)
-	p.disk = &diskHistory{file: f, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+	p.disk = &diskHistory{
+		file: f, checksums: make([]uint32, len(p.packets.pages)),
+		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
+	}
 	go p.readAhead()
 	return nil
 }
@@ -79,6 +84,7 @@ func (p *Player) spill(number int64, data *packetPage) {
 	for i := range data {
 		copy(buf[i*len(packet{}):], data[i][:])
 	}
+	sum := crc32.ChecksumIEEE(buf[:])
 	_, err := d.file.WriteAt(buf[:], slot*int64(pageBytes))
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -91,6 +97,7 @@ func (p *Player) spill(number int64, data *packetPage) {
 		c := &d.hot[number%3]
 		c.number, c.data = number, data
 	}
+	d.checksums[slot] = sum
 	p.packets.pages[slot] = nil
 }
 
@@ -174,10 +181,17 @@ func (p *Player) readAhead() {
 // The producer may wrap while ReadAt runs. Reject a recycled physical slot.
 func (p *Player) readPage(n int64, buf []byte) error {
 	count := int64(len(p.packets.pages))
+	slot := n % count
+	// Snapshot the checksum before releasing the lock. A readable page
+	// can still be corrupt, leaving the decoder stuck on a bad packet.
+	want := p.disk.checksums[slot]
 	p.mu.Unlock()
-	_, err := p.disk.file.ReadAt(buf, (n%count)*int64(pageBytes))
+	_, err := p.disk.file.ReadAt(buf, slot*int64(pageBytes))
+	if err == nil && crc32.ChecksumIEEE(buf) != want {
+		err = errors.New("damaged rewind page")
+	}
 	p.mu.Lock()
-	if p.end/(block*pageSize) >= n+count || p.packets.pages[n%count] != nil {
+	if p.end/(block*pageSize) >= n+count || p.packets.pages[slot] != nil {
 		return errors.New("rewind page expired")
 	}
 	return err
