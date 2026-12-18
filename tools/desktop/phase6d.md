@@ -45,3 +45,35 @@ The [Phase 5F Windows comparison](phase5f.md) used Wine on Linux. Native
 Windows runners also log working set and private bytes. Compare each
 platform with its own baseline. Hardware audio, a full rewind buffer,
 sleep and long-running battery use need separate measurements.
+
+## Results on hosted macOS 15 runners
+
+The [single-process baseline](https://github.com/joega/yakker/actions/runs/50345613381)
+and [split build](https://github.com/joega/yakker/actions/runs/50354665052)
+used the same local radio fixture. These are separate runner sessions.
+The visible and background playback samples have no recording in progress.
+The background recording sample also includes live playback.
+
+| Mac | State | Previous RSS (MiB) | Split RSS (MiB) | Split CPU (one core) |
+| --- | --- | ---: | ---: | ---: |
+| Apple Silicon | Visible | 133.62 | 171.66 | 4.15% |
+| Apple Silicon | Background playback | 134.40 | 43.48 | 2.45% |
+| Apple Silicon | Background recording | 135.16 | 44.34 | 3.12% |
+| Intel | Visible | 105.05 | 130.72 | 6.54% |
+| Intel | Background playback | 105.29 | 31.91 | 3.39% |
+| Intel | Background recording | 106.12 | 33.02 | 8.49% |
+
+Closing the window reduced background playback RSS by 68% on Apple Silicon
+and 70% on Intel compared with the previous app. Visible summed RSS grew
+by 38.04 and 25.67 MiB respectively. The Mac kernel charged the background
+owner 16.50 MiB on Apple Silicon and 12.24 MiB on Intel during playback.
+The same workflow measured 23.13 MiB working set and 51.17 MiB private
+memory on native Windows during tray playback. These counters differ in
+how they account for shared and committed memory.
+
+Both Macs reconnected after 1.01 seconds. The test reopened the window
+from the menu after a forced GUI crash in 0.61 seconds on Apple Silicon
+and 0.51 seconds on Intel. Each run produced one manually stopped Opus
+recording spanning the crash (31.25 and 31.14 seconds, respectively).
+The library labels an early manual stop as partial. Each run used three
+connections in total, covering initial playback, reconnect and recording.
