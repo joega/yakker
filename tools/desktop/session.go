@@ -385,6 +385,8 @@ func (s *session) read() view {
 	return v
 }
 
+var widgetClient func(string, bool, string) (bool, error)
+
 func main() {
 	service := flag.String("recording-service", "", "run the installed login service for this library")
 	server := flag.Bool("recorder", false, "run the background recording service without a window")
@@ -417,6 +419,15 @@ func main() {
 		log.Fatal(err)
 	}
 	*base = abs
+	if widgetClient != nil {
+		handled, err := widgetClient(abs, *null, *url)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if handled {
+			return
+		}
+	}
 	if childSession != nil && childSession(ctx, abs, list) {
 		return
 	}

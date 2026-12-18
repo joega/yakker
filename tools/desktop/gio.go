@@ -35,8 +35,12 @@ func (p *panel) post(fn func()) {
 	}
 }
 
+var startWidget = func(*panel) func() { return func() {} }
+
 type panel struct {
-	fonts windowFonts
+	widgetClients  int
+	widgetRevision uint64
+	fonts          windowFonts
 	hostWindow
 	surfaceSize  image.Point
 	reclaimAfter time.Time
@@ -105,11 +109,13 @@ func runUI(s *session) {
 		p.skin.source = platformTheme()
 		done, stopped := make(chan struct{}), make(chan struct{})
 		media := startMedia(p)
+		stopWidget := startWidget(p)
 		go func() { defer close(stopped); p.desktopLoop(done, media) }()
 		var err error
 		if !p.superviseGUI() && p.awaitWindow() {
 			err = p.runWindow(restoreGraphics)
 		}
+		stopWidget()
 		p.handoff.Wait()
 		close(done)
 		<-stopped
@@ -583,6 +589,9 @@ func (p *panel) syncTransport() {
 	if err := p.control("state"); err != nil {
 		p.check(err)
 		return
+	}
+	if p.widgetRevision != p.state.WidgetRevision {
+		p.check(p.reloadWidgetPreferences())
 	}
 	p.sleepUntil = time.Time{}
 	if deadline := p.sleepDeadline.Load(); deadline != 0 {

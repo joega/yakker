@@ -429,3 +429,26 @@ func (p *panel) metadata(action, path, id string) {
 		}
 	}
 }
+
+// A split window may stay open while the shell edits the owner's catalog.
+func (p *panel) reloadWidgetPreferences() error {
+	data, err := recording.ReadPrivateFile(filepath.Join(p.dataDir, "desktop.json"), maxPreferencesBytes)
+	if err != nil {
+		return err
+	}
+	var next preferences
+	if err = json.Unmarshal(data, &next); err != nil {
+		return err
+	}
+	if next.Favorites == nil {
+		next.Favorites = map[string]bool{}
+	}
+	p.r.stations = append(p.r.stations[:len(p.r.stations)-len(p.Custom)], next.Custom...)
+	p.preferences = next
+	p.nextBuffer, p.recordMinutes = next.Buffer, next.Minutes
+	if p.index >= 0 && p.index < len(p.r.stations) {
+		p.r.current = p.r.stations[p.index]
+	}
+	p.widgetRevision = p.state.WidgetRevision
+	return nil
+}

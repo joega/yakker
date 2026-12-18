@@ -114,7 +114,7 @@ func runGUIChild(ctx context.Context, base string, _ []station) bool {
 }
 
 func (p *panel) transportSnapshot() transportState {
-	s := transportState{Managed: p.managed, Active: p.p != nil, Index: p.index, Volume: p.volume, Muted: p.muted, Paused: p.paused,
+	s := transportState{WidgetRevision: p.widgetRevision, Managed: p.managed, Active: p.p != nil, Index: p.index, Volume: p.volume, Muted: p.muted, Paused: p.paused,
 		LiveOnly: p.liveOnly, Buffer: p.bufferMinutes, History: p.historyFloor, Retry: p.retryFrame.Load(),
 		Deadline: p.sleepDeadline.Load(), Head: p.head(), Clip: p.l.clip, Generation: p.generation}
 	if t := p.program.Load(); t != nil {

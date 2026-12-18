@@ -8,6 +8,7 @@ import (
 // The GUI consumes one coherent playback snapshot per frame. Audio buffers,
 // the decoder, the disk ring and saved playback remain with the owner.
 type transportState struct {
+	WidgetRevision                                       uint64
 	Managed, Active, Paused, Muted, LiveOnly, Clip       bool
 	Index, Volume, Buffer                                int
 	End, Cursor, Played, Floor, History, Retry, Deadline int64

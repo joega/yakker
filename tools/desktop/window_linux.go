@@ -154,6 +154,7 @@ func existingLinuxSession(ctx context.Context, dir string) (bool, error) {
 }
 
 type hostWindow struct {
+	widgetLib               widgetLibrarySession
 	split, hidden, quitting bool
 	wake                    chan struct{}
 }

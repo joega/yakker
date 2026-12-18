@@ -234,7 +234,9 @@ func startMedia(p *panel) mediaPublisher {
 		p.split = true
 		p.hidden = *backgroundStart
 		p.wake = make(chan struct{}, 1)
-		m.startTray()
+		if !*widgetOwner {
+			m.startTray()
+		}
 	}
 	return m
 }
