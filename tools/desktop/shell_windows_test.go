@@ -169,8 +169,16 @@ func runWindowsShell(t *testing.T, scheduled bool) {
 		}
 		return 1
 	})
-	wait("player and tray", func() bool { windows.EnumWindows(enum, nil); return hwnd != 0 && tray != 0 })
-	visible := func() bool { v, _, _ := playerUser32.NewProc("IsWindowVisible").Call(hwnd); return v != 0 }
+	scan := func() { hwnd, tray = 0, 0; windows.EnumWindows(enum, nil) }
+	wait("tray", func() bool { scan(); return tray != 0 })
+	visible := func() bool {
+		scan()
+		if hwnd == 0 {
+			return false
+		}
+		v, _, _ := playerUser32.NewProc("IsWindowVisible").Call(hwnd)
+		return v != 0
+	}
 	hidden := func() bool { return !visible() }
 	post := func(h, msg, w, l uintptr) {
 		t.Helper()
@@ -181,6 +189,7 @@ func runWindowsShell(t *testing.T, scheduled bool) {
 	if scheduled {
 		wait("background launch", hidden)
 		time.Sleep(time.Second)
+		sampleWindowsPlayer(t, handle, "tray idle")
 		if requests.Load() != 0 || visible() {
 			t.Fatal("expected hidden, idle scheduler")
 		}
@@ -195,6 +204,10 @@ func runWindowsShell(t *testing.T, scheduled bool) {
 		post(tray, 0x111, 2, 0)
 		wait("hide", hidden)
 		sampleWindowsPlayer(t, handle, "tray playback")
+		if requests.Load() != 1 {
+			t.Fatal("playback reconnected during hide")
+		}
+
 		post(tray, 0x111, 1, 0)
 		wait("restore", visible)
 		post(hwnd, 0x319, hwnd, 13<<16) // APPCOMMAND_MEDIA_STOP
