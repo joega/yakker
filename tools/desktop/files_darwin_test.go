@@ -55,7 +55,8 @@ func TestMacDialogPaths(t *testing.T) {
 // Gio needs its process main thread for NSApplication. Keep the event loop
 // in a disposable subprocess, leaving the ordinary test suite untouched.
 func TestMain(m *testing.M) {
-	if os.Getenv("YAKKER_MAC_PICKER_CHILD") != "1" {
+	media := os.Getenv("YAKKER_MAC_MEDIA_CHILD") == "1"
+	if !media && os.Getenv("YAKKER_MAC_PICKER_CHILD") != "1" {
 		os.Exit(m.Run())
 	}
 	go func() {
@@ -71,7 +72,11 @@ func TestMain(m *testing.M) {
 				e.Frame(&ops)
 				if !started {
 					started = true
-					go exerciseMacPickers()
+					if media {
+						go func() { os.Exit(m.Run()) }()
+					} else {
+						go exerciseMacPickers()
+					}
 				}
 			}
 		}
