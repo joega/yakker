@@ -9,25 +9,26 @@ across the US, Canada, the UK and Ireland, or add your own stream URL.
 
 ![Yakker playing and recording 98.5 The Sports Hub, with station favorites, a live waveform and the recording library](docs/desktop/player.png)
 
-**Testing the Beta 2 branch?** It opens in the full player and remembers your last view.
-See [Beta 2 changes and test notes](docs/desktop/beta-2.md) and the
-[optional 1.11 import guide](docs/desktop/migration.md). The public downloads below are Beta 1.
+**New in Beta 2** — Yakker opens in the full player and remembers your last
+view. Search stations with **Ctrl+F**, record another station while listening,
+and rename saved clips. On Omarchy, the [optional bar widget](#omarchy) shares
+playback and rewind with the desktop window.
 
 ## Get the beta
 
-[Yakker 2.0 Beta 1](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.1)
+[Yakker 2.0 Beta 2](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.2)
 includes its own audio engine. You don't need to install mpv or FFmpeg.
 The [Omarchy widget 1.11.0](https://github.com/joega/yakker/releases/tag/v1.11.0)
 remains the stable release.
 
 | Platform | Download | Start listening |
 | --- | --- | --- |
-| Linux x86-64 | [AppImage](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/Yakker-2.0.0-beta.1-linux-x86_64.AppImage) | Make the file executable and run it. |
-| Windows x64 | [Windows ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/Yakker-2.0.0-beta.1-windows-x64.zip) | Extract the ZIP and open `Yakker.exe`. |
-| Mac with Apple Silicon | [Mac arm64 ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/Yakker-2.0.0-beta.1-macos-arm64.zip) | Extract the ZIP and open `Yakker.app`. |
-| Intel Mac | [Mac Intel ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/Yakker-2.0.0-beta.1-macos-amd64.zip) | Extract the ZIP and open `Yakker.app`. |
+| Linux x86-64 | [AppImage](https://github.com/joega/yakker/releases/download/v2.0.0-beta.2/Yakker-2.0.0-beta.2-linux-x86_64.AppImage) | Make the file executable and run it. |
+| Windows x64 | [Windows ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.2/Yakker-2.0.0-beta.2-windows-x64.zip) | Extract the ZIP and open `Yakker.exe`. |
+| Mac with Apple Silicon | [Mac arm64 ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.2/Yakker-2.0.0-beta.2-macos-arm64.zip) | Extract the ZIP and open `Yakker.app`. |
+| Intel Mac | [Mac Intel ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.2/Yakker-2.0.0-beta.2-macos-amd64.zip) | Extract the ZIP and open `Yakker.app`. |
 
-Compare your download with [SHA256SUMS](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/SHA256SUMS) before opening it. Use `sha256sum` on Linux, `shasum -a 256` on macOS or `Get-FileHash` in PowerShell followed by the downloaded filename.
+Compare your download with [SHA256SUMS](https://github.com/joega/yakker/releases/download/v2.0.0-beta.2/SHA256SUMS) before opening it. Use `sha256sum` on Linux, `shasum -a 256` on macOS or `Get-FileHash` in PowerShell followed by the downloaded filename.
 
 Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple
 notarization. Your operating system may warn or block launch.
@@ -35,8 +36,8 @@ notarization. Your operating system may warn or block launch.
 On Linux, run these commands from your download folder.
 
 ```sh
-chmod +x Yakker-2.0.0-beta.1-linux-x86_64.AppImage
-./Yakker-2.0.0-beta.1-linux-x86_64.AppImage
+chmod +x Yakker-2.0.0-beta.2-linux-x86_64.AppImage
+./Yakker-2.0.0-beta.2-linux-x86_64.AppImage
 ```
 
 See the [AppImage guide](tools/desktop/README.md#linux-x86-64-appimage)
@@ -44,8 +45,8 @@ for launcher integration, running without FUSE and building from source.
 
 ## Listening and recording
 
-**Choose a station.** In Beta 1, click the four corners at the top right or
-press **Ctrl+E**. Select a row in **Stations** on the left and press **Play**.
+**Choose a station.** Select a row in **Stations** on the left and press **Play**.
+In compact view, click the station name or logo to open the picker.
 If you're already listening, choosing another station switches immediately.
 Drag the waveform to revisit a moment, skip 30 seconds at a time, or choose
 **Go live** to catch up. The player below is 14 seconds behind the broadcast.
@@ -65,13 +66,15 @@ The default 30-minute buffer uses a temporary file on disk.
   the live rewind buffer.
 - **Save a highlight.** Choose **Clip** during playback. Set the start and end
   on the waveform, preview the selection on a loop and save an Opus file.
+  In **Clips**, use **Edit** to rename the library entry, **Show** to open
+  its folder or **Remove** to forget it while keeping the exported file.
 
 ![Clip editor with a 30-second selection, zoomed waveform, fine adjustments and preview controls](docs/desktop/clip-editor.png)
 
 ### Recording with the window closed
 
 Keep the computer awake and the recorder running when a show is due.
-On Linux, closing the player exits by default. Choose **Keep if busy** or
+On Linux, a standalone window exits by default. A player started by the Omarchy widget keeps running. Choose **Keep if busy** or
 **Always keep** in [background settings](tools/desktop/phase5h.md) and restart
 once, or set up the [separate recorder](tools/desktop/README.md#recording-after-closing-the-window).
 On Windows, use the [system tray](tools/desktop/phase5f.md). On Mac, use
@@ -80,25 +83,35 @@ Quitting the background player stops its local schedules.
 
 ## Omarchy
 
-Yakker 2.0 follows your Omarchy colors as you change themes. The optional
-[Quickshell companion](tools/desktop/README.md#optional-omarchy-quickshell-companion)
-puts playback controls and recording status in the Quattro bar, even with
-the window closed. **Phase 7 development builds** include the familiar
-1.11 popup, station picker, clips, library and schedules. The public Beta 1
-download still has the smaller companion.
+Beta 2 includes a [Quickshell widget](tools/desktop/README.md#optional-omarchy-quickshell-companion)
+with the familiar 1.11 popup, station artwork, library and schedules. The
+widget and the full desktop window share one Go player. You can close the
+window and keep listening from the bar.
 
-**Already using the original widget?** You can keep it installed alongside
-the beta. The two players have separate settings, libraries and schedules.
-Schedule each show in only one player to avoid duplicate recordings.
-See [switching from 1.11](tools/desktop/omarchy/migration.md) and the
-[proposed in-app upgrade](tools/desktop/omarchy/bridge/README.md). The upgrade
-has only been rehearsed locally.
+**Install the optional widget.** Finish recordings and quit any older Desktop
+build. From the download folder, run the following commands.
+
+```sh
+chmod +x Yakker-2.0.0-beta.2-linux-x86_64.AppImage
+./Yakker-2.0.0-beta.2-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
+```
+
+Add **Yakker Desktop** in Omarchy bar settings. Left-click for the player,
+right-click to pick a station, middle-click to rewind 30 seconds, or scroll
+to change the volume. The monitor button opens the full desktop window.
+
+**Already using 1.11.0?** The stable updater stays on 1.11.0. Installing
+Beta 2 leaves that widget and your bar layout in place. The two versions
+have separate settings and schedules. [Review the migration steps](tools/desktop/omarchy/migration.md)
+before importing a library. Imported schedules start paused, and both
+versions can reference the same audio files. Schedule each show only once.
 
 [Install or upgrade the 1.x widget](https://github.com/joega/yakker/blob/main/docs/omarchy.md#install-locally) ·
 [Widget and terminal player guide](docs/omarchy.md) · [Troubleshooting](docs/omarchy.md#troubleshooting)
 
 ## Build and test
 
+See the [Beta 2 test guide](docs/desktop/beta-2.md) and [Omarchy test results](tools/desktop/omarchy/README.md).
 The desktop app uses Go and Gio. See the [desktop build guide](tools/desktop/README.md),
 [audio engine and CLI](tools/go-player/README.md) and
 [35-minute playback and recovery tests](tools/desktop/phase6f.md).

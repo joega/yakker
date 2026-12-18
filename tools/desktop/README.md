@@ -4,10 +4,10 @@
 
 ## Choose a beta build
 
-This branch builds [Beta 2](../../docs/desktop/beta-2.md). Its full player opens
-on first launch. The instructions below describe the branch unless marked Beta 1.
+[Beta 2](../../docs/desktop/beta-2.md) opens in full view on first launch.
+Subsequent launches remember your last view.
 
-[Download Beta 1 for your platform](../../README.md#get-the-beta) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.1).
+[Download Beta 2 for your platform](../../README.md#get-the-beta) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.2).
 
 The standalone Gio player uses Yakker’s Go engine without external mpv,
 FFmpeg or a WebView. The [original Omarchy widget](../../docs/omarchy.md) keeps
@@ -179,13 +179,12 @@ reveal a recording or clip over `org.freedesktop.FileManager1`.
 
 ## Optional Omarchy Quickshell companion
 
-**Phase 7 development builds on Linux x86-64** include the full Quickshell
-widget. The public Beta 1 companion has fewer controls. Finish recordings
-and quit any older Desktop build before switching. From the repository root,
-install the widget from a trusted local build with the following command.
+**Beta 2 on Linux x86-64** includes the full Quickshell widget. Finish recordings
+and quit any older Desktop build before switching. From your download folder, make the AppImage executable and install the widget.
 
 ```sh
-./build/desktop/Yakker-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
+chmod +x Yakker-2.0.0-beta.2-linux-x86_64.AppImage
+./Yakker-2.0.0-beta.2-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
 ```
 
 Add **Yakker Desktop** to the bar in Omarchy settings. The installer leaves
@@ -210,7 +209,7 @@ owner, remove the widget from the bar, finish captures, close the window,
 then run the command below. A separate login recorder stays independent.
 
 ```sh
-./build/desktop/Yakker-x86_64.AppImage --appimage-extract-and-run -quit-background
+./Yakker-2.0.0-beta.2-linux-x86_64.AppImage --appimage-extract-and-run -quit-background
 ```
 
 Use `-omarchy-widget rollback` in place of `-omarchy-widget install` to

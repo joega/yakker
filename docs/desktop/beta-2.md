@@ -1,8 +1,8 @@
 # Yakker 2.0 Beta 2 test guide
 
-This branch builds the Beta 2 desktop candidate. The [Beta 1 audit](../desktop-parity.md)
-records the original gaps against the 1.11.0 widget. The stable widget and the
-public Beta 1 downloads are unchanged.
+[Download Beta 2](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.2)
+or try the [Omarchy widget](../../tools/desktop/README.md#optional-omarchy-quickshell-companion).
+The [Beta 1 audit](../desktop-parity.md) records the original gaps against the stable 1.11.0 widget.
 
 ## Try the player
 
@@ -14,13 +14,17 @@ public Beta 1 downloads are unchanged.
 
 ![Beta 2 Clips list with Play, Edit, Show and Remove on a renamed clip from the local test stream](beta-2-clips.png)
 
-## Native builds
+## Release checks
+
+[Native release builds](https://github.com/joega/yakker/actions/runs/50405135646) cover Windows x64 and both Mac architectures. The 8.25 MiB Linux AppImage includes the [full Omarchy widget](../../tools/desktop/omarchy/README.md). On the affected laptop, try switching workspaces while audio plays and returning to the same stream. Close the window, reopen it from the bar and check that rewind remains available.
+
+## Earlier Beta 2 candidate checks
 
 [Standalone desktop tests](https://github.com/joega/yakker/actions/runs/50397323673) build Windows x64 and macOS for Apple Silicon and Intel on GitHub-hosted machines. [Linux checks](https://github.com/joega/yakker/actions/runs/50396962899) cover the legacy player, upgrade paths and recording recovery. The [native widget checks](https://github.com/joega/yakker/actions/runs/50396962917) exercise the existing Omarchy UI. The Windows package is unsigned and the Mac apps are ad hoc signed without notarization.
 
 All three native jobs passed. The desktop suites reported 47 passing tests on each Mac architecture and 48 on Windows. The separate Windows shell run passed player, scheduled tray and tray-only tests. Native ZIPs passed checksum, archive integrity and executable architecture checks after download. These were hosted tests, without overnight endurance or physical device testing.
 
-## Linux verification
+## Earlier Linux candidate verification
 
 The 7.47 MiB x86-64 AppImage was extracted and compared with the built player. The launcher install and removal checks used temporary storage. The player used a local, paced MP3 fixture and timed silent output. These checks do not verify physical speakers.
 
