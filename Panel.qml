@@ -451,6 +451,9 @@ Ui.Panel {
         if (updatesCard.controls[0].enabled) order.push(44)
         if (updatesCard.installControl.visible && updatesCard.installControl.enabled) order.push(45)
         if (updatesCard.controls[2].enabled) order.push(46)
+        updatesCard.betaControls.forEach((control, i) => {
+          if (control.visible && control.enabled) order.push(60 + i)
+        })
       }
       if (captureIndicator.visible) order.push(58)
       if (dockBack.enabled) order.push(54)
@@ -488,6 +491,10 @@ Ui.Panel {
     Qt.callLater(ensureCursorVisible)
   }
   function ensureCursorVisible() {
+    if (cursor >= 60 && cursor < 60 + updatesCard.betaControls.length) {
+      ensureItemVisible(updatesCard.betaControls[cursor - 60])
+      return
+    }
     const targets = [stationPicker, playButton, volumeSlider, muteButton, root.settingsOpen ? settingsCloseButton : settingsButton,
                      bufferPicker, stopButton, backButton, forwardButton, liveButton,
                      addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton, clipButton, recentClipButton, bookmarkButton]
@@ -522,6 +529,11 @@ Ui.Panel {
     }
   }
   function activate() {
+    if (settingsOpen && settingsTab === "listening" && cursor >= 60 && cursor < 60 + updatesCard.betaControls.length) {
+      const control = updatesCard.betaControls[cursor - 60]
+      if (control.visible && control.enabled) control.clicked()
+      return
+    }
     if (settingsOpen && settingsTab === "listening" && cursor >= 44 && cursor <= 46) {
       const control = updatesCard.controls[cursor - 44]
       if (control.visible && control.enabled) control.clicked()
@@ -608,7 +620,7 @@ Ui.Panel {
     keyCatcher.forceActiveFocus()
   }
   onOpenedChanged: {
-    if (!opened) { dismissPicker(); closeClip(); closeBookmark(false); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
+    if (!opened) { updatesCard.confirmation = ""; dismissPicker(); closeClip(); closeBookmark(false); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
     else if (!radio.hasStation && radio.playbackKind !== "recording") cursor = 0
   }
   Connections {
@@ -935,6 +947,14 @@ Ui.Panel {
                   spacing: Style.space(8)
                   Radio.UpdateCard {
                     id: updatesCard
+                    onBetaChanged: {
+                      // Keep virtual focus on a visible control after an install or rollback.
+                      if (!visible || !beta || root.cursor < 60 || root.cursor > 64) return
+                      if (root.cursor === 62 && beta.installed && beta.installed === beta.version)
+                        root.cursor = beta.canRollback && beta.enabled ? 63 : 60
+                      else if (root.cursor === 64 && !beta.canRollback) root.cursor = 60
+                      Qt.callLater(root.ensureCursorVisible)
+                    }
                     width: parent.width
                     radio: root.radio
                     updater: root.updater

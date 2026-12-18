@@ -79,7 +79,7 @@ Item {
   function check() { if (!updating) { recoveryAttempted = false; run("--check") } }
   function automatic(enabled) { if (!updating) run(enabled ? "--enable-automatic" : "--disable-automatic") }
   function install() {
-    if (!available || updating || checking) return
+    if (!available || updating || checking || betaBusy) return
     starting = true; startedAt = Date.now()
     Quickshell.execDetached([executable,"update","--apply"])
   }
@@ -120,6 +120,79 @@ Item {
         root.status = Object.assign({},root.status,{state:"failed",message:"The updater did not start. Check for updates and try again."})
       }
       root.buffer = ""
+    }
+  }
+
+  // The Desktop beta is a separate, manual channel. Share its worker between
+  // monitors so closing the panel cannot interrupt installation or rollback.
+  property var betaInfo: null
+  property string betaAction: ""
+  property string betaRequest: ""
+  property string betaBuffer: ""
+  readonly property bool betaBusy: betaAction !== ""
+  function runBeta(action, detail) {
+    if (betaBusy || updating || (checking && action !== "status")) return
+    if (action !== "status" && (!betaInfo || !betaInfo.supported)) return
+    if ((action === "check" || action === "install") && !betaInfo.enabled) return
+    if (action === "install" && (!detail || detail !== betaInfo.version)) return
+    if (action === "rollback" && !betaInfo.canRollback) return
+    if (action === "import" && !(betaInfo.enabled && betaInfo.canRollback)) return
+    betaAction = action
+    betaRequest = action === "import" ? JSON.stringify(detail) + "\n" : ""
+    betaBuffer = ""
+    betaQuery.stdinEnabled = action === "import"
+    betaQuery.command = [executable, "beta", action].concat(action === "install" ? [detail] : [])
+    betaStartup.restart()
+    betaQuery.running = true
+  }
+  // Some Quickshell versions don't emit exited if the executable is absent.
+  Timer {
+    id: betaStartup
+    interval: 5000
+    onTriggered: {
+      if (!betaQuery.running) {
+        root.betaAction = ""
+        root.betaRequest = ""
+        root.betaInfo = null
+      }
+    }
+  }
+  Process {
+    id: betaQuery
+    onStarted: {
+      betaStartup.stop()
+      if (root.betaAction === "import") {
+        write(root.betaRequest)
+        root.betaRequest = ""
+        stdinEnabled = false
+      }
+    }
+    stdout: SplitParser {
+      onRead: data => {
+        if (root.betaBuffer.length + data.length > 8192) {
+          root.betaBuffer = ""
+          betaQuery.running = false
+          return
+        }
+        root.betaBuffer += data
+      }
+    }
+    onExited: (code, status) => {
+      betaStartup.stop()
+      try {
+        const value = JSON.parse(root.betaBuffer)
+        if (!value || ["ok", "enabled", "supported", "canRollback"].some(k => typeof value[k] !== "boolean")
+            || ["version", "installed", "message"].some(k => typeof value[k] !== "string" || value[k].length > 512))
+          throw Error("Invalid beta response")
+        root.betaInfo = value
+      } catch (e) {
+        // Older helpers have no beta command. Keep the stable controls usable.
+        root.betaInfo = root.betaInfo ? Object.assign({}, root.betaInfo,
+          {ok: false, version: "", message: "Desktop beta did not respond. Reopen settings to refresh."}) : null
+      }
+      root.betaRequest = ""
+      root.betaBuffer = ""
+      root.betaAction = ""
     }
   }
 }

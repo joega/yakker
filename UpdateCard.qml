@@ -77,7 +77,7 @@ Column {
       text: root.updater.updating ? "Updating…" : "Update and restart"
       tooltipText: root.radio.backgroundRecording === "running" ? "Restarts the Omarchy shell. Background captures keep running through compatible updates." : "Restarts the Omarchy shell. Schedules and saved recordings are kept."
       Accessible.name: "Update and restart"
-      enabled: root.updater.available && !root.updater.updating && !root.updater.checking && root.idle
+      enabled: !root.betaBusy && root.updater.available && !root.updater.updating && !root.updater.checking && root.idle
       onClicked: root.updater.install()
     }
     UpdateButton {
@@ -98,5 +98,130 @@ Column {
     textFormat: Text.PlainText; wrapMode: Text.Wrap
     color: Qt.alpha(root.foreground,0.7)
     font.family: "Adwaita Sans"; font.pixelSize: Style.fontPx(1)
+  }
+
+  readonly property var beta: updater.betaInfo || null
+  readonly property bool betaBusy: !!updater.betaBusy
+  readonly property bool betaReady: !betaBusy && !updater.updating && !updater.checking
+  readonly property bool betaIdle: idle && radio.ready === true && Number(radio.recordings.activeCount || 0) === 0
+  readonly property bool offerImport: !!beta?.enabled && beta.canRollback
+  readonly property var betaControls: [channelButton, betaCheck, betaInstall, betaImport, betaRollback]
+  property string confirmation: ""
+  function refreshBeta() {
+    if (visible && typeof updater.runBeta === "function") updater.runBeta("status")
+  }
+  onVisibleChanged: {
+    confirmation = ""
+    if (visible) Qt.callLater(refreshBeta)
+  }
+  Component.onCompleted: Qt.callLater(refreshBeta)
+  onBetaChanged: confirmation = ""
+  onBetaReadyChanged: if (!betaReady) confirmation = ""
+  onBetaIdleChanged: if (!betaIdle) confirmation = ""
+  Timer {
+    interval: 15000
+    running: !!root.confirmation
+    onTriggered: root.confirmation = ""
+  }
+  function confirmBeta(action) {
+    if (!betaReady || !betaIdle) return
+    if (confirmation !== action) {
+      confirmation = action
+      return
+    }
+    confirmation = ""
+    updater.runBeta(action, beta.version)
+  }
+  component BetaText: Text {
+    width: parent.width
+    textFormat: Text.PlainText
+    wrapMode: Text.Wrap
+    color: root.foreground
+    font.family: "Adwaita Sans"
+    font.pixelSize: Style.fontPx(1)
+  }
+  Column {
+    width: parent.width
+    visible: !!root.beta
+    spacing: Style.space(6)
+    BetaText {
+      font.weight: Font.DemiBold
+      text: "Yakker Desktop beta" + (root.beta?.installed ? " · " + root.beta.installed : "")
+    }
+    BetaText {
+      visible: !!root.beta?.supported
+      text: root.beta?.installed
+        ? "Add Yakker Desktop in bar settings. Keep this widget for existing schedules. Use one player at a time."
+        : "Try a separate Desktop widget. Stable updates continue as usual. Beta checks and downloads are manual."
+    }
+    BetaText {
+      visible: !!text
+      text: root.betaBusy ? ({"check":"Checking beta…", "install":"Installing Desktop…", "rollback":"Restoring Desktop…", "import":"Copying listening settings…"})[root.updater.betaAction] || "Updating beta settings…"
+        : root.beta?.message || ""
+    }
+    Flow {
+      width: parent.width
+      spacing: Style.space(6)
+      visible: !!root.beta?.supported
+      UpdateButton {
+        id: channelButton
+        hasCursor: root.virtualFocus && root.cursor === 60
+        text: root.beta?.enabled ? "Disable beta" : "Enable beta"
+        enabled: root.betaReady
+        onClicked: root.updater.runBeta(root.beta.enabled ? "disable" : "enable")
+      }
+      UpdateButton {
+        id: betaCheck
+        hasCursor: root.virtualFocus && root.cursor === 61
+        visible: !!root.beta?.enabled
+        text: "Check beta"
+        enabled: root.betaReady
+        onClicked: root.updater.runBeta("check")
+      }
+    }
+    BetaText {
+      visible: !!root.beta?.enabled && !!root.beta.version && root.beta.installed !== root.beta.version
+      text: "Available · " + (root.beta?.version || "") + (root.beta?.installed ? " · Replaces the Desktop widget." : "")
+    }
+    BetaText {
+      visible: !root.betaIdle && !!(root.beta?.version || root.beta?.installed)
+      text: root.hold || "Stop playback and finish recordings before making changes."
+    }
+    UpdateButton {
+      id: betaInstall
+      hasCursor: root.virtualFocus && root.cursor === 62
+      visible: !!root.beta?.enabled && !!root.beta.version && root.beta.installed !== root.beta.version
+      text: root.confirmation === "install" ? "Confirm beta install" : "Install Desktop beta"
+      enabled: root.betaReady && root.betaIdle
+      onClicked: root.confirmBeta("install")
+    }
+    BetaText {
+      visible: root.offerImport
+      text: "Before opening Desktop, optionally copy bundled station favorites, volume, mute, rewind and alerts. Existing Desktop settings are kept."
+    }
+    UpdateButton {
+      id: betaImport
+      hasCursor: root.virtualFocus && root.cursor === 63
+      visible: root.offerImport
+      text: "Copy listening settings"
+      enabled: root.betaReady && root.betaIdle
+      onClicked: {
+        const r = root.radio
+        root.updater.runBeta("import", {station: r.stationId, volume: r.volume, muted: r.muted, buffer: r.bufferMinutes,
+          favorites: r.favoriteIds, notifications: r.recordingNotifications, starts: r.recordingStartNotifications})
+      }
+    }
+    BetaText {
+      visible: !!root.beta?.canRollback
+      text: "Remove Yakker Desktop from the bar, finish recordings and close its window first. Rollback stops Desktop and restores the previous widget or sets this install aside. This stable widget stays."
+    }
+    UpdateButton {
+      id: betaRollback
+      hasCursor: root.virtualFocus && root.cursor === 64
+      visible: !!root.beta?.canRollback
+      text: root.confirmation === "rollback" ? "Confirm rollback" : "Roll back Desktop"
+      enabled: root.betaReady && root.betaIdle
+      onClicked: root.confirmBeta("rollback")
+    }
   }
 }
