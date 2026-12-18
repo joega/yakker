@@ -1,4 +1,4 @@
-# Yakker desktop • Phase 4I
+# Yakker desktop • Phase 4J
 
 Gio is the native Linux desktop prototype. It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app remains available.
@@ -7,7 +7,12 @@ Fyne remains available for the original Phase 4A comparison.
 Continuous Gio rewind uses a private temporary file on the user cache
 filesystem by default. Set `YAKKER_REWIND=memory` before launching for
 RAM-only rewind. Live Only and saved playback do not create a disk ring.
-See [RC4 disk rewind results and tradeoffs](phase4i.md), the [RC2 and RC3 graphics comparison](phase4h.md) and the earlier
+RC5 checks each page when reading it back. If playback needs an unreadable
+or damaged page, it returns to live and rebuilds the history in memory.
+A failed clip read leaves playback alone. See [storage stress tests and
+fault injection](../go-player/engine/disk-soak.md), [RC4 disk rewind
+results and tradeoffs](phase4i.md), the [RC2 and RC3 graphics
+comparison](phase4h.md) and the earlier
 [RC1 and RC2 performance results](phase4g.md). Set `YAKKER_SYSTEM_EGL=1`
 when launching to keep system EGL selection on all hardware.
 
@@ -59,7 +64,7 @@ licenses, codec notices and station artwork credits.
 
 ## Linux candidate upgrades
 
-Check the candidate with `-version` (2.0.0-rc.4). Keep the previous image
+Check the candidate with `-version` (2.0.0-rc.5). Keep the previous image
 until playback and the recording schedule have been checked. Close Gio before
 replacing the file at the same path. Reinstall the launcher after changing
 paths. The background recorder uses a separate installed copy. Wait for
@@ -74,8 +79,11 @@ Run these checks from the repository root with the previous image and the
 two-second 128 kbps MP3 fixture available.
 
 ```sh
-tools/desktop/upgrade-smoke.sh build/desktop/Yakker-2.0.0-rc.3-x86_64.AppImage build/desktop/Yakker-x86_64.AppImage
-tools/desktop/compositor.sh sway python3 tools/desktop/endurance.py build/desktop/yakker-gio build/go-player/tone.mp3
+tools/desktop/upgrade-smoke.sh build/desktop/Yakker-2.0.0-rc.4-x86_64.AppImage build/desktop/Yakker-x86_64.AppImage
+cache=$(mktemp -d "$PWD/build/desktop/overnight.XXXXXXXX")
+tools/desktop/compositor.sh sway env XDG_CACHE_HOME="$cache" \
+    python3 tools/desktop/endurance.py build/desktop/yakker-gio build/go-player/tone.mp3 \
+    --history disk > "$cache/disk.jsonl"
 ```
 
 The first check uses isolated directories, verifies menu entries through
@@ -87,7 +95,13 @@ with a systemctl stand-in and checks the restored bytes and saved schedule.
 The second check runs for eight hours with a paced loopback stream, timed
 silent output and a private Sway session. It hides and restores Gio, forces
 a disconnect every 15 minutes and exercises rewind and return to live every
-30 minutes. Save stdout as JSON lines and check for a final passed record.
+30 minutes, alternating ten seconds and the oldest retained audio. Check
+the JSON lines for a final passed record. Use a distinct cache directory
+and log with `--history memory` to compare the same player in RAM mode.
+Use a disk filesystem for the cache because /tmp may be tmpfs. After
+the first disk page is written, a separate terminal can monitor writes
+through repeated wraps with `python3 tools/desktop/rewind-writes.py
+"$cache/disk.jsonl" build/desktop/yakker-gio` using the same cache path.
 A short smoke run can use `--seconds 90 --drop 20`. This does not exercise
 physical suspend, hotplug or an upstream station.
 
