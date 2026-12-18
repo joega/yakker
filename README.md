@@ -83,11 +83,16 @@ Quitting the background player stops its local schedules.
 Yakker 2.0 follows your Omarchy colors as you change themes. The optional
 [Quickshell companion](tools/desktop/README.md#optional-omarchy-quickshell-companion)
 puts playback controls and recording status in the Quattro bar, even with
-the window closed.
+the window closed. **Phase 7 development builds** include the familiar
+1.11 popup, station picker, clips, library and schedules. The public Beta 1
+download still has the smaller companion.
 
 **Already using the original widget?** You can keep it installed alongside
 the beta. The two players have separate settings, libraries and schedules.
 Schedule each show in only one player to avoid duplicate recordings.
+See [switching from 1.11](tools/desktop/omarchy/migration.md) and the
+[proposed in-app upgrade](tools/desktop/omarchy/bridge/README.md). The upgrade
+has only been rehearsed locally.
 
 [Install or upgrade the 1.x widget](https://github.com/joega/yakker/blob/main/docs/omarchy.md#install-locally) ·
 [Widget and terminal player guide](docs/omarchy.md) · [Troubleshooting](docs/omarchy.md#troubleshooting)

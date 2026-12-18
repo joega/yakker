@@ -70,7 +70,7 @@ For the downloaded beta, substitute its versioned filename for `Yakker-x86_64.Ap
 For Linux builds, install wayland-scanner and wayland-protocols with xdg-shell v6
 or newer. These are build dependencies. The packaged player negotiates the
 protocol supported by the compositor. The package build also uses curl,
-binutils and rsvg-convert. It checks hashes
+binutils, Python 3, GNU patch and rsvg-convert. It checks hashes
 for appimagetool and the Type 2 runtime, builds and tests Gio, packages the
 executable and notices, extracts the result and tests launcher installation
 in an isolated data directory. Set `YAKKER_APPIMAGE_TOOLS` to a directory
@@ -179,41 +179,49 @@ reveal a recording or clip over `org.freedesktop.FileManager1`.
 
 ## Optional Omarchy Quickshell companion
 
-The **Yakker Desktop** bar widget controls only the standalone Gio player.
-It can coexist with the original Yakker widget. Left-click to launch via
-the installed menu entry or toggle playback, middle-click to rewind 30
-seconds, right-click for the next station and scroll for 5% volume steps.
-Hover for the title. The recording indicator stays on while a standalone
-background recorder is capturing, even with Gio closed. Each recording owner
-publishes a private expiry timestamp in `$XDG_RUNTIME_DIR` every three seconds
-during capture. The widget watches those files and also reads MPRIS while
-Gio is open. It needs no polling command. An abandoned timestamp expires
-after 15 seconds. No paths, station names or stream URLs go into the files.
-
-For a Phase 4D installation, update the companion files from version 0.2.0
-and use **Settings → Storage → Update recorder** when idle. The existing
-login service runs its own copy until updated.
-
-From the repository root, install the launcher at a stable path first.
-The following commands add a new widget and leave existing copies alone.
+**Phase 7 development builds on Linux x86-64** include the full Quickshell
+widget. The public Beta 1 companion has fewer controls. Finish recordings
+and quit any older Desktop build before switching. From the repository root,
+install the widget from a trusted local build with the following command.
 
 ```sh
-./build/desktop/Yakker-x86_64.AppImage -launcher install
-id=io.github.joega.yakker-gio
-dest="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/$id"
-mkdir -p "$(dirname "$dest")"
-test ! -e "$dest" && cp -R "tools/desktop/$id" "$dest" &&
-    omarchy plugin enable "$id" --section right
+./build/desktop/Yakker-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
 ```
 
-The extracted AppImage also includes the widget under
-`squashfs-root/usr/share/omarchy/plugins/io.github.joega.yakker-gio`.
-Use that directory as the copy source without a checkout. To hide the
-widget, run `omarchy plugin disable io.github.joega.yakker-gio`.
+Add **Yakker Desktop** to the bar in Omarchy settings. The installer leaves
+the bar layout and original 1.11 plugin alone. It copies the engine into
+the separate Desktop widget, so a launcher entry and a mounted AppImage
+are optional. Repeat the install after updating the AppImage. Reload the
+shell after replacing a widget already on the bar.
+
+| Gesture | Action |
+| --- | --- |
+| Left-click | Open or close the player popup |
+| Right-click | Search and select a station |
+| Middle-click | Go back 30 seconds when rewind is available |
+| Wheel | Change volume in 5% steps |
+| Hover | See playback, program and recording details |
+| Monitor button inside the popup | Open the full Gio window on the same player |
+
+The widget starts a background engine if needed. A shell reload disconnects
+the controls and leaves playback, rewind and local captures running. Stop
+playback explicitly before removing the bar entry. To shut down a hidden
+owner, remove the widget from the bar, finish captures, close the window,
+then run the command below. A separate login recorder stays independent.
+
+```sh
+./build/desktop/Yakker-x86_64.AppImage --appimage-extract-and-run -quit-background
+```
+
+Use `-omarchy-widget rollback` in place of `-omarchy-widget install` to
+restore the previous **Desktop** widget if there was one. The stable
+1.11 widget has its own bar entry and needs no file rollback. Review any
+active schedules before switching. Read the [migration steps](omarchy/migration.md),
+[1.11 updater rehearsal](omarchy/bridge/README.md) and [Phase 7 test notes](omarchy/README.md).
 
 ## Recording after closing the window
 
-**Closing the window stops locally owned recordings and schedule checks.**
+**Quitting the engine stops local recordings and schedule checks.** The widget-started owner stays up when you close its window.
 Choose Settings → Storage → Run at login to opt into a systemd user service.
 Yakker copies the executable to the library's private background directory,
 enables a separate unit for that library and switches the window to the
