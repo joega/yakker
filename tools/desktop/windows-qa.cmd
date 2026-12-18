@@ -12,6 +12,16 @@ if /i "%~1"=="audio" (
   set "YAKKER_TEST_DEVICE=1"
 )
 if not exist "tone.mp3" goto failed
+if /i "%~1"=="endurance" (
+  echo Running silent playback and recording in a temporary library.
+  echo Windows will open and close repeatedly and the test GUI will be terminated once.
+  if not defined YAKKER_WINDOWS_SOAK set "YAKKER_WINDOWS_SOAK=35m"
+  set "YAKKER_QA_SPLIT=1"
+  set "YAKKER_QA_GUI_CRASH=1"
+  desktop.test.exe -test.v -test.timeout=12h -test.run=TestWindowsEndurance >windows-results.txt 2>&1
+  if errorlevel 1 goto failed
+  goto passed
+)
 echo Running local Windows storage and audio checks...
 recording.test.exe -test.v -test.timeout=2m -test.run="TestWindows|TestPublishAudio|TestFinalizeAudio|TestCaptureBackendStarts" >windows-results.txt 2>&1
 if errorlevel 1 goto failed
@@ -19,6 +29,7 @@ engine.test.exe -test.v -test.timeout=2m -test.run="TestUnicodeClipPublication|T
 if errorlevel 1 goto failed
 desktop.test.exe -test.v -test.timeout=4m -test.run="TestWindowsGUITransport|TestWindowsClosePolicy|TestWindowsPlayerShell|TestWindowsScheduledTray|TestWindowsTrayOnly|TestWindowsTray|TestWindowsMediaCommands|TestWindowsMediaKeys|TestWindowsDialogBoundaries|TestWindowsListening|TestWindowsLivePlayer|TestCutRoundTrip|TestDesktopRadio|TestStationPreferences|TestDesktopMetadataReview" >>windows-results.txt 2>&1
 if errorlevel 1 goto failed
+:passed
 echo Passed. See windows-results.txt for details.
 popd
 exit /b 0
