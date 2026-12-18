@@ -1,10 +1,13 @@
-# Yakker desktop • Phase 4H
+# Yakker desktop • Phase 4I
 
 Gio is the native Linux desktop prototype. It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app remains available.
 Fyne remains available for the original Phase 4A comparison.
 
-See the [RC2 and RC3 graphics comparison](phase4h.md) and the earlier
+Continuous Gio rewind uses a private temporary file on the user cache
+filesystem by default. Set `YAKKER_REWIND=memory` before launching for
+RAM-only rewind. Live Only and saved playback do not create a disk ring.
+See [RC4 disk rewind results and tradeoffs](phase4i.md), the [RC2 and RC3 graphics comparison](phase4h.md) and the earlier
 [RC1 and RC2 performance results](phase4g.md). Set `YAKKER_SYSTEM_EGL=1`
 when launching to keep system EGL selection on all hardware.
 
@@ -47,7 +50,7 @@ Yakker's menu entry and icon. The launcher starts the executable directly,
 so on a FUSE-less host you can instead extract once with `--appimage-extract`
 and run `squashfs-root/AppRun -launcher install` from a permanent location.
 
-The measured package is 7,547,384 bytes (7.20 MiB), including a 17,872,872-byte
+The measured package is 7,551,480 bytes (7.20 MiB), including a 17,885,160-byte
 Gio executable. The highest imported glibc symbol is 2.34. The package still
 uses system EGL, Wayland and X11 client libraries including xkbcommon-x11,
 a working PulseAudio or ALSA output and system CA certificates. See
@@ -56,7 +59,7 @@ licenses, codec notices and station artwork credits.
 
 ## Linux candidate upgrades
 
-Check the candidate with `-version` (2.0.0-rc.3). Keep the previous image
+Check the candidate with `-version` (2.0.0-rc.4). Keep the previous image
 until playback and the recording schedule have been checked. Close Gio before
 replacing the file at the same path. Reinstall the launcher after changing
 paths. The background recorder uses a separate installed copy. Wait for
@@ -71,7 +74,7 @@ Run these checks from the repository root with the previous image and the
 two-second 128 kbps MP3 fixture available.
 
 ```sh
-tools/desktop/upgrade-smoke.sh build/desktop/Yakker-2.0.0-rc.2-x86_64.AppImage build/desktop/Yakker-x86_64.AppImage
+tools/desktop/upgrade-smoke.sh build/desktop/Yakker-2.0.0-rc.3-x86_64.AppImage build/desktop/Yakker-x86_64.AppImage
 tools/desktop/compositor.sh sway python3 tools/desktop/endurance.py build/desktop/yakker-gio build/go-player/tone.mp3
 ```
 
