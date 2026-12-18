@@ -17,9 +17,14 @@ parser.add_argument("binary", type=Path)
 parser.add_argument("fixture", type=Path)
 parser.add_argument("--seconds", type=int, default=8*3600)
 parser.add_argument("--drop", type=int, default=900)
+parser.add_argument("--history", choices=("disk", "memory"),
+                    help="check RC4 storage and exercise the oldest retained audio")
 parser.add_argument("--live-only", action="store_true",
                     help="measure live-only playback and exercise temporary rewind near the end")
 args = parser.parse_args()
+if args.history:
+    assert not args.live_only
+    os.environ["YAKKER_REWIND"] = args.history
 audio = args.fixture.read_bytes()
 assert 31000 <= len(audio) <= 33500 and args.seconds >= 60 and args.drop >= 15
 assert os.environ["XDG_CURRENT_DESKTOP"] == "sway" and os.environ["HOME"] == os.environ["XDG_RUNTIME_DIR"]
@@ -58,14 +63,36 @@ def log(**values):
     print(json.dumps(dict(utc=time.strftime("%FT%TZ", time.gmtime()), **values)), flush=True)
 
 
+def history_size(pid, received):
+    sizes = []
+    for fd in Path(f"/proc/{pid}/fd").iterdir():
+        try:
+            target = os.readlink(fd)
+            if "/yakker-rewind-" in target:
+                assert target.endswith(" (deleted)"), target
+                sizes.append(fd.stat().st_size)
+        except FileNotFoundError:
+            continue
+    if args.history == "memory":
+        assert not sizes, sizes
+        return 0
+    assert len(sizes) == 1, sizes
+    size, = sizes
+    # Input may advance between the diagnostic report and reading procfs.
+    assert min(353, int(received / 5.12)) * 81920 <= size <= 353 * 81920, (size, received)
+    return size
+
+
 def monitor(player):
     sp.run(["gdbus", "wait", "--session", "--timeout", "12", name], check=True)
     command("Play")
     start, cpu, _, _ = sample(player.pid)
-    log(started=True, seconds=args.seconds, pid=player.pid, sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
+    log(started=True, history=args.history, seconds=args.seconds, pid=player.pid, sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
     last = last_input = played = received = peak = 0
     pending = False
-    checks = 0
+    checks = deep = 0
+    verify_live = False
+    disk_bytes = 0
     next_check = min(30, args.seconds/3)
     next_visible = args.seconds-12
     paused = False
@@ -111,6 +138,11 @@ def monitor(player):
                 pause_at = None
                 log(before_pause=True, duration=round(elapsed, 1), cpu=round(100*(ticks-cpu)/elapsed, 2),
                     rss=round(rss, 1), pss=round(pss, 1))
+            if args.history and end > 0:
+                disk_bytes = history_size(player.pid, end)
+            if verify_live:
+                assert end-cursor < 3, ("return to live", end-cursor)
+                verify_live = False
             if elapsed >= next_check and elapsed < next_visible:
                 if args.live_only:
                     assert end-cursor > 12, "temporary pause did not retain audio"
@@ -120,29 +152,40 @@ def monitor(player):
                     command("Seek", "1800000000")
                     # Allow the desktop loop to publish the new position.
                     time.sleep(1)
-                command("Seek", "-10000000")
+                oldest = args.history and end > 1800 and checks % 2 == 1
+                command("Seek", "-1800000000" if oldest else "-10000000")
+                before = rendered
                 next_check += 1800
                 checks += 1
                 pending = True
             elif checks and pending:
-                assert end-cursor > 6, "rewind failed"
+                if oldest:
+                    assert end-cursor > 1796, ("oldest audio", end-cursor)
+                    deep += 1
+                else:
+                    assert 6 < end-cursor < 14, ("rewind failed", end-cursor)
+                if args.history:
+                    assert rendered-before > 3, ("silent rewind", rendered-before)
+                    log(seek=checks, elapsed_s=round(elapsed, 1), behind=round(end-cursor, 2),
+                        advanced=round(rendered-before, 2), disk_bytes=disk_bytes)
+                    verify_live = True
                 command("Seek", "1800000000")
                 pending = False
             if int(elapsed//60) != int((elapsed-5)//60) or elapsed >= args.seconds or elapsed < 12:
                 log(elapsed=round(elapsed, 1), received=round(end, 1), rendered=round(rendered, 1),
                     behind=round(end-cursor, 2), rss=round(rss, 1), pss=round(pss, 1),
-                    fds=len(list(Path(f"/proc/{player.pid}/fd").iterdir())),
+                    disk_bytes=disk_bytes, fds=len(list(Path(f"/proc/{player.pid}/fd").iterdir())),
                     cpu=round(100*(ticks-cpu)/max(elapsed, .01), 2), connections=len(connections))
             if elapsed >= args.seconds:
                 break
-    assert checks and not pending and not hidden
+    assert checks and not pending and not hidden and not verify_live
     listening = elapsed - (20 if args.live_only else 0)
     assert played >= .94*listening-5 and received >= .94*elapsed-5
     assert len(connections) >= max(1, int(elapsed/(args.drop+5)))
     command("Stop")
     sp.run(["swaymsg", f"[pid={player.pid}] kill"], check=True, stdout=sp.DEVNULL)
     assert player.wait(timeout=12) == 0
-    log(passed=True, duration=round(elapsed, 1), checks=checks, peak_rss=round(peak, 1),
+    log(passed=True, duration=round(elapsed, 1), checks=checks, oldest_checks=deep, peak_rss=round(peak, 1),
         connections=len(connections), rendered=round(played, 1))
 
 
