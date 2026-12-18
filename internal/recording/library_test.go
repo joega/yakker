@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -227,5 +228,70 @@ func TestInterruptedLibraryRestoreUsesCommittedRecordingIndex(t *testing.T) {
 				t.Fatalf("interrupted restore recovered the wrong bookmark: %+v", snapshot)
 			}
 		})
+	}
+}
+
+func TestEditClipTitleAndRelinkAtomically(t *testing.T) {
+	m, _, _ := metadataFixture(t)
+	dir := t.TempDir()
+	original := filepath.Join(dir, "quote.opus")
+	moved := filepath.Join(dir, "moved.opus")
+	wrong := filepath.Join(dir, "wrong.opus")
+	for path, audio := range map[string]string{original: "clip audio", wrong: "fake audio"} {
+		if err := os.WriteFile(path, []byte(audio), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.AddClip(Clip{Title: "Quote", Path: original, DurationSeconds: 4, StationName: "Station",
+		SourceRecordingID: "saved", SourceTitle: "Show", SourceStart: 16}); err != nil {
+		t.Fatal(err)
+	}
+	s := m.Snapshot()
+	id := s.Clips[0].ID
+	want, err := m.ClipPath(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := func(title, path string) error {
+		_, err := m.Request(Request{Action: "editClip", Revision: s.Revision, ID: id, Path: path,
+			Clip: &Clip{Title: title, Path: wrong, SourceTitle: "ignore"}})
+		return err
+	}
+	for _, bad := range []string{" ", "bad\nname", strings.Repeat("é", 129)} {
+		if err := edit(bad, ""); err == nil {
+			t.Fatalf("accepted title %q", bad)
+		}
+	}
+	if err := os.Rename(original, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := edit("Changed", wrong); !errors.Is(err, errClipMismatch) || m.Snapshot().Clips[0].Title != want.Title {
+		t.Fatal("bad replacement changed the title", err)
+	}
+	if err := edit("  Café 電台  ", ""); err != nil {
+		t.Fatal(err)
+	}
+	s.Revision--
+	if err := edit("Stale", ""); err == nil {
+		t.Fatal("accepted stale revision")
+	}
+	s = m.Snapshot()
+	if s.Clips[0].Title != "Café 電台" || s.Clips[0].Playable {
+		t.Fatal("bad missing clip", s.Clips)
+	}
+	if err := edit("Reconnected", moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(m.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	want.Title, want.Path = "Reconnected", moved
+	if got, err := reopened.ClipPath(id); err != nil || got != want {
+		t.Fatalf("unexpected persisted edit: %+v %v", got, err)
 	}
 }

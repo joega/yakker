@@ -105,6 +105,11 @@ func (m *Manager) Request(req Request) (Reply, error) {
 		var err error
 		reply.Clip, err = m.ClipPath(req.ID)
 		return reply, err
+	case "editClip":
+		if req.Clip == nil {
+			return reply, errors.New("Missing clip title")
+		}
+		return reply, m.editClip(req.Revision, req.ID, &req.Clip.Title, req.Path)
 	case "locateClip":
 		return reply, m.LocateClip(req.Revision, req.ID, req.Path)
 	case "removeClip":
