@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gioui.org/op/paint"
+	"golang.org/x/image/draw"
 )
 
 //go:embed station-art/*.png
@@ -20,7 +21,6 @@ var artwork embed.FS
 
 type identity struct {
 	ID, Subtitle, Artwork, ArtworkBackground, Country, Category string
-	logo                                                        paint.ImageOp
 }
 
 func identities() map[string]*identity {
@@ -34,17 +34,76 @@ func identities() map[string]*identity {
 	}
 	return result
 }
-func (a *identity) image() paint.ImageOp {
-	if a.logo.Size().X == 0 {
-		f, err := artwork.Open("station-art/" + filepath.Base(a.Artwork) + ".png")
-		if err == nil {
-			defer f.Close()
-			if img, _, err := image.Decode(f); err == nil {
-				a.logo = paint.NewImageOp(img)
-			}
-		}
+
+// List artwork is at most 42dp. Allow some headroom at 2x, and keep the
+// original staged image for denser displays and the larger player artwork.
+const listArtPixels = 96
+
+type artCache struct {
+	active  *identity
+	player  paint.ImageOp
+	list    map[*identity]paint.ImageOp
+	highDPI bool
+}
+
+func (c *artCache) playerImage(a *identity) paint.ImageOp {
+	if a == c.active {
+		return c.player
 	}
-	return a.logo
+	c.active = a
+	c.player = paint.ImageOp{}
+	if c.highDPI {
+		c.player = c.list[a]
+	}
+	if a != nil && c.player.Size().X == 0 {
+		c.player = a.image(0)
+	}
+	return c.player
+}
+
+func (c *artCache) listImage(a *identity, highDPI bool) paint.ImageOp {
+	if c.highDPI != highDPI {
+		c.highDPI = highDPI
+		c.list = nil
+	}
+	if a == nil {
+		return paint.ImageOp{}
+	}
+	if a == c.active {
+		return c.player
+	}
+	if logo, ok := c.list[a]; ok {
+		return logo
+	}
+	if c.list == nil {
+		c.list = make(map[*identity]paint.ImageOp)
+	}
+	limit := listArtPixels
+	if highDPI {
+		limit = 0
+	}
+	logo := a.image(limit)
+	c.list[a] = logo
+	return logo
+}
+
+func (a *identity) image(limit int) paint.ImageOp {
+	f, err := artwork.Open("station-art/" + filepath.Base(a.Artwork) + ".png")
+	if err != nil {
+		return paint.ImageOp{}
+	}
+	defer f.Close()
+	img, _, err := image.Decode(f)
+	if err != nil {
+		return paint.ImageOp{}
+	}
+	size := img.Bounds().Size()
+	if longest := max(size.X, size.Y); limit > 0 && longest > limit {
+		scaled := image.NewRGBA(image.Rect(0, 0, max(1, size.X*limit/longest), max(1, size.Y*limit/longest)))
+		draw.ApproxBiLinear.Scale(scaled, scaled.Bounds(), img, img.Bounds(), draw.Src, nil)
+		img = scaled
+	}
+	return paint.NewImageOp(img)
 }
 
 type ink = color.NRGBA
@@ -76,6 +135,7 @@ var night = palette{hex("#10141e"), hex("#f3f5ff"), hex("#7ce4c5"), hex("#ff7a83
 var day = palette{hex("#f5f6f9"), hex("#202333"), hex("#006758"), hex("#ba2639")}
 
 type skin struct {
+	artCache
 	palette
 	mode      int
 	automatic palette

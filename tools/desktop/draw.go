@@ -88,6 +88,12 @@ func (p *panel) symbol(g C, id, name string, x, y, n, size int, c ink, data []by
 	p.hit(g, id, name, x, y, n, n, n/2, fn, func(g C) { p.icon(g, (n-size)/2, (n-size)/2, size, c, data) })
 }
 func (p *panel) art(g C, id string, x, y, n int) {
+	p.drawArt(g, id, x, y, n, p.playerImage(p.ids[id]))
+}
+func (p *panel) listArt(g C, id string, x, y, n int) {
+	p.drawArt(g, id, x, y, n, p.listImage(p.ids[id], g.Metric.PxPerDp > 2))
+}
+func (p *panel) drawArt(g C, id string, x, y, n int, logo paint.ImageOp) {
 	a := p.ids[id]
 	bg := hex("#1b2130")
 	if a != nil && hex(a.ArtworkBackground).A != 0 {
@@ -97,7 +103,7 @@ func (p *panel) art(g C, id string, x, y, n int) {
 		r := max(7, n/7)
 		defer clip.UniformRRect(image.Rectangle{Max: g.Constraints.Max}, px(g, r)).Push(g.Ops).Pop()
 		paint.Fill(g.Ops, bg)
-		if a == nil || a.image().Size().X == 0 {
+		if logo.Size().X == 0 {
 			p.icon(g, n/4, n/4, n/2, night.accent, icons.AVRadio)
 			return
 		}
@@ -106,7 +112,7 @@ func (p *panel) art(g C, id string, x, y, n int) {
 			pad = n / 12
 		}
 		at(g, pad, pad, n-2*pad, n-2*pad, func(g C) {
-			widget.Image{Src: a.image(), Fit: widget.Contain, Position: layout.Center}.Layout(g)
+			widget.Image{Src: logo, Fit: widget.Contain, Position: layout.Center}.Layout(g)
 		})
 	})
 }

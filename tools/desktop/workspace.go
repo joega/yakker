@@ -84,7 +84,7 @@ func (p *panel) browser(g C) {
 					p.icon(g, span-29, 21, 20, p.accent, icons.AVEqualizer)
 					textWidth -= 22
 				}
-				p.art(g, st.ID, 10, 10, 42)
+				p.listArt(g, st.ID, 10, 10, 42)
 				p.label(g, 64, 9, textWidth, 22, 14, p.fg, true, st.Name)
 				if a := p.ids[st.ID]; a != nil {
 					p.label(g, 64, 32, textWidth, 20, 12, p.sub, false, a.Subtitle)
@@ -197,7 +197,7 @@ func (p *panel) lazyRows(g C, y, count int, empty string, row func(int) entry) {
 			}
 			left := 4
 			if r.station != "" {
-				p.art(g, r.station, 4, 8, 38)
+				p.listArt(g, r.station, 4, 8, 38)
 				left = 53
 			}
 			p.label(g, left, 4, x-left-6, 23, 14, p.fg, true, r.title)
