@@ -20,11 +20,18 @@ def main(archive, fixture):
     os.environ["YAKKER_MP3"] = subprocess.check_output(
         ["winepath", "-w", fixture.resolve()], text=True, timeout=60).strip()
     for suite in ("desktop", "engine", "recording"):
-        log = subprocess.run(["wine", folder / (suite + ".test.exe"), "-test.v", "-test.timeout=3m"],
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=210)
-        print(log.stdout, flush=True)
-        log.check_returncode()
-        if suite == "desktop" and "--- PASS: TestWindowsLivePlayer" not in log.stdout:
+        # Explorer can keep inherited pipe handles open after the test
+        # completes. Wait on the test process and read its log directly.
+        with tempfile.TemporaryFile(mode="w+t", errors="replace") as log:
+            try:
+                run = subprocess.run(["wine", folder / (suite + ".test.exe"), "-test.v", "-test.timeout=3m"],
+                                     stdout=log, stderr=log, timeout=210)
+            finally:
+                log.seek(0)
+                output = log.read()
+                print(output, flush=True)
+        run.check_returncode()
+        if suite == "desktop" and "--- PASS: TestWindowsLivePlayer" not in output:
             raise RuntimeError("loopback test did not run")
 
     with tempfile.TemporaryDirectory(dir=folder) as work, zipfile.ZipFile(archive) as package:
