@@ -74,30 +74,7 @@ func TestDesktopSession(t *testing.T) {
 // Set YAKKER_MP3 to a 128 kb/s MP3 file to exercise the full capture path.
 func TestDesktopRadio(t *testing.T) {
 	requireRecorder(t)
-	path := os.Getenv("YAKKER_MP3")
-	if path == "" {
-		t.Skip("provide YAKKER_MP3 for loopback capture")
-	}
-	audio, err := os.ReadFile(path)
-	if err != nil || len(audio) < 1600 {
-		t.Fatal("bad fixture", err)
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "audio/mpeg")
-		for {
-			for offset := 0; offset < len(audio); offset += 1600 {
-				if _, err := w.Write(audio[offset:min(offset+1600, len(audio))]); err != nil {
-					return
-				}
-				w.(http.Flusher).Flush()
-				select {
-				case <-r.Context().Done():
-					return
-				case <-time.After(100 * time.Millisecond):
-				}
-			}
-		}
-	}))
+	server := desktopRadioFixture(t)
 	defer server.Close()
 	list := []station{{"radio", "Radio", server.URL + "/live.mp3"}, {"other", "Other", server.URL + "/other.mp3"}}
 	base := t.TempDir()
@@ -165,4 +142,33 @@ func TestDesktopRadio(t *testing.T) {
 	if s.read().title != "Other" {
 		t.Fatal(s.read())
 	}
+}
+
+func desktopRadioFixture(t *testing.T) *httptest.Server {
+	t.Helper()
+	path := os.Getenv("YAKKER_MP3")
+	if path == "" {
+		t.Skip("provide YAKKER_MP3 for loopback capture")
+	}
+	audio, err := os.ReadFile(path)
+	if err != nil || len(audio) < 1600 {
+		t.Fatal("bad fixture", err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		for {
+			for offset := 0; offset < len(audio); offset += 1600 {
+				if _, err := w.Write(audio[offset:min(offset+1600, len(audio))]); err != nil {
+					return
+				}
+				w.(http.Flusher).Flush()
+				select {
+				case <-r.Context().Done():
+					return
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+		}
+	}))
+	return server
 }

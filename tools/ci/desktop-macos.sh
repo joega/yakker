@@ -24,7 +24,7 @@ export CGO_ENABLED=1 YAKKER_MP3="$out/tone.mp3"
 export CGO_CPPFLAGS="-I$stage/include -I$prefix/include -I$prefix/include/opus"
 export CGO_LDFLAGS="-L$prefix/lib"
 tags='gio netgo osusergo novulkan'
-version=2.0.0-rc.5+phase5i
+version=2.0.0-rc.5+phase6b
 app=$out/Yakker.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 exe=$app/Contents/MacOS/Yakker
@@ -42,7 +42,7 @@ with (pathlib.Path(sys.argv[1]) / "Contents/Info.plist").open("wb") as f:
     plistlib.dump(dict(CFBundleExecutable="Yakker", CFBundleName="Yakker",
                        CFBundleIdentifier="io.github.joega.Yakker", CFBundlePackageType="APPL",
                        CFBundleShortVersionString=sys.argv[2].split("-")[0],
-                       CFBundleVersion="5", NSHighResolutionCapable=True), f)
+                       CFBundleVersion="6", NSHighResolutionCapable=True), f)
 PY
 plutil -lint "$app/Contents/Info.plist"
 [[ $(lipo -archs "$exe") == "$cpu" ]]
@@ -57,8 +57,11 @@ ditto -x -k "$out/artifacts/$name" "$unpacked"
 codesign --verify --strict --verbose "$unpacked/Yakker.app"
 binary=$unpacked/Yakker.app/Contents/MacOS/Yakker
 [[ $("$binary" -version) == "Yakker $version" ]]
+export YAKKER_MAC_EXE="$binary" YAKKER_MAC_DIALOG_QA=1
 go test -count=1 -timeout 6m -v ./internal/recording
 (cd tools/go-player && go test -count=1 -timeout 6m -v -tags "$tags" ./engine)
 (cd "$stage" && go test -count=1 -timeout 6m -v -tags "$tags" .) | tee "$out/logs/desktop.txt"
-grep -F -- '--- PASS: TestDesktopRadio ' "$out/logs/desktop.txt"
+for test in TestDesktopRadio TestListeningRestart TestListeningInvalidFile TestListeningLegacyAndBounds TestListeningCustomStation TestMacDialogPaths TestMacDialogCancellation TestMacPackagedSession TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip; do
+    grep -F -- "--- PASS: $test " "$out/logs/desktop.txt"
+done
 python3 tools/ci/desktop-smoke.py "$binary"
