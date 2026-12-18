@@ -49,7 +49,7 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## Desktop beta channel
+## Desktop beta channel in 1.11.2
 
 On Linux x86-64, choose **Settings → Listening → App updates → Enable beta → Check beta**.
 Confirm **Install Desktop beta** and optionally **Copy listening settings**.
@@ -155,8 +155,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.11.1-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.11.1-linux-amd64.tar.gz
+sha256sum -c yakker-1.11.2-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.11.2-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -167,7 +167,7 @@ ARM64 is cross-built; playback on physical ARM64 hardware remains unverified.
 ### From source
 
 ```sh
-git clone --branch v1.11.1 https://github.com/joega/yakker.git
+git clone --branch v1.11.2 https://github.com/joega/yakker.git
 cd yakker
 make build
 ./yakker install
