@@ -39,24 +39,7 @@ mkdir -p "$app/usr/share/omarchy/plugins"
 cp -R "$src/io.github.joega.yakker-gio" "$app/usr/share/omarchy/plugins/"
 cp "$repo/assets/README.md" "$licenses/station-artwork.md"
 cp "$repo/LICENSE" "$licenses/LICENSE"
-go list -deps -tags 'netgo osusergo novulkan gio' -f '{{with .Module}}{{.Path}}|{{.Version}}|{{.Dir}}{{end}}' . | sort -u > "$tmp/modules"
-{
-    cat "$(go env GOROOT)/LICENSE"
-    while IFS='|' read -r module version dir;do
-        case "$module" in ""|github.com/joega/yakker*) continue;; esac
-        printf '\n%s %s\n' "$module" "$version"
-        if [[ -f "$dir/LICENSE" ]];then cat "$dir/LICENSE";else cat "$dir/COPYING";fi
-        case "$module" in
-            github.com/gen2brain/malgo) sed -n '/^This software is available as a choice/,$p' "$dir/miniaudio.h";;
-            golang.org/x/exp/shiny) cat "$dir/materialdesign/icons/LICENSE";;
-        esac
-    done < "$tmp/modules"
-    printf '\nAAC tables from miniaac 1.0.1 (0BSD) and oxideav-aac (MIT, Karpelès Lab Inc.).\n'
-    for lib in opus-1.5.2 libopusenc-0.2.1;do
-        printf '\n%s\n' "$lib"
-        cat "$repo/build/go-player/$lib/COPYING"
-    done
-} > "$licenses/THIRD-PARTY.txt"
+bash "$src/notices.sh" > "$licenses/THIRD-PARTY.txt"
 readelf -d yakker-gio | grep NEEDED > "$licenses/host-libraries.txt"
 glibc=$(readelf --version-info yakker-gio | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)
 echo "Highest imported symbol version: $glibc" | tee -a "$licenses/host-libraries.txt"
