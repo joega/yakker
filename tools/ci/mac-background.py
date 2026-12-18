@@ -108,7 +108,7 @@ def check_recording(data):
         raise RuntimeError(f"expected one background recording, got {len(rows)}")
     item = rows[0]
     path = Path(item["folder"]) / item["filename"]
-    if (item["status"] not in ("complete", "partial") or item["durationSeconds"] < 4
+    if (item["status"] not in ("complete", "partial") or item["durationSeconds"] < 27
             or path.suffix != ".opus" or path.stat().st_size != item["bytes"]):
         raise RuntimeError(f"unfinished background recording: {item}")
     with path.open("rb") as f:
