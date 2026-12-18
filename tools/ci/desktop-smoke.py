@@ -113,7 +113,9 @@ runs = [(None, candidate)]
 if len(sys.argv) == 3:
     # ABBA balances drift during the run. Start each process with fresh settings.
     pair = [("baseline", Path(sys.argv[2]).resolve()), ("candidate", candidate)]
-    runs = pair + pair[::-1]
+    # Reverse the comparison in a second block to give both versions
+    # the first cold launch and the last warm launch. Keep the raw trials.
+    runs = pair + pair[::-1] + pair[::-1] + pair
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Station) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
