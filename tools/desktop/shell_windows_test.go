@@ -114,7 +114,21 @@ func TestWindowsPlayerShell(t *testing.T)   { runWindowsShell(t, "manual") }
 func TestWindowsScheduledTray(t *testing.T) { runWindowsShell(t, "scheduled") }
 
 func TestWindowsTrayOnly(t *testing.T) { runWindowsShell(t, "play") }
+func TestWindowsEndurance(t *testing.T) {
+	if os.Getenv("YAKKER_WINDOWS_SOAK") == "" {
+		t.Skip("set YAKKER_WINDOWS_SOAK to a duration, e.g. 35m")
+	}
+	runWindowsShell(t, "soak")
+}
 func runWindowsShell(t *testing.T, mode string) {
+	var soak time.Duration
+	if mode == "soak" {
+		var err error
+		soak, err = time.ParseDuration(os.Getenv("YAKKER_WINDOWS_SOAK"))
+		if err != nil || soak < time.Minute || soak > 11*time.Hour {
+			t.Fatal("expected 1m to 11h")
+		}
+	}
 	scheduled := mode == "scheduled"
 	exe := os.Getenv("YAKKER_QA_EXE")
 	if exe == "" {
@@ -126,10 +140,16 @@ func runWindowsShell(t *testing.T, mode string) {
 	}
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests.Add(1)
+		request := requests.Add(1)
+		start := time.Now()
 		w.Header().Set("Content-Type", "audio/mpeg")
 		for {
 			for i := 0; i < len(audio); i += 1600 {
+				// The second connection belongs to the recorder. Interrupt playback
+				// repeatedly while the independent capture continues.
+				if soak > 0 && request != 2 && time.Since(start) >= min(5*time.Minute, soak/3) {
+					return
+				}
 				chunk := audio[i:min(i+1600, len(audio))]
 				if _, err := w.Write(chunk); err != nil {
 					return
@@ -149,7 +169,7 @@ func runWindowsShell(t *testing.T, mode string) {
 	// the -data argument in both Wine processes, independent of Wine's PPID.
 	t.Logf("tray_case=%s", filepath.Base(filepath.Dir(base)))
 	args := []string{"-data", base, "-null", "-stream", server.URL + "/radio.mp3"}
-	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), soak+120*time.Second)
 	defer cancel()
 	list := []station{{"fixture", "Test stream", server.URL + "/radio.mp3"}}
 	if scheduled {
@@ -168,11 +188,27 @@ func runWindowsShell(t *testing.T, mode string) {
 		args = append(args, "-background")
 	}
 	var output bytes.Buffer
+	if soak > 0 {
+		args = append(args, "-diagnostics")
+		r, _, e := desktopRecorder(ctx, base, list, list[0])
+		if e != nil {
+			t.Fatal(e)
+		}
+		panel := &panel{session: &session{r: r, dataDir: filepath.Join(base, "yakker-go")}}
+		if e = panel.loadPreferences(); e != nil {
+			t.Fatal(e)
+		}
+		panel.Minutes = int(soak.Minutes()) + 3
+		if e = panel.savePreferences(); e != nil {
+			t.Fatal(e)
+		}
+		r.close()
+	}
 	if mode == "play" {
 		args = append(args, "-background", "-diagnostics")
 	}
 	player := exec.CommandContext(ctx, exe, args...)
-	if mode == "play" {
+	if mode == "play" || soak > 0 {
 		player.Stdout = &output
 	}
 	player.Stderr = os.Stderr
@@ -355,7 +391,9 @@ func runWindowsShell(t *testing.T, mode string) {
 		if requests.Load() != 1 {
 			t.Fatal("stream restarted on restore")
 		}
-		post(hwnd, 0x319, hwnd, 13<<16) // APPCOMMAND_MEDIA_STOP
+		if soak == 0 {
+			post(hwnd, 0x319, hwnd, 13<<16)
+		} // APPCOMMAND_MEDIA_STOP
 		time.Sleep(time.Second)
 		before := requests.Load()
 		post(tray, 0x111, 7, 0) // Record or stop the selected station
@@ -383,6 +421,34 @@ func runWindowsShell(t *testing.T, mode string) {
 	first := size("partial")
 	sample("tray recording", false)
 	wait("growing hidden recording", func() bool { return size("partial") > first })
+	if soak > 0 {
+		start := time.Now()
+		for i := 1; time.Since(start) < soak; i++ {
+			until := start.Add(min(soak, time.Duration(i)*time.Minute))
+			select {
+			case <-done:
+				t.Fatal("owner exited during endurance")
+			case <-time.After(time.Until(until)):
+			}
+			current := size("partial")
+			if current <= first || !hidden() {
+				t.Fatal("capture stalled or unexpected window", current)
+			}
+			first = current
+			t.Logf("elapsed=%s requests=%d recorded_bytes=%d", time.Since(start).Round(time.Second), requests.Load(), current)
+			if time.Since(start) >= soak {
+				break
+			}
+			post(tray, 0x111, 1, 0)
+			wait("soak restore", visible)
+			time.Sleep(time.Second)
+			post(hwnd, 0x10, 0, 0)
+			wait("soak GUI release", hidden)
+			if i%5 == 0 {
+				sample("endurance", false)
+			}
+		}
+	}
 	if err := exec.CommandContext(ctx, exe, args...).Run(); err != nil {
 		t.Fatal("second launch", err)
 	}
@@ -408,6 +474,22 @@ func runWindowsShell(t *testing.T, mode string) {
 	saved := r.manager.Snapshot().Recordings
 	if len(saved) != 1 || !saved[0].Playable || saved[0].DurationSeconds < 4 {
 		t.Fatal("missing saved audio", saved)
+	}
+	if soak > 0 {
+		var rendered, received int64
+		for _, line := range strings.Split(output.String(), "\n") {
+			var end, cursor, n int64
+			if _, e := fmt.Sscanf(line, "frames %d %d %d", &end, &cursor, &n); e == nil {
+				if n < rendered || n-rendered > 8*sampleRate {
+					t.Fatal("frame counter discontinuity", rendered, n)
+				}
+				rendered, received = n, end
+			}
+		}
+		t.Logf("received=%d rendered=%d requests=%d", received, rendered, requests.Load())
+		if requests.Load() < 3 || rendered < int64(soak.Seconds()*sampleRate*.9) || saved[0].DurationSeconds < soak.Seconds()*.9 {
+			t.Fatal("insufficient playback, recovery or recording")
+		}
 	}
 	t.Logf("reopened %.2fs recording (%d bytes)", saved[0].DurationSeconds, saved[0].Bytes)
 }
