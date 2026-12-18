@@ -72,7 +72,10 @@ func sampleWindowsPlayer(t *testing.T, process windows.Handle, phase string) {
 
 // Run only with a disposable library and local audio. Address the launched
 // process's own HWNDs, even if another player is running on the same desktop.
-func TestWindowsPlayerShell(t *testing.T) {
+func TestWindowsPlayerShell(t *testing.T)   { runWindowsShell(t, false) }
+func TestWindowsScheduledTray(t *testing.T) { runWindowsShell(t, true) }
+
+func runWindowsShell(t *testing.T, scheduled bool) {
 	exe := os.Getenv("YAKKER_QA_EXE")
 	if exe == "" {
 		t.Skip("set YAKKER_QA_EXE to the packaged player")
@@ -105,6 +108,22 @@ func TestWindowsPlayerShell(t *testing.T) {
 	args := []string{"-data", base, "-null", "-stream", server.URL + "/radio.mp3"}
 	ctx, cancel := context.WithTimeout(t.Context(), 85*time.Second)
 	defer cancel()
+	list := []station{{"fixture", "Test stream", server.URL + "/radio.mp3"}}
+	if scheduled {
+		r, _, err := desktopRecorder(ctx, base, list, list[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().UTC().Truncate(time.Second).Add(9 * time.Second)
+		start := at.Truncate(time.Minute).Add(time.Minute)
+		rule := recording.Schedule{Kind: "once", Date: start.Format(time.DateOnly), StationID: "fixture", StationName: "Test stream", StreamURL: server.URL + "/radio.mp3", Label: "Tray test", StartTime: start.Format("15:04"), EndTime: start.Add(time.Minute).Format("15:04"), Timezone: "UTC", Enabled: true, PreRollSeconds: int(start.Sub(at) / time.Second)}
+		err = r.manager.UpsertSchedule(r.manager.Snapshot().Revision, rule)
+		r.close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		args = append(args, "-background")
+	}
 	player := exec.CommandContext(ctx, exe, args...)
 	player.Stderr = os.Stderr
 	if err := player.Start(); err != nil {
@@ -159,22 +178,31 @@ func TestWindowsPlayerShell(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wait("visible", visible)
-	time.Sleep(time.Second)
-	sampleWindowsPlayer(t, handle, "idle")
-	post(hwnd, 0x319, hwnd, 14<<16) // APPCOMMAND_MEDIA_PLAY_PAUSE
-	wait("focused playback", func() bool { return requests.Load() > 0 })
-	sampleWindowsPlayer(t, handle, "playing")
-	post(tray, 0x111, 2, 0)
-	wait("hide", hidden)
-	sampleWindowsPlayer(t, handle, "tray playback")
-	post(tray, 0x111, 1, 0)
-	wait("restore", visible)
-	post(hwnd, 0x319, hwnd, 13<<16) // APPCOMMAND_MEDIA_STOP
-	time.Sleep(time.Second)
-	before := requests.Load()
-	post(tray, 0x111, 7, 0) // Record or stop the selected station
-	wait("recording", func() bool { return requests.Load() > before })
+	if scheduled {
+		wait("background launch", hidden)
+		time.Sleep(time.Second)
+		if requests.Load() != 0 || visible() {
+			t.Fatal("expected hidden, idle scheduler")
+		}
+		wait("scheduled start", func() bool { return requests.Load() > 0 })
+	} else {
+		wait("visible", visible)
+		time.Sleep(time.Second)
+		sampleWindowsPlayer(t, handle, "idle")
+		post(hwnd, 0x319, hwnd, 14<<16) // APPCOMMAND_MEDIA_PLAY_PAUSE
+		wait("focused playback", func() bool { return requests.Load() > 0 })
+		sampleWindowsPlayer(t, handle, "playing")
+		post(tray, 0x111, 2, 0)
+		wait("hide", hidden)
+		sampleWindowsPlayer(t, handle, "tray playback")
+		post(tray, 0x111, 1, 0)
+		wait("restore", visible)
+		post(hwnd, 0x319, hwnd, 13<<16) // APPCOMMAND_MEDIA_STOP
+		time.Sleep(time.Second)
+		before := requests.Load()
+		post(tray, 0x111, 7, 0) // Record or stop the selected station
+		wait("recording", func() bool { return requests.Load() > before })
+	}
 	folder := filepath.Join(base, "yakker-go", "audio")
 	size := func(ext string) int64 {
 		files, _ := filepath.Glob(filepath.Join(folder, "*."+ext))
@@ -188,7 +216,11 @@ func TestWindowsPlayerShell(t *testing.T) {
 		return stat.Size()
 	}
 	wait("first page", func() bool { return size("partial") > 0 })
-	post(hwnd, 0x10, 0, 0)
+	if !scheduled {
+		post(hwnd, 0x10, 0, 0)
+	} else if visible() {
+		t.Fatal("schedule raised window")
+	}
 	wait("close to tray during capture", hidden)
 	first := size("partial")
 	sampleWindowsPlayer(t, handle, "tray recording")
@@ -209,7 +241,7 @@ func TestWindowsPlayerShell(t *testing.T) {
 	if !player.ProcessState.Success() {
 		t.Fatal(player.ProcessState)
 	}
-	list := []station{{"fixture", "Test stream", server.URL + "/radio.mp3"}}
+
 	r, _, err := desktopRecorder(ctx, base, list, list[0])
 	if err != nil {
 		t.Fatal(err)
