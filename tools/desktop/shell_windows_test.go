@@ -41,16 +41,48 @@ func TestWindowsClosePolicy(t *testing.T) {
 	}
 }
 
-// Use the OS counters of the player process alone, excluding the test driver.
-func sampleWindowsPlayer(t *testing.T, process windows.Handle, phase string) {
+// Identify only GUI children spawned by this library owner. Phase 5E
+// hosts the window itself, so it returns zero children throughout the test.
+func windowsGUIChild(t *testing.T, owner uint32, exe string) uint32 {
+	t.Helper()
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(snapshot)
+	var proc windows.ProcessEntry32
+	proc.Size = uint32(unsafe.Sizeof(proc))
+	var gui uint32
+	for err = windows.Process32First(snapshot, &proc); err == nil; err = windows.Process32Next(snapshot, &proc) {
+		if proc.ParentProcessID == owner && strings.EqualFold(windows.UTF16ToString(proc.ExeFile[:]), filepath.Base(exe)) {
+			if gui != 0 {
+				t.Fatalf("multiple GUI children of %d: %d and %d", owner, gui, proc.ProcessID)
+			}
+			gui = proc.ProcessID
+		}
+	}
+	if err != windows.ERROR_NO_MORE_FILES {
+		t.Fatal(err)
+	}
+	return gui
+}
+
+// Sum owner and GUI counters, excluding the driver. As with RSS, summing
+// working sets counts shared pages in both processes. Also log private bytes.
+func sampleWindowsPlayer(t *testing.T, phase string, handles ...windows.Handle) {
 	t.Helper()
 	cpu := func() uint64 {
-		var a, b, k, u windows.Filetime
-		if err := windows.GetProcessTimes(process, &a, &b, &k, &u); err != nil {
-			t.Fatal(err)
+		var sum uint64
+		for _, process := range handles {
+			var a, b, k, u windows.Filetime
+			if err := windows.GetProcessTimes(process, &a, &b, &k, &u); err != nil {
+				t.Fatal(err)
+			}
+			sum += (uint64(k.HighDateTime)<<32 | uint64(k.LowDateTime)) + (uint64(u.HighDateTime)<<32 | uint64(u.LowDateTime))
 		}
-		return (uint64(k.HighDateTime)<<32 | uint64(k.LowDateTime)) + (uint64(u.HighDateTime)<<32 | uint64(u.LowDateTime))
+		return sum
 	}
+	t.Logf("tray_sample=%d", len(handles))
 	start := time.Now()
 	before := cpu()
 	var counters struct {
@@ -59,18 +91,21 @@ func sampleWindowsPlayer(t *testing.T, process windows.Handle, phase string) {
 	}
 	counters.Size = uint32(unsafe.Sizeof(counters))
 	mem := windows.NewLazySystemDLL("psapi.dll").NewProc("GetProcessMemoryInfo")
-	var total uint64
+	var total, private uint64
 	const samples = 20
 	for range samples {
 		time.Sleep(200 * time.Millisecond)
-		ok, _, err := mem.Call(uintptr(process), uintptr(unsafe.Pointer(&counters)), uintptr(counters.Size))
-		if ok == 0 {
-			t.Fatal(err)
+		for _, process := range handles {
+			ok, _, err := mem.Call(uintptr(process), uintptr(unsafe.Pointer(&counters)), uintptr(counters.Size))
+			if ok == 0 {
+				t.Fatal(err)
+			}
+			total += uint64(counters.WorkingSet)
+			private += uint64(counters.Private)
 		}
-		total += uint64(counters.WorkingSet)
 	}
 	load := float64(cpu()-before) / 1e5 / time.Since(start).Seconds()
-	t.Logf("%s working_set_mib=%.2f private_mib=%.2f cpu_one_core=%.2f%%", phase, float64(total)/samples/(1<<20), float64(counters.Private)/(1<<20), load)
+	t.Logf("%s processes=%d working_set_mib=%.2f private_mib=%.2f cpu_one_core=%.2f%%", phase, len(handles), float64(total)/samples/(1<<20), float64(private)/samples/(1<<20), load)
 }
 
 // Run only with a disposable library and local audio. Address the launched
@@ -110,8 +145,11 @@ func runWindowsShell(t *testing.T, mode string) {
 	}))
 	defer server.Close()
 	base := t.TempDir()
+	// Pass the case-specific directory name to the Linux sampler. It matches
+	// the -data argument in both Wine processes, independent of Wine's PPID.
+	t.Logf("tray_case=%s", filepath.Base(filepath.Dir(base)))
 	args := []string{"-data", base, "-null", "-stream", server.URL + "/radio.mp3"}
-	ctx, cancel := context.WithTimeout(t.Context(), 85*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 	list := []station{{"fixture", "Test stream", server.URL + "/radio.mp3"}}
 	if scheduled {
@@ -165,23 +203,32 @@ func runWindowsShell(t *testing.T, mode string) {
 		}
 	}
 	var hwnd, tray uintptr
+	var child, windowPID uint32
 	title := playerUser32.NewProc("GetWindowTextW")
 	enum := windows.NewCallback(func(h, unused uintptr) uintptr {
 		var owner uint32
 		windows.GetWindowThreadProcessId(windows.HWND(h), &owner)
-		if owner == pid {
+		if owner == pid || (child != 0 && owner == child) {
 			var buf [64]uint16
 			title.Call(h, uintptr(unsafe.Pointer(&buf[0])), 64)
 			switch windows.UTF16ToString(buf[:]) {
 			case "Yakker":
-				hwnd = h
+				hwnd, windowPID = h, owner
 			case "Yakker tray":
-				tray = h
+				if owner == pid {
+					tray = h
+				}
 			}
 		}
 		return 1
 	})
-	scan := func() { hwnd, tray = 0, 0; windows.EnumWindows(enum, nil) }
+	scan := func() {
+		child = windowsGUIChild(t, pid, exe)
+		hwnd, tray, windowPID = 0, 0, 0
+		if err := windows.EnumWindows(enum, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 	wait("tray", func() bool { scan(); return tray != 0 })
 	visible := func() bool {
 		scan()
@@ -189,9 +236,34 @@ func runWindowsShell(t *testing.T, mode string) {
 			return false
 		}
 		v, _, _ := playerUser32.NewProc("IsWindowVisible").Call(hwnd)
+		if v != 0 && windowPID == pid && os.Getenv("YAKKER_QA_SPLIT") == "1" {
+			t.Fatal("expected a separate GUI process")
+		}
 		return v != 0
 	}
-	hidden := func() bool { return !visible() }
+	// A disappearing HWND alone is insufficient. The process must have
+	// exited before tray sampling or a subsequent restore request.
+	hidden := func() bool { return !visible() && child == 0 }
+	sample := func(phase string, wantVisible bool) {
+		t.Helper()
+		if wantVisible && !visible() || !wantVisible && !hidden() {
+			t.Fatalf("unexpected window state before %s, gui=%d", phase, child)
+		}
+		handles := []windows.Handle{handle}
+		guiPID := child
+		if guiPID != 0 {
+			gui, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ, false, guiPID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer windows.CloseHandle(gui)
+			handles = append(handles, gui)
+		}
+		sampleWindowsPlayer(t, phase, handles...)
+		if visible() != wantVisible || child != guiPID {
+			t.Fatalf("window or process changed during %s", phase)
+		}
+	}
 	post := func(h, msg, w, l uintptr) {
 		t.Helper()
 		if r, _, err := playerPost.Call(h, msg, w, l); r == 0 {
@@ -204,7 +276,7 @@ func runWindowsShell(t *testing.T, mode string) {
 		post(tray, 0x111, 3, 0)
 		wait("tray play", func() bool { return requests.Load() > 0 })
 		time.Sleep(2 * time.Second)
-		sampleWindowsPlayer(t, handle, "direct tray playback")
+		sample("direct tray playback", false)
 		if visible() || requests.Load() != 1 {
 			t.Fatal("tray playback raised window or reconnected")
 		}
@@ -230,7 +302,7 @@ func runWindowsShell(t *testing.T, mode string) {
 	if scheduled {
 		wait("background launch", hidden)
 		time.Sleep(time.Second)
-		sampleWindowsPlayer(t, handle, "tray idle")
+		sample("tray idle", false)
 		if requests.Load() != 0 || visible() {
 			t.Fatal("expected hidden, idle scheduler")
 		}
@@ -238,13 +310,13 @@ func runWindowsShell(t *testing.T, mode string) {
 	} else {
 		wait("visible", visible)
 		time.Sleep(time.Second)
-		sampleWindowsPlayer(t, handle, "idle")
+		sample("idle", true)
 		post(hwnd, 0x319, hwnd, 14<<16) // APPCOMMAND_MEDIA_PLAY_PAUSE
 		wait("focused playback", func() bool { return requests.Load() > 0 })
-		sampleWindowsPlayer(t, handle, "playing")
+		sample("playing", true)
 		post(tray, 0x111, 2, 0)
 		wait("hide", hidden)
-		sampleWindowsPlayer(t, handle, "tray playback")
+		sample("tray playback", false)
 		if requests.Load() != 1 {
 			t.Fatal("playback reconnected during hide")
 		}
@@ -256,6 +328,29 @@ func runWindowsShell(t *testing.T, mode string) {
 			wait("hide again", hidden)
 			post(tray, 0x111, 1, 0)
 			wait("restore again", visible)
+		}
+		if os.Getenv("YAKKER_QA_GUI_CRASH") == "1" {
+			if child == 0 || windowPID != child {
+				t.Fatal("no owned GUI child to terminate")
+			}
+			// Only the disposable player's GUI may be terminated. Never kill the
+			// tray owner or a different instance sharing this desktop.
+			gui, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, child)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if windowsGUIChild(t, pid, exe) != child {
+				windows.CloseHandle(gui)
+				t.Fatal("GUI changed before termination")
+			}
+			err = windows.TerminateProcess(gui, 1)
+			windows.CloseHandle(gui)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wait("GUI process exit", hidden)
+			post(tray, 0x111, 1, 0)
+			wait("reopen after GUI crash", visible)
 		}
 		if requests.Load() != 1 {
 			t.Fatal("stream restarted on restore")
@@ -286,7 +381,7 @@ func runWindowsShell(t *testing.T, mode string) {
 	}
 	wait("close to tray during capture", hidden)
 	first := size("partial")
-	sampleWindowsPlayer(t, handle, "tray recording")
+	sample("tray recording", false)
 	wait("growing hidden recording", func() bool { return size("partial") > first })
 	if err := exec.CommandContext(ctx, exe, args...).Run(); err != nil {
 		t.Fatal("second launch", err)
