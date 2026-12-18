@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -193,10 +194,13 @@ func TestMetadataRetentionAndExportSafety(t *testing.T) {
 	for _, b := range m.Snapshot().Metadata.Backups {
 		p := filepath.Join(root, b.ID)
 		info, _ := os.Stat(p)
-		if info.Mode().Perm() != 0600 {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 			t.Fatal("public metadata backup")
 		}
-		raw, _ := os.ReadFile(p)
+		raw, err := ReadPrivateFile(p, metadataLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if _, _, err := decodeMetadata(raw); err != nil {
 			t.Fatal(err)
 		}
@@ -209,7 +213,12 @@ func TestMetadataRetentionAndExportSafety(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := filepath.Join(t.TempDir(), "export.json")
-	if err := os.Symlink(victim, link); err != nil {
+	makeLink := os.Symlink
+	// Windows developer mode or elevated privileges are required for symlinks.
+	if runtime.GOOS == "windows" {
+		makeLink = os.Link
+	}
+	if err := makeLink(victim, link); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.MetadataExport(link); err == nil {
@@ -267,7 +276,7 @@ func TestMetadataImportsLegacyIndexWithoutChecksumDowngrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacy := filepath.Join(t.TempDir(), "recordings.json")
-	if err = os.WriteFile(legacy, mustMetadataJSON(state), 0600); err != nil {
+	if err = ReplacePrivateFile(legacy, mustMetadataJSON(state)); err != nil {
 		t.Fatal(err)
 	}
 	if err = m.MetadataPreview(legacy, ""); err != nil {
@@ -284,7 +293,7 @@ func TestMetadataImportsLegacyIndexWithoutChecksumDowngrade(t *testing.T) {
 		t.Fatal("legacy restore left schedule enabled")
 	}
 	state.Version = 99
-	if err = os.WriteFile(legacy, mustMetadataJSON(state), 0600); err != nil {
+	if err = ReplacePrivateFile(legacy, mustMetadataJSON(state)); err != nil {
 		t.Fatal(err)
 	}
 	if err = m.MetadataPreview(legacy, ""); err == nil {
@@ -294,7 +303,7 @@ func TestMetadataImportsLegacyIndexWithoutChecksumDowngrade(t *testing.T) {
 	var envelope metadataEnvelope
 	_ = json.Unmarshal(raw, &envelope)
 	envelope.SHA256 = strings.Repeat("0", 64)
-	if err = os.WriteFile(legacy, mustMetadataJSON(envelope), 0600); err != nil {
+	if err = ReplacePrivateFile(legacy, mustMetadataJSON(envelope)); err != nil {
 		t.Fatal(err)
 	}
 	if err = m.MetadataPreview(legacy, ""); err == nil {

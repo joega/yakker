@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -354,10 +355,15 @@ func TestEngineFailedWriteNoPublication(t *testing.T) {
 }
 
 func TestEngineCorruptIndexIsReadOnly(t *testing.T) {
-	base := t.TempDir()
+	base := filepath.Join(t.TempDir(), "data")
+	lock, err := lockFile(base, "recordings.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.Close()
 	path := filepath.Join(base, "recordings.json")
 	bad := []byte(`{"version":1,"schedules":`)
-	if err := os.WriteFile(path, bad, 0600); err != nil {
+	if err := ReplacePrivateFile(path, bad); err != nil {
 		t.Fatal(err)
 	}
 	m, err := Open(Config{DataDir: base, DefaultFolder: filepath.Join(base, "music"), PollInterval: time.Hour})
@@ -630,7 +636,11 @@ func TestEngineDependencyUnavailableStillAllowsConfiguration(t *testing.T) {
 	}
 	defer m.Close()
 	s := m.Snapshot()
-	if s.Available || !strings.Contains(s.Error, "encoder unavailable") {
+	want := "encoder unavailable"
+	if runtime.GOOS != "linux" {
+		want = "External capture is unsupported"
+	}
+	if s.Available || !strings.Contains(s.Error, want) {
 		t.Fatalf("missing dependency readiness %+v", s)
 	}
 	settings := s.Settings
@@ -638,6 +648,16 @@ func TestEngineDependencyUnavailableStillAllowsConfiguration(t *testing.T) {
 	if err := m.SetSettings(s.Revision, settings); err != nil {
 		t.Fatal("dependency failure blocked configuration", err)
 	}
+}
+
+type recoveryProbe struct{ testBackend }
+
+func (*recoveryProbe) Probe(_ context.Context, path string) (CaptureResult, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return CaptureResult{}, err
+	}
+	return CaptureResult{Bytes: info.Size(), DurationSeconds: 5}, nil
 }
 
 func TestEngineRecoveryProbesFinalNameAfterInterruptedPublish(t *testing.T) {
@@ -662,6 +682,9 @@ func TestEngineRecoveryProbesFinalNameAfterInterruptedPublish(t *testing.T) {
 	}
 	config := m.config
 	config.FFprobe = probe
+	if runtime.GOOS != "linux" {
+		config.Backend = &recoveryProbe{}
+	}
 	m2, err := Open(config)
 	if err != nil {
 		t.Fatal(err)
@@ -706,6 +729,9 @@ func TestCrashRecoveryDoesNotSubstituteRestartForCaptureEnd(t *testing.T) {
 				}
 				config := m.config
 				config.FFprobe = probe
+				if runtime.GOOS != "linux" {
+					config.Backend = &recoveryProbe{}
+				}
 				reopened, err := Open(config)
 				if err != nil {
 					t.Fatal(err)
@@ -1318,7 +1344,9 @@ func TestLegacyIndexWithoutNewFields(t *testing.T) {
 	if err = os.WriteFile(m.path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	m2, err := Open(m.config)
+	config := m.config
+	config.Backend = &testBackend{}
+	m2, err := Open(config)
 	if err != nil {
 		t.Fatal(err)
 	}

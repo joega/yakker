@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Exercise the Windows playback-only session, including the real timed
+// Exercise the Windows foreground session, including the real timed
 // miniaudio callback. Supply a short 128 kb/s MP3 via YAKKER_MP3.
 func TestWindowsLivePlayer(t *testing.T) {
 	path := os.Getenv("YAKKER_MP3")
@@ -54,10 +54,10 @@ func TestWindowsLivePlayer(t *testing.T) {
 	defer server.Close()
 	list := []station{{"first", "First", server.URL + "/first.mp3"}, {"second", "Second", server.URL + "/second.mp3"}}
 	r, managed, err := desktopRecorder(t.Context(), base, list, list[0])
-	if err != nil || managed || r.manager != nil {
-		t.Fatal("expected playback-only mode", err)
+	if err != nil || managed || r.manager == nil {
+		t.Fatal("expected a foreground recorder", err)
 	}
-	s := &session{ctx: t.Context(), r: r, null: os.Getenv("YAKKER_TEST_DEVICE") != "1", desktopPolling: true, volume: 60}
+	s := &session{ctx: t.Context(), r: r, dataDir: filepath.Join(base, "yakker-go"), null: os.Getenv("YAKKER_TEST_DEVICE") != "1", desktopPolling: true, volume: 60}
 	s.l.backend = r.backend
 	defer s.close()
 	must := func(err error) {
