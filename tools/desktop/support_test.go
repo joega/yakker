@@ -26,7 +26,9 @@ func TestWidgetImportReviewAndRepeat(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		// os.WriteFile(0600) inherits the parent ACL on Windows. Use the
+		// same private file contract the import reader enforces on every OS.
+		if err := recording.ReplacePrivateFile(path, []byte(data)); err != nil {
 			t.Fatal(err)
 		}
 	}
