@@ -211,6 +211,10 @@ func startMedia(p *panel) mediaPublisher {
 		}
 	}
 	if split {
+		// A bus client can call Quit as soon as either name is visible.
+		// Publish the initial hidden state and wake channel atomically.
+		p.ui.Lock()
+		defer p.ui.Unlock()
 		if err := bus.Export(mediaRoot{m}, mediaPath, rootIF); err != nil {
 			bus.Close()
 			return nil
