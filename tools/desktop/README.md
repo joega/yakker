@@ -1,6 +1,6 @@
-# Yakker desktop • Phase 5E
+# Yakker desktop • Phase 5F
 
-Gio powers the Linux desktop and the [Windows x64 prototype](phase5e.md). It uses the standalone Go engine
+Gio powers the Linux desktop and the [Windows x64 prototype](phase5f.md). It uses the standalone Go engine
 without mpv, FFmpeg or a WebView. The existing Omarchy app remains available.
 Fyne remains available for the original Phase 4A comparison.
 See the [platform boundaries and Linux RC5 comparison](phase5a.md).

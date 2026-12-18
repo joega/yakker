@@ -21,7 +21,7 @@ export GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC=x86_64-w64-mingw32-gcc
 export CGO_CPPFLAGS="-I$prefix/include -I$prefix/include/opus"
 export CGO_LDFLAGS="-L$prefix/lib -static"
 tags="netgo osusergo novulkan gio"
-version=2.0.0-rc.5+phase5e
+version=2.0.0-rc.5+phase5f
 python3 "$src/windows-icon.py" "$src/yakker.svg" yakker.ico
 sed "s/YAKKER_VERSION/\"$version\"/g" "$src/windows.rc" > yakker.rc
 x86_64-w64-mingw32-windres -O coff yakker.rc yakker_windows_amd64.syso
