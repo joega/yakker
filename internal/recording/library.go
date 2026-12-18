@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -102,11 +100,10 @@ func (clip Clip) audioAvailable() bool {
 
 func readClipFingerprint(path string, expectedBytes int64) (os.FileInfo, string, error) {
 	unavailable := errors.New("Choose a readable Opus file on this device.")
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	file, err := openClipFile(path)
 	if err != nil {
 		return nil, "", unavailable
 	}
-	file := os.NewFile(uintptr(fd), path)
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {

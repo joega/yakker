@@ -1,0 +1,174 @@
+{
+  "rc3": {
+    "executable": {
+      "size": 17872872,
+      "sha256": "e0f39a84305617c74b02ad0768d355bd4a03b34f6530261d41a31b25a72f7f31"
+    },
+    "appimage": {
+      "size": 7547384,
+      "sha256": "7d3a6aa078d5e2f1f10d435211d4fc7e867cec89fda8e8df8f76334f3be81419"
+    },
+    "compact_cold": {
+      "received": 1897.62,
+      "behind": 10.019999999999982,
+      "oldest": 1799.99,
+      "disk_bytes": 0,
+      "rss": 152.58,
+      "pss": 93.76,
+      "cpu": 2.47,
+      "rss_by_mapping": {
+        "player": 15.13,
+        "anonymous": 79.17,
+        "other": 8.82,
+        "llvm": 32.44,
+        "graphics": 18.1
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "compact_warm": {
+      "received": 1896.84,
+      "behind": 10.039999999999964,
+      "oldest": 1800.0,
+      "disk_bytes": 0,
+      "rss": 139.78,
+      "pss": 83.52,
+      "cpu": 2.57,
+      "rss_by_mapping": {
+        "player": 15.25,
+        "anonymous": 69.07,
+        "other": 8.59,
+        "llvm": 32.44,
+        "graphics": 15.54
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "expanded_cold": {
+      "received": 1898.64,
+      "behind": 10.070000000000164,
+      "oldest": 1799.93,
+      "disk_bytes": 0,
+      "rss": 164.13,
+      "pss": 105.29,
+      "cpu": 2.67,
+      "rss_by_mapping": {
+        "player": 15.63,
+        "anonymous": 90.4,
+        "other": 8.77,
+        "llvm": 32.44,
+        "graphics": 18.18
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "expanded_warm": {
+      "received": 1897.34,
+      "behind": 10.049999999999955,
+      "oldest": 1800.0,
+      "disk_bytes": 0,
+      "rss": 164.83,
+      "pss": 108.36,
+      "cpu": 2.77,
+      "rss_by_mapping": {
+        "player": 15.5,
+        "anonymous": 93.76,
+        "other": 8.64,
+        "llvm": 32.44,
+        "graphics": 15.75
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    }
+  },
+  "rc4": {
+    "executable": {
+      "size": 17885160,
+      "sha256": "140fdc31a9f8496f125eda1d66f1bd56eb80d300d9fda6061e255ceab2cdf081"
+    },
+    "appimage": {
+      "size": 7551480,
+      "sha256": "72e3526017d6ced0cfffb0ec3c0361d7f2b21a7a228bfaa4b40c830eedc6c24a"
+    },
+    "compact_cold": {
+      "received": 1897.62,
+      "behind": 10.019979166666644,
+      "oldest": 1799.99,
+      "disk_bytes": 28917760,
+      "rss": 116.02,
+      "pss": 57.29,
+      "cpu": 2.48,
+      "rss_by_mapping": {
+        "player": 14.94,
+        "anonymous": 41.72,
+        "other": 8.82,
+        "llvm": 32.44,
+        "graphics": 18.12
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "compact_warm": {
+      "received": 1896.84,
+      "behind": 10.039999999999964,
+      "oldest": 1800.0,
+      "disk_bytes": 28917760,
+      "rss": 110.34,
+      "pss": 54.19,
+      "cpu": 2.68,
+      "rss_by_mapping": {
+        "player": 15.0,
+        "anonymous": 38.8,
+        "other": 8.62,
+        "llvm": 32.44,
+        "graphics": 15.55
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "expanded_cold": {
+      "received": 1898.12,
+      "behind": 10.0,
+      "oldest": 1799.92,
+      "disk_bytes": 28917760,
+      "rss": 152.17,
+      "pss": 93.5,
+      "cpu": 2.67,
+      "rss_by_mapping": {
+        "player": 15.38,
+        "anonymous": 78.93,
+        "other": 8.69,
+        "llvm": 32.44,
+        "graphics": 18.16
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    },
+    "expanded_warm": {
+      "received": 1896.4,
+      "behind": 10.060000000000173,
+      "oldest": 1800.0,
+      "disk_bytes": 28917760,
+      "rss": 137.12,
+      "pss": 80.71,
+      "cpu": 2.67,
+      "rss_by_mapping": {
+        "player": 15.19,
+        "anonymous": 66.41,
+        "other": 8.68,
+        "llvm": 32.44,
+        "graphics": 15.81
+      },
+      "drivers": [
+        "amdgpu"
+      ]
+    }
+  }
+}

@@ -1,0 +1,432 @@
+# Yakker desktop • Phase 6C
+
+See [Mac menu bar, background recording and media controls](phase6c.md).
+
+## Choose a beta build
+
+The standalone Gio player uses Yakker’s Go engine without external mpv,
+FFmpeg or a WebView. The [original Omarchy widget](../../README.md) keeps
+its existing installer, updater and library. On Linux the widget uses
+`$XDG_DATA_HOME/yakker` and the standalone player uses `$XDG_DATA_HOME/yakker-go`.
+The default data root is `~/.local/share`. Schedules and favorites do not
+transfer automatically. Scheduling the same show in both will record it twice.
+
+| Platform | Getting started |
+| --- | --- |
+| Linux x86-64 | [Build the AppImage](#linux-x86-64-appimage) and choose [background behavior](phase5h.md). The [Omarchy companion](#optional-omarchy-quickshell-companion) is optional. |
+| Windows x64 | Extract the test ZIP and run `Yakker.exe`. See [tray controls](phase5f.md) and [library settings](phase5c.md). |
+| macOS Intel or Apple Silicon | Extract the matching ZIP and open `Yakker.app`. See [recordings](phase6ab.md) and [menu bar controls](phase6c.md). |
+
+Get Windows and Mac test packages from a successful [Standalone desktop run](https://github.com/joega/yakker/actions/workflows/desktop-native.yml).
+Sign in to GitHub to download artifacts. These builds are unsigned on Windows
+and ad hoc signed on Mac. They expire after seven days on GitHub. See the
+[native build and verification guide](phase5i.md) for details.
+
+## Engine and platform notes
+
+Gio is the current desktop UI. Fyne remains available for the original Phase 4A comparison.
+See the [platform boundaries and Linux RC5 comparison](phase5a.md).
+
+Continuous Gio rewind uses a private temporary file on the user cache
+filesystem by default. Set `YAKKER_REWIND=memory` before launching for
+RAM-only rewind. Live Only and saved playback do not create a disk ring.
+See the [overnight results and remaining field checks](phase4j.md).
+RC5 checks each page when reading it back. If playback needs an unreadable
+or damaged page, it returns to live and rebuilds the history in memory.
+A failed clip read leaves playback alone. See [storage stress tests and
+fault injection](../go-player/engine/disk-soak.md), [RC4 disk rewind
+results and tradeoffs](phase4i.md), the [RC2 and RC3 graphics
+comparison](phase4h.md) and the earlier
+[RC1 and RC2 performance results](phase4g.md). Set `YAKKER_SYSTEM_EGL=1`
+when launching to keep system EGL selection on all hardware.
+
+## Try Gio
+
+Build from the repository root with Go, Python 3, a C toolchain, pkg-config
+and the OpenGL/EGL, Wayland, X11 and xkbcommon development files installed.
+
+```sh
+tools/desktop/build.sh gio gio-test
+build/desktop/yakker-gio -expanded
+```
+
+Omit `-expanded` to start compact. Ctrl+E switches views during playback.
+Use `-data "$(mktemp -d)"` for a fresh test library. By default Gio shares
+the standalone CLI library under `$XDG_DATA_HOME/yakker-go` (normally
+`~/.local/share/yakker-go`).
+
+## Linux x86-64 AppImage
+
+The package build also uses curl, binutils and rsvg-convert. It checks hashes
+for appimagetool and the Type 2 runtime, builds and tests Gio, packages the
+executable and notices, extracts the result and tests launcher installation
+in an isolated data directory. Set `YAKKER_APPIMAGE_TOOLS` to a directory
+containing the pinned `appimagetool` and `runtime` for an offline packaging
+step. If a continuous download changes, verify the new upstream build before
+updating the hashes.
+
+```sh
+tools/desktop/appimage.sh
+cd build/desktop
+sha256sum -c Yakker-x86_64.AppImage.sha256
+./Yakker-x86_64.AppImage -expanded
+```
+
+Without FUSE, use `./Yakker-x86_64.AppImage --appimage-extract-and-run -expanded`.
+For a menu entry, keep the AppImage at a stable path and run it once with
+`-launcher install`. Repeat after moving it. Use `-launcher remove` to remove
+Yakker's menu entry and icon. The launcher starts the executable directly,
+so on a FUSE-less host you can instead extract once with `--appimage-extract`
+and run `squashfs-root/AppRun -launcher install` from a permanent location.
+
+The Phase 5A build is 7,559,672 bytes (7.21 MiB), including a 17,897,576-byte
+Gio executable. The highest imported glibc symbol is 2.34. The package still
+uses system EGL, Wayland and X11 client libraries including xkbcommon-x11,
+a working PulseAudio or ALSA output and system CA certificates. See
+`usr/share/doc/yakker` in the extracted image for linked libraries, module
+licenses, codec notices and station artwork credits.
+
+## Linux candidate upgrades
+
+Check `-version` against [the desktop version](VERSION). Keep the previous
+image until playback and schedules have been checked. Quit the player,
+including any tray session, before
+replacing the file at the same path. Reinstall the launcher after changing
+paths. The background recorder uses a separate installed copy. Wait for
+recordings to finish before updating it through Settings. Rolling back the
+launcher alone does not roll back the recorder or its data.
+
+The [performance audit](performance-audit.md) compares RC1 with experimental
+builds and profiles the desktop, recorder, audio engine and original app.
+RC1 retains the baseline compiler and compression settings.
+
+Run these checks from the repository root with the previous image and the
+two-second 128 kbps MP3 fixture available.
+
+```sh
+tools/desktop/upgrade-smoke.sh build/desktop/Yakker-2.0.0-rc.4-x86_64.AppImage build/desktop/Yakker-x86_64.AppImage
+cache=$(mktemp -d "$PWD/build/desktop/overnight.XXXXXXXX")
+tools/desktop/compositor.sh sway env XDG_CACHE_HOME="$cache" \
+    python3 tools/desktop/endurance.py build/desktop/yakker-gio tools/ci/tone.mp3 \
+    --history disk > "$cache/disk.jsonl"
+```
+
+The first check uses isolated directories, verifies menu entries through
+upgrade and rollback and checks that preferences survive removal. For the
+recorder test, set `YAKKER_PREVIOUS_RECORDER` to the absolute path of the old
+Gio executable when running TestLoginOwnership. It simulates a failed restart
+with a systemctl stand-in and checks the restored bytes and saved schedule.
+
+The second check runs for eight hours with a paced loopback stream, timed
+silent output and a private Sway session. It hides and restores Gio, forces
+a disconnect every 15 minutes and exercises rewind and return to live every
+30 minutes, alternating ten seconds and the oldest retained audio. Check
+the JSON lines for a final passed record. Use a distinct cache directory
+and log with `--history memory` to compare the same player in RAM mode.
+Use a disk filesystem for the cache because /tmp may be tmpfs. After
+the first disk page is written, a separate terminal can monitor writes
+through repeated wraps with `python3 tools/desktop/rewind-writes.py
+"$cache/disk.jsonl" build/desktop/yakker-gio` using the same cache path.
+A short smoke run can use `--seconds 90 --drop 20`. This does not exercise
+physical suspend, hotplug or an upstream station.
+
+### RC1 results • 2026-12-17
+
+The [eight-hour run](phase4f.json) passed. Gio rendered 28,770.9 seconds in
+28,801.5 seconds, recovered from 31 forced EOFs, passed 16 rewind checks
+and exited cleanly. Mean CPU was 2.41% of one logical core. RSS was 270.2
+MiB at one hour, 270.5 MiB at seven hours and peaked at 271.8 MiB after
+restoring the window. Final PSS was 203.2 MiB. Every logged sample after
+the first minute had 17 open descriptors. These figures include the test
+rendering environment and should not be used as a hardware memory target.
+
+The Phase 4E launcher upgrade, rollback, reinstall and removal passed,
+as did the recorder replacement and failed-restart recovery tests. The
+host denied FUSE mounts, so the AppImage checks used extraction. Verify
+mounted startup on a FUSE-capable host before release.
+
+A separate KWin smoke test recorded amdgpu graphics activity and routed
+496,320 frames of digital silence through PipeWire to a C-Media USB output
+at 48 kHz. Audible quality, physical hotplug, suspend and resume, and full
+hardware sessions on each target desktop still need qualification.
+
+## Desktop controls and file dialogs
+
+The first Gio player on the session bus publishes `org.mpris.MediaPlayer2.Yakker`.
+Media controls can play, pause, stop, change stations, seek, adjust volume and
+read the title and playback state. They keep working on hidden workspaces.
+Omarchy's existing Yakker widget retains its own playback session. General
+MPRIS clients can control Gio independently.
+
+Browse and Save as use the XDG Desktop Portal for recording folders, clips
+and metadata backups. Choosing a path fills the field. Use the corresponding
+save, export or review action to proceed. Only local file URIs are accepted.
+Typed paths work without a portal. Show asks the desktop file manager to
+reveal a recording or clip over `org.freedesktop.FileManager1`.
+
+## Optional Omarchy Quickshell companion
+
+The **Yakker Desktop** bar widget controls only the standalone Gio player.
+It can coexist with the original Yakker widget. Left-click to launch via
+the installed menu entry or toggle playback, middle-click to rewind 30
+seconds, right-click for the next station and scroll for 5% volume steps.
+Hover for the title. The recording indicator stays on while a standalone
+background recorder is capturing, even with Gio closed. Each recording owner
+publishes a private expiry timestamp in `$XDG_RUNTIME_DIR` every three seconds
+during capture. The widget watches those files and also reads MPRIS while
+Gio is open. It needs no polling command. An abandoned timestamp expires
+after 15 seconds. No paths, station names or stream URLs go into the files.
+
+For a Phase 4D installation, update the companion files from version 0.2.0
+and use **Settings → Storage → Update recorder** when idle. The existing
+login service runs its own copy until updated.
+
+From the repository root, install the launcher at a stable path first.
+The following commands add a new widget and leave existing copies alone.
+
+```sh
+./build/desktop/Yakker-x86_64.AppImage -launcher install
+id=io.github.joega.yakker-gio
+dest="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/$id"
+mkdir -p "$(dirname "$dest")"
+test ! -e "$dest" && cp -R "tools/desktop/$id" "$dest" &&
+    omarchy plugin enable "$id" --section right
+```
+
+The extracted AppImage also includes the widget under
+`squashfs-root/usr/share/omarchy/plugins/io.github.joega.yakker-gio`.
+Use that directory as the copy source without a checkout. To hide the
+widget, run `omarchy plugin disable io.github.joega.yakker-gio`.
+
+## Recording after closing the window
+
+**Closing the window stops locally owned recordings and schedule checks.**
+Choose Settings → Storage → Run at login to opt into a systemd user service.
+Yakker copies the executable to the library's private background directory,
+enables a separate unit for that library and switches the window to the
+recorder socket. The original Omarchy service keeps its own name and data.
+The service follows your user login session. It does not wake a sleeping PC.
+
+Use Retry if the service is unavailable. After replacing the AppImage, choose
+Update recorder to refresh the copied executable. Disable login returns
+recording to the window. Ownership changes wait for an idle scheduler. Try
+again after active captures, pending recovery or shows due within three minutes.
+Disable the service before moving or deleting its library.
+
+On desktops without systemd, start the following command first and leave it
+running. Open the player in another terminal with the same data root.
+
+```sh
+build/desktop/yakker-gio -recorder
+```
+
+## Listening and recording
+
+- Search or filter the station list, mark favorites or add a stream by name
+  and URL. Selecting a station while stopped queues it for Play. During live
+  playback it tunes immediately. Ctrl+P toggles playback and Ctrl+M mutes.
+- Drag the waveform or skip 30 seconds. Live returns to the station.
+  Settings offers 5, 15 or 30 minutes of rewind (default 30) or live-only
+  listening with temporary pause storage. Changes take effect on the next tune.
+- Set a sleep timer, manual capture duration, storage limits, simultaneous
+  recording limit, sleep protection and recording alerts in Settings. Metadata
+  backups do not contain audio. Review the restore preview before applying it.
+- Create a one-time or weekly schedule. Pick the station without retuning,
+  select weekdays, enter local times and a time zone, then set up to 600
+  seconds of padding on each side. An earlier end time crosses midnight.
+  Review the next capture, estimated space and warnings before saving.
+  Edit, pause, resume or delete rules from the schedule list.
+- Open a saved show to resume playback across recovered parts. This releases
+  the live buffer. The speed control cycles from 0.75× to 2× in 0.25× steps.
+  Save a named bookmark or leave the name blank for a timestamp. Jump reopens
+  the recording at that point.
+
+## Editing clips
+
+Press Ctrl+Shift+C during live, recording or clip playback. The editor freezes
+up to two minutes around the playhead and initially selects up to 30 seconds.
+Move the cursor and set I and O. Drag in the zoom view or nudge the selected
+boundary with the arrow keys in 50 ms steps. Preview the start or end, or
+press Ctrl+P to loop. Export to a new absolute `.opus` path in an existing
+directory. Existing files are protected.
+
+The clip library can open the source recording when linked, locate a moved
+file by fingerprint or remove a listing while leaving the file on disk.
+
+## Artwork, waveform and theme
+
+The build stages all 37 logos at up to 256 pixels on their longest side.
+Gio decodes them on demand. The original artwork stays at full resolution.
+Live peaks are measured before volume and mute, using two bytes per 20 ms
+packet (about 176 KiB for 30 minutes). Saved audio is scanned on a cancellable
+background reader into 1,024 peak bins. Long files may take time to populate.
+The waveform is an amplitude overview, not a spectrum or a loudness meter.
+
+The palette button cycles between Omarchy (when detected), Dark and Light.
+Gio reads `$XDG_STATE_HOME/omarchy/current/theme/colors.toml` once a second,
+defaulting to `~/.local/state`, with a legacy config-directory fallback.
+A missing or malformed update preserves the last working palette. Only
+colours follow Omarchy. No desktop configuration is written. Theme overrides
+last for the session.
+
+## Phase 4E performance and recovery
+
+[Results and limitations](phase4e.md) · [Run measurements](phase4e.json)
+
+Use the dependencies and two-second MP3 fixture described below. Sway
+switches workspaces. Plasma uses a temporary KWin script in the isolated
+session to minimize and restore just the test window by PID.
+
+```sh
+export YAKKER_MP3="$PWD/tools/ci/tone.mp3"
+for desktop in sway plasma; do
+    YAKKER_HIDE=1 tools/desktop/compositor.sh "$desktop" python3 \
+        tools/desktop/stability.py build/desktop/yakker-gio "$YAKKER_MP3" 120 || exit 1
+done
+YAKKER_HIDE=1 YAKKER_COMPACT=1 YAKKER_STAY_LIVE=1 tools/desktop/compositor.sh sway \
+    python3 tools/desktop/stability.py build/desktop/yakker-gio "$YAKKER_MP3" 150
+tools/go-player/build.sh
+python3 tools/go-player/audit.py --all --rewind 10
+for codec in mp3 aac; do
+    python3 tools/go-player/soak.py "build/go-player/tone.$codec" --windows 12 || exit 1
+done
+python3 tools/go-player/recording_audit.py --playback
+dbus-run-session -- python3 tools/go-player/recovery.py
+python3 tools/go-player/network.py
+```
+
+The [engine notes](../go-player/README.md) cover audio fixtures, isolated
+network namespaces and test dependencies. Run the live audit with network
+access. The remaining checks use local fixtures.
+
+## Phase 4D Linux checks
+
+[Measurements and limitations](phase4d.md) · [Raw samples](phase4d.json)
+
+The desktop harness starts private Wayland and D-Bus sessions. The GNOME and
+Plasma modes need bubblewrap, a render node and the corresponding Arch desktop
+packages. Hyprland mode uses a virtual KWin parent and Omarchy's Tokyo Night
+theme. Use a two-second, tag-free 128 kb/s MP3 as described below. Run from
+the repository root with a checkout visible outside /tmp and /run, which
+are private mounts inside the full shells.
+
+```sh
+export YAKKER_MP3="$PWD/tools/ci/tone.mp3"
+for desktop in hyprland gnome plasma; do
+    YAKKER_FRAME_TIMING=1 tools/desktop/compositor.sh "$desktop" \
+        python3 tools/desktop/compare.py "$YAKKER_MP3" gio gio || exit 1
+    tools/desktop/compositor.sh "$desktop" python3 tools/desktop/stability.py \
+        build/desktop/yakker-gio "$YAKKER_MP3" 120 || exit 1
+done
+# Uses the current systemd user manager and a temporary library.
+python3 tools/desktop/service-smoke.py
+# Uses a private Sway session with Quickshell and the Omarchy shell modules.
+YAKKER_TEST_COMPANION=1 APPIMAGE_EXTRACT_AND_RUN=1 \
+    tools/desktop/smoke.sh build/desktop/Yakker-x86_64.AppImage
+```
+
+For locally staged dependencies set `YAKKER_QA_PREFIX` to their absolute
+`usr` directory with schemas compiled. The GNOME paths target Mutter 51.
+Use `mutter` or `kwin` for compositor-only checks.
+
+## Phase 4C verification
+
+The packaged player ran under isolated Sway with software graphics, a private
+session bus, a local MP3 stream and timed silent output. Tests covered media
+controls while hidden, recording growth after closing the window, and Opus
+finalization. A separate native GTK portal test opened the folder picker.
+Service tests use a temporary home, simulated systemctl and a real copied
+recorder process. They exercise a failed start, retry, digest check, disable
+and schedule preservation. See Phase 4D for subsequent desktop tests.
+
+```sh
+# From the repository root, with a raw 128 kb/s MP3 fixture
+export YAKKER_MP3="$PWD/tools/ci/tone.mp3"
+dbus-run-session -- env YAKKER_TEST_BUS=1 tools/desktop/build.sh gio-test
+APPIMAGE_EXTRACT_AND_RUN=1 tools/desktop/smoke.sh build/desktop/Yakker-x86_64.AppImage
+```
+
+The smoke test needs Sway, swaymsg, Python 3, dbus-run-session and gdbus.
+Only set YAKKER_TEST_BUS inside a disposable bus. The portal test temporarily
+claims the desktop portal name there.
+
+## Phase 4B checks and limits
+
+The stripped Linux amd64 build measured 16,418,184 bytes (15.66 MiB).
+In isolated Sway with silent timed output, a live station exercised manual
+recording, live and saved clip export, source navigation, 1.25× playback,
+bookmark recall after restart and weekly rule creation and suspension with
+a separate recorder. The desktop and engine race tests, recording suite
+and Gio vet passed. The historical results below predate these changes.
+
+The prototype still uses system graphics libraries and stages CLI adapters
+in the build directory. Clip editing can hold about 22 MiB of decoded audio.
+Decoding and export can briefly block the window. Program titles depend on
+ICY metadata. Use `tools/desktop/build.sh gio fyne` to build both comparison targets.
+
+## Repeat the checks
+
+```sh
+tools/desktop/build.sh test
+# For the loopback test and benchmark use a raw 128 kb/s MP3 without tags.
+export YAKKER_MP3="$PWD/tools/ci/tone.mp3"
+YAKKER_MP3="$YAKKER_MP3" tools/desktop/build.sh test
+# Run inside a dedicated Sway session, with swaymsg available.
+LIBGL_ALWAYS_SOFTWARE=1 GSETTINGS_BACKEND=memory FYNE_SCALE=1 \
+    python3 tools/desktop/compare.py "$YAKKER_MP3"
+```
+
+The tone file is a local lab artifact. Supply any equivalent MP3 or generate
+one for testing with `sox -n -r 44100 -c 2 -b 16 -t wav - synth 2 sine 440 | lame -b 128 -t - tone.mp3`.
+No audio utility is used at runtime. The optional integration test uses a
+loopback HTTP server with a paced stream, null audio output and isolated data.
+It records while playing, rewinds, returns live, stops capture, opens the saved
+file, seeks and switches stations. The default test also checks mute, gain,
+schedule validation, creation and cancellation.
+
+## Measurement method
+
+The harness polls Sway for the process's first mapped window, samples Linux
+smaps_rollup and CPU ticks at 5 Hz and checks rendered frame counters before
+and after rewind. Each fresh process waits six seconds, tunes, plays for eight
+seconds, expands and seeks halfway back, then plays six more seconds.
+CPU is a percentage of one logical core. PSS apportions shared pages. RSS
+counts them in full. Startup includes process launch and compositor polling,
+with a warm file cache. Both builds use stripped Go binaries and OpenGL.
+
+## Phase 4A Linux results, 2026-12-16
+
+Two runs per final binary on isolated Sway, native Wayland at 100%, software
+graphics, a paced 128 kb/s MP3 stream over loopback and miniaudio null output.
+Values below average the two runs in results.jsonl. Early measurements were
+repeated after correcting window sizing. Both UIs continued rendering audio
+after rewind in every run.
+
+| Metric | Gio | Fyne |
+|---|---:|---:|
+| Executable (MiB) | 14.26 | 26.20 |
+| gzip -9 equivalent (MiB) | 5.76 | 12.34 |
+| First mapped window (ms) | 105.50 | 229.50 |
+| Idle RSS (MiB) | 158.29 | 221.75 |
+| Idle PSS (MiB) | 92.32 | 137.24 |
+| Idle CPU (%) | 1.37 | 1.23 |
+| Live RSS (MiB) | 195.13 | 225.76 |
+| Live PSS (MiB) | 128.99 | 140.96 |
+| Live CPU (%) | 5.70 | 6.25 |
+| Expanded RSS (MiB) | 218.86 | 249.23 |
+| Expanded PSS (MiB) | 151.58 | 163.30 |
+| Expanded CPU (%) | 7.20 | 7.03 |
+
+Gio wins on file size and startup. CPU samples are too short to call a clear
+winner. Both exceed the early memory goals here. Software graphics include
+driver and shader costs. Repeat on hardware before budgeting memory, including
+a full 30-minute buffer, minimized playback and a populated library.
+
+Gio 0.10.3 needed a local Wayland fix to refresh EGL when expanding the
+window. The guarded edit in wayland.py touches only a staged copy. Check
+upstream before adopting it long term. Fyne 2.8.5 needed a post-map resize
+to avoid initial clipping at 150% scale. Both compact layouts were visually
+checked at 150% and both expanded layouts at 100%.
+
+This does not establish screen reader compatibility, full keyboard operation,
+real speaker output, battery life, GNOME/KDE or Windows/macOS support.

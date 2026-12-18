@@ -17,10 +17,10 @@ import (
 const backgroundExecutable = "yakker-controller"
 const maxControllerBytes = 64 << 20
 
-var ErrRefreshDeferred = errors.New("background recorder refresh is waiting for an idle window")
+const currentController = "/proc/self/exe"
 
 func ControllerDigest() (string, error) {
-	f, err := os.Open("/proc/self/exe")
+	f, err := os.Open(currentController)
 	if err != nil {
 		return "", err
 	}
@@ -60,7 +60,7 @@ func (b Background) Refresh(ctx context.Context, desired string) error {
 	if err != nil {
 		return errors.New("Could not read the installed background recorder.")
 	}
-	binary, err := os.Open("/proc/self/exe")
+	binary, err := os.Open(currentController)
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func (b Background) Refresh(ctx context.Context, desired string) error {
 			return err
 		}
 	}
-	if err = systemctl(ctx, "restart", BackgroundUnit); err == nil {
+	if err = b.systemctl(ctx, "restart", b.unitName()); err == nil {
 		err = b.waitForRefreshedService(ctx, desired)
 	}
 	if err == nil {
@@ -99,7 +99,7 @@ func (b Background) Refresh(ctx context.Context, desired string) error {
 	if restoreErr := writeServiceFile(b.dir(), backgroundExecutable, bytes.NewReader(previous), 0700); restoreErr != nil {
 		return errors.Join(err, restoreErr)
 	}
-	return errors.Join(err, systemctl(context.WithoutCancel(ctx), "restart", BackgroundUnit))
+	return errors.Join(err, b.systemctl(context.WithoutCancel(ctx), "restart", b.unitName()))
 }
 
 func (b Background) waitForRefreshedService(ctx context.Context, desired string) error {

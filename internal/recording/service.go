@@ -2,18 +2,11 @@ package recording
 
 import (
 	"bufio"
-	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -24,6 +17,7 @@ const (
 )
 
 var (
+	ErrServiceUnsupported = errors.New("background recording is unsupported on this platform")
 	ErrServiceUnavailable = errors.New("Background recorder is unavailable. Open Storage to retry the service")
 	ErrServiceProtocol    = errors.New("Background recorder version is incompatible. Use a compatible Yakker version")
 	errBackgroundDisabled = errors.New("Background recording is disabled")
@@ -39,57 +33,6 @@ type serviceReply struct {
 	Error   string
 }
 
-func recorderSocket(base, dataDir string, create bool) (string, error) {
-	if base == "" {
-		base = os.Getenv("XDG_RUNTIME_DIR")
-	}
-	if base == "" {
-		base = fmt.Sprintf("/run/user/%d", os.Getuid())
-	}
-	if !filepath.IsAbs(base) {
-		return "", errors.New("runtime directory must be absolute")
-	}
-	if err := ownedDirectory(base, 0077); err != nil {
-		return "", err
-	}
-	dir := filepath.Join(base, "yakker-recording")
-	if create {
-		if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
-			return "", err
-		}
-	}
-	if err := ownedDirectory(dir, 0077); err != nil {
-		return "", err
-	}
-	identity := sha256.Sum256([]byte(filepath.Clean(dataDir)))
-	path := filepath.Join(dir, fmt.Sprintf("%x.sock", identity[:8]))
-	if len(path) >= 104 {
-		return "", errors.New("background recorder socket path is too long")
-	}
-	return path, nil
-}
-
-func checkPeer(conn *net.UnixConn) error {
-	raw, err := conn.SyscallConn()
-	if err != nil {
-		return err
-	}
-	var peer *unix.Ucred
-	var peerErr error
-	if err = raw.Control(func(fd uintptr) {
-		peer, peerErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
-	}); err != nil {
-		return err
-	}
-	if peerErr != nil {
-		return peerErr
-	}
-	if peer.Uid != uint32(os.Getuid()) {
-		return errors.New("unexpected background recorder peer")
-	}
-	return nil
-}
-
 func readServiceMessage(r io.Reader, limit int, value any) error {
 	reader := bufio.NewReader(io.LimitReader(r, int64(limit)))
 	raw, err := reader.ReadBytes('\n')
@@ -102,19 +45,11 @@ func readServiceMessage(r io.Reader, limit int, value any) error {
 type ServiceClient struct{ RuntimeBase, DataDir string }
 
 func (c ServiceClient) Request(req Request) (Reply, error) {
-	path, err := recorderSocket(c.RuntimeBase, c.DataDir, false)
+	conn, err := c.connect()
 	if err != nil {
-		return Reply{}, ErrServiceUnavailable
-	}
-	conn, err := net.DialTimeout("unix", path, 250*time.Millisecond)
-	if err != nil {
-		return Reply{}, ErrServiceUnavailable
+		return Reply{}, err
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(serviceTimeout))
-	if err := checkPeer(conn.(*net.UnixConn)); err != nil {
-		return Reply{}, ErrServiceUnavailable
-	}
 	if err := json.NewEncoder(conn).Encode(serviceRequest{ServiceProtocol, req}); err != nil {
 		return Reply{}, ErrServiceUnavailable
 	}
@@ -131,86 +66,17 @@ func (c ServiceClient) Request(req Request) (Reply, error) {
 	return received.Reply, nil
 }
 
-// Serve owns the scheduler for the lifetime of the systemd user unit. Its
-// callers must leave the shell's parent-death guard off for this entry point.
-func (b Background) Serve(ctx context.Context, cfg Config) (err error) {
-	if enabled, err := b.Enabled(); err != nil || !enabled {
-		return err
-	}
-	identity, err := ControllerDigest()
-	if err != nil {
-		return err
-	}
-	path, err := recorderSocket(b.RuntimeBase, b.DataDir, true)
-	if err != nil {
-		return err
-	}
-	var prefs backgroundPreferences
-	cfg.DataDir = b.DataDir
-	cfg.CheckOwnership = func() error {
-		var err error
-		prefs, err = b.preferences()
-		if err == nil && !prefs.Enabled {
-			return errBackgroundDisabled
-		}
-		return err
-	}
-	manager, err := Open(cfg)
-	if errors.Is(err, errBackgroundDisabled) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, manager.Close()) }()
-	manager.SetSleepProtection(prefs.SleepProtection)
-	// With the index lock held no second service can own this socket.
-	if info, statErr := os.Lstat(path); statErr == nil {
-		if info.Mode()&os.ModeSocket == 0 {
-			return errors.New("background recorder socket path is occupied")
-		}
-		if err := os.Remove(path); err != nil {
-			return err
-		}
-	} else if !os.IsNotExist(statErr) {
-		return statErr
-	}
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		return err
-	}
-	defer listener.Close()
-	if err := os.Chmod(path, 0600); err != nil {
-		return err
-	}
-	cancelWatch := context.AfterFunc(ctx, func() { _ = listener.Close() })
-	defer cancelWatch()
-	for ctx.Err() == nil {
-		conn, err := listener.AcceptUnix()
-		if err != nil {
-			if ctx.Err() != nil {
-				break
-			}
-			return err
-		}
-		b.serveRequest(conn, manager, &prefs, identity)
-	}
-	return nil
-}
-
-func (b Background) serveRequest(conn *net.UnixConn, manager *Manager, prefs *backgroundPreferences, identity string) {
+// The platform adapter must authenticate the peer and set a bounded
+// deadline before handing a connection to the shared protocol.
+func (b Background) serveRequest(conn net.Conn, manager *Manager, prefs *backgroundPreferences, identity string) {
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(serviceTimeout))
-	if checkPeer(conn) != nil {
-		return
-	}
 	var incoming serviceRequest
 	if err := readServiceMessage(conn, requestLimit, &incoming); err != nil {
 		return
 	}
 	response := serviceReply{Version: ServiceProtocol}
 	if incoming.Version == ServiceProtocol {
-		if incoming.Request.Action == "recordingSleepProtection" && prefs.SleepProtection != incoming.Request.Enabled {
+		if prefs != nil && incoming.Request.Action == "recordingSleepProtection" && prefs.SleepProtection != incoming.Request.Enabled {
 			next := *prefs
 			next.SleepProtection = incoming.Request.Enabled
 			if err := b.writePreferences(next); err != nil {

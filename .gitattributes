@@ -1,0 +1,4 @@
+# MSYS2 Bash and generated C headers require LF on native Windows checkouts.
+*.sh text eol=lf
+*.mp3 binary
+tools/desktop/VERSION text eol=lf

@@ -32,7 +32,7 @@ func (b Background) Diagnostic(ctx context.Context) string {
 	if err == nil || errors.Is(err, ErrServiceProtocol) {
 		return "incompatible"
 	}
-	unit := inspectBackgroundUnit(ctx)
+	unit := b.inspectBackgroundUnit(ctx)
 	switch {
 	case unit.load == "not-found":
 		return "missing"
@@ -51,11 +51,11 @@ func (b Background) Diagnostic(ctx context.Context) string {
 	}
 }
 
-func inspectBackgroundUnit(ctx context.Context) backgroundUnitStatus {
+func (b Background) inspectBackgroundUnit(ctx context.Context) backgroundUnitStatus {
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "systemctl", "--user", "--no-ask-password", "show",
-		"--property=LoadState,ActiveState,Result", BackgroundUnit)
+		"--property=LoadState,ActiveState,Result", b.unitName())
 	cmd.WaitDelay = 250 * time.Millisecond
 	var output limitedBuffer
 	cmd.Stdout = &output

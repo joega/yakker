@@ -1,0 +1,164 @@
+{
+  "linux": {
+    "5F_hidden_workspace": {
+      "samples": 28,
+      "rss_mib": 202.1,
+      "rss_range": [
+        183.0,
+        202.8
+      ],
+      "pss_mib": 157.9,
+      "fd_range": [
+        17,
+        18
+      ],
+      "sha256": "c77abca1133c272fd07c152edf2fb945b96485b82e8b1f1f5dd317bb02cbe836",
+      "visible_10s_rss": 174.5,
+      "cpu_one_core_pct": 2.05,
+      "sample_elapsed_s": [
+        63.0,
+        1803.5
+      ],
+      "disk_bytes": 28917760,
+      "seeks": [
+        10.11,
+        1799.94
+      ],
+      "duration": 1954.5,
+      "passed": true,
+      "rendered": 1948.2,
+      "connections": 7,
+      "restored_rss": 202.8
+    },
+    "5G_closed": {
+      "samples": 26,
+      "rss_mib": 25.6,
+      "rss_range": [
+        25.1,
+        25.8
+      ],
+      "pss_mib": 22.15,
+      "fd_range": [
+        9,
+        9
+      ],
+      "sha256": "fc57a62940ce110bda9b4bdeb86064b26bf354bd197d72f34ea952948e3eabe4",
+      "visible_10s_rss": 194.8,
+      "cpu_one_core_pct": 2.06,
+      "sample_elapsed_s": [
+        63.0,
+        1803.5
+      ],
+      "disk_bytes": 28917760,
+      "seeks": [
+        10.06,
+        1799.93
+      ],
+      "duration": 1892.0,
+      "passed": true,
+      "rendered": 1885.8,
+      "connections": 7,
+      "restored_rss": 185.7
+    },
+    "5G_early_prototype": {
+      "samples": 29,
+      "rss_mib": 25.6,
+      "rss_range": [
+        25.1,
+        25.8
+      ],
+      "pss_mib": 22.1,
+      "fd_range": [
+        9,
+        9
+      ],
+      "sha256": "f7ed2d187bddc75fa396e1c3fa17e928834dac642979e27c6b7d2c59efcf60d2",
+      "visible_10s_rss": 195.2,
+      "cpu_one_core_pct": 2.08,
+      "sample_elapsed_s": [
+        62.5,
+        1801.5
+      ],
+      "disk_bytes": 28917760,
+      "seeks": [
+        10.11,
+        1799.91
+      ],
+      "duration": 1950.5,
+      "passed": true,
+      "rendered": 1944.2,
+      "connections": 7,
+      "restored_rss": 186.2
+    },
+    "5G_packaged_frequent_faults": {
+      "samples": 19,
+      "rss_mib": 25.5,
+      "rss_range": [
+        25.2,
+        25.9
+      ],
+      "pss_mib": 22.0,
+      "fd_range": [
+        8,
+        9
+      ],
+      "sha256": "83978373a0d52240b95f52432c5af72ac7d8cdea9c8a1c401186b88083115ff1",
+      "visible_10s_rss": 193.8,
+      "cpu_one_core_pct": 2.0,
+      "sample_elapsed_s": [
+        62.5,
+        1143.0
+      ],
+      "disk_bytes": 18595840,
+      "seeks": [
+        9.36
+      ],
+      "duration": 1202.0,
+      "passed": true,
+      "rendered": 1164.4,
+      "connections": 39,
+      "restored_rss": 186.9
+    }
+  },
+  "wine": {
+    "5F": {
+      "samples": 192,
+      "rss_mib": 57.01,
+      "rss_range": [
+        54.42,
+        57.8
+      ],
+      "pss_mib": 34.84,
+      "fd_range": [
+        134,
+        144
+      ],
+      "cpu_one_core_pct": 5.52,
+      "sample_duration_s": 1910,
+      "passed": false,
+      "interrupted_after_minutes": 34,
+      "exit_code": 143,
+      "recovered_audio_seconds": 2041.7935
+    },
+    "5G": {
+      "samples": 124,
+      "rss_mib": 58.26,
+      "rss_range": [
+        57.8,
+        58.7
+      ],
+      "pss_mib": 35.81,
+      "fd_range": [
+        136,
+        137
+      ],
+      "cpu_one_core_pct": 5.54,
+      "sample_duration_s": 1230,
+      "passed": true,
+      "received_frames": 69490560,
+      "rendered_frames": 69487680,
+      "requests": 6,
+      "recorded_s": 1437.96
+    }
+  }
+}

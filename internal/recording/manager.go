@@ -8,19 +8,28 @@ import (
 	"errors"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
-type captureJob interface {
+// CaptureJob owns one recording part. Stop is safe to call repeatedly
+// and returns after the result is available on Done.
+type CaptureJob interface {
 	Done() <-chan CaptureResult
 	Stop()
 }
+type captureJob = CaptureJob
+
+// CaptureBackend supplies in-process recording and validation. A nil backend
+// keeps the original FFmpeg and FFprobe behavior for the desktop controller.
+type CaptureBackend interface {
+	Start(context.Context, CaptureOptions) (CaptureJob, error)
+	Probe(context.Context, string) (CaptureResult, error)
+}
+
 type activeJob struct {
 	capture   captureJob
 	reason    string
@@ -30,6 +39,7 @@ type activeJob struct {
 }
 
 type Manager struct {
+	order                  snapshotOrder
 	mu                     sync.Mutex
 	config                 Config
 	state                  diskState
@@ -93,15 +103,12 @@ func Open(config Config) (*Manager, error) {
 	}
 	m := &Manager{config: config, path: filepath.Join(config.DataDir, "recordings.json"), updates: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}), jobs: map[string]*activeJob{}, lastNow: config.Now()}
 	m.startCapture = func(ctx context.Context, o CaptureOptions) (captureJob, error) { return StartCapture(ctx, o) }
+	if config.Backend != nil {
+		m.startCapture = config.Backend.Start
+	}
 	m.persist = persistState
 	m.inhibit = inhibitSleep
-	m.freeBytes = func(path string) (int64, error) {
-		var s syscall.Statfs_t
-		if err := syscall.Statfs(path, &s); err != nil {
-			return 0, err
-		}
-		return int64(s.Bavail) * int64(s.Bsize), nil
-	}
+	m.freeBytes = availableBytes
 	m.state = diskState{Version: 1, Revision: 1, Settings: Settings{Folder: config.DefaultFolder, StorageCapBytes: 5 << 30, FreeSpaceReserveBytes: 1 << 30, Concurrency: 3}, Schedules: []Schedule{}, Recordings: []entry{}, Seen: map[string]bool{}, RuleFrom: map[string]string{}, Cursor: timestamp(m.lastNow)}
 	if err = validateSettings(m.state.Settings); err != nil {
 		return nil, err
@@ -148,7 +155,9 @@ func Open(config Config) (*Manager, error) {
 		m.automaticMetadataLocked(true)
 		m.recoverLocked()
 	}
-	m.dependencyError = checkDependencies(context.Background(), config.FFmpeg, config.FFprobe)
+	if config.Backend == nil {
+		m.dependencyError = checkDependencies(context.Background(), config.FFmpeg, config.FFprobe)
+	}
 	go m.run()
 	return m, nil
 }
@@ -255,7 +264,7 @@ func (m *Manager) writable(revision int64) error {
 func (m *Manager) Snapshot() Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := Snapshot{Revision: m.state.Revision, Settings: m.state.Settings, Schedules: []Schedule{}, Recordings: []Recording{}, Available: !m.readOnly && !m.closed && m.dependencyError == "", Error: m.err, ActiveCount: len(m.jobs), LocalTimezone: machineTimezone()}
+	s := Snapshot{Revision: m.state.Revision, Settings: m.state.Settings, Schedules: []Schedule{}, Recordings: make([]Recording, 0, len(m.state.Recordings)), Available: !m.readOnly && !m.closed && m.dependencyError == "", Error: m.err, ActiveCount: len(m.jobs), LocalTimezone: machineTimezone()}
 	m.refreshReadinessLocked(m.config.Now())
 	s.SchedulerReadiness, s.SleepProtection = m.schedulerReadiness, m.sleepStatusLocked()
 	s.SleepProtectionEnabled = m.sleepEnabled
@@ -274,13 +283,16 @@ func (m *Manager) Snapshot() Snapshot {
 		r.Weekdays = append([]int{}, r.Weekdays...)
 		s.Schedules = append(s.Schedules, preview(r, m.config.Now()))
 	}
-	showIDs := recordingShowIDs(m.state.Recordings)
-	for _, r := range m.state.Recordings {
+	var scan folderScan
+	defer scan.close()
+	m.order.update(m.state.Recordings)
+	for _, i := range m.order.indices {
+		r := m.state.Recordings[i]
 		rec := r.Recording
 		rec.Bookmarks = append([]Bookmark(nil), rec.Bookmarks...)
-		rec.ShowID = showIDs[r.ID]
+		rec.ShowID = m.order.shows[i]
 		rec.Playable = false
-		if info, _, err := managedInfo(r); err == nil {
+		if info, _, err := scan.info(r); err == nil {
 			rec.Bytes = info.Size()
 			s.UsedBytes += info.Size()
 			rec.Playable = r.Status != "recording" && r.DurationSeconds > 0 && info.Size() > 0
@@ -305,17 +317,6 @@ func (m *Manager) Snapshot() Snapshot {
 	}
 	sort.SliceStable(s.Clips, func(i, j int) bool {
 		return parseTime(s.Clips[i].CreatedAt).After(parseTime(s.Clips[j].CreatedAt))
-	})
-	sort.SliceStable(s.Recordings, func(i, j int) bool {
-		a, b := s.Recordings[i], s.Recordings[j]
-		ta, tb := a.StartedAt, b.StartedAt
-		if ta == "" {
-			ta = a.PlannedStart
-		}
-		if tb == "" {
-			tb = b.PlannedStart
-		}
-		return parseTime(ta).After(parseTime(tb))
 	})
 	return s
 }
@@ -1048,7 +1049,13 @@ func (m *Manager) recoverLocked() {
 		}
 		if r.Status == "recording" {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-			result, probeErr := ProbeRecording(ctx, m.config.FFprobe, path)
+			var result CaptureResult
+			var probeErr error
+			if m.config.Backend != nil {
+				result, probeErr = m.config.Backend.Probe(ctx, path)
+			} else {
+				result, probeErr = ProbeRecording(ctx, m.config.FFprobe, path)
+			}
 			cancel()
 			r.Status = "partial"
 			r.Reason = "plugin interrupted; recovered retained audio"
@@ -1077,29 +1084,17 @@ func (m *Manager) recoverLocked() {
 }
 
 func finalizeFile(partial, final string) error {
-	// Linking is atomic and fails if the final name already exists. Never replace
-	// an existing file, including one planted after the capture began.
-	f, err := os.Open(partial)
+	f, err := os.OpenFile(partial, syncAudioAccess, 0)
 	if err != nil {
 		return err
 	}
-	err = f.Sync()
-	f.Close()
-	if err != nil {
+	if err = errors.Join(f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	if err := os.Link(partial, final); err != nil {
+	if err = PublishAudio(partial, final); err != nil {
 		return err
 	}
-	if err := os.Remove(partial); err != nil {
-		return err
-	}
-	dir, err := os.Open(filepath.Dir(final))
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return syncAudioDirectory(final)
 }
 
 func (m *Manager) compactLocked() error {
@@ -1182,21 +1177,27 @@ func DependencyIssue(ctx context.Context) string {
 	return checkDependencies(ctx, "ffmpeg", "ffprobe")
 }
 
-func checkDependencies(ctx context.Context, ffmpeg, ffprobe string) string {
-	if _, err := exec.LookPath(ffmpeg); err != nil {
-		return "recording encoder unavailable: install FFmpeg with libopus"
+// NoticeSnapshot reports capture transitions without probing audio files,
+// previewing schedules or sorting the library. A nil row slice means reuse
+// the last baseline. Always report activity to renew the shell's lease.
+func (m *Manager) NoticeSnapshot(last *Snapshot) Snapshot {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := Snapshot{Revision: m.state.Revision, ActiveCount: len(m.jobs), Error: m.err}
+	if s.Error == "" {
+		s.Error = m.dependencyError
 	}
-	if _, err := exec.LookPath(ffprobe); err != nil {
-		return "recording probe unavailable: install FFprobe"
+	if last != nil && s.Revision == last.Revision && last.Error == s.Error && last.ActiveCount == s.ActiveCount {
+		return s
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-encoders")
-	cmd.WaitDelay = time.Second
-	var output limitedBuffer
-	cmd.Stdout = &output
-	if err := cmd.Run(); err != nil || output.overflow || !bytes.Contains(output.Bytes(), []byte("libopus")) {
-		return "recording encoder unavailable: FFmpeg requires libopus"
+	s.Recordings = make([]Recording, 0, len(m.state.Recordings))
+	for _, r := range m.state.Recordings {
+		rec := Recording{ID: r.ID, StationID: r.StationID, Label: r.Label, Reason: r.Reason, Status: r.Status}
+		if r.Status == "recording" && m.readOnly && m.jobs[r.ID] == nil {
+			rec.Status = "partial"
+			rec.Reason = "Capture stopped because recording metadata could not be saved"
+		}
+		s.Recordings = append(s.Recordings, rec)
 	}
-	return ""
+	return s
 }

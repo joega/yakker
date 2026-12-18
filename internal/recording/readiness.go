@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 func (m *Manager) readinessLocked(now time.Time) string {
@@ -68,7 +66,7 @@ func writableRecordingParent(path string) (string, error) {
 			if !info.IsDir() {
 				return "", errors.New("recording path is not a directory")
 			}
-			if err := unix.Faccessat(unix.AT_FDCWD, path, unix.W_OK|unix.X_OK, unix.AT_EACCESS); err != nil {
+			if err := checkRecordingAccess(path); err != nil {
 				return "", err
 			}
 			return path, nil

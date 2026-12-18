@@ -182,7 +182,7 @@ func persistState(path string, s diskState) error {
 }
 
 func replaceIndexFile(path string, b []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".recordings-*.tmp")
+	f, err := createIndexTemp(filepath.Dir(path))
 	if err != nil {
 		return errors.New("cannot create recording index temporary file")
 	}
@@ -201,12 +201,12 @@ func replaceIndexFile(path string, b []byte) error {
 	if err != nil {
 		return errors.New("cannot write recording index")
 	}
-	if err = os.Rename(name, path); err != nil {
+	if err = replaceIndex(name, path); err != nil {
 		return errors.New("cannot replace recording index")
 	}
 	dir, err := os.Open(filepath.Dir(path))
 	if err == nil {
-		err = dir.Sync()
+		err = syncDirectory(dir)
 		dir.Close()
 	}
 	if err != nil {
@@ -220,14 +220,40 @@ func managedName(id, name string) bool { return name == id+".opus" || name == id
 // OpenRoot anchors operations to the retained folder. A final symlink is never
 // accepted as audio, even when its target is also inside that folder.
 func managedInfo(r entry) (os.FileInfo, string, error) {
+	var scan folderScan
+	defer scan.close()
+	info, name, err := scan.info(r)
+	if err != nil {
+		return nil, "", err
+	}
+	return info, filepath.Join(r.Folder, name), nil
+}
+
+// Keep at most one anchored directory open, and only for this scan.
+type folderScan struct {
+	path string
+	root *os.Root
+}
+
+func (s *folderScan) close() {
+	if s.root != nil {
+		s.root.Close()
+		s.root = nil
+	}
+}
+func (s *folderScan) info(r entry) (os.FileInfo, string, error) {
 	if r.Filename == "" || !managedName(r.ID, r.Filename) || !filepath.IsAbs(r.Folder) {
 		return nil, "", errors.New("recording has no managed audio file")
 	}
-	root, err := os.OpenRoot(r.Folder)
-	if err != nil {
-		return nil, "", errors.New("recording folder is unavailable")
+	if s.root == nil || s.path != r.Folder {
+		s.close()
+		root, err := os.OpenRoot(r.Folder)
+		if err != nil {
+			return nil, "", errors.New("recording folder is unavailable")
+		}
+		s.root, s.path = root, r.Folder
 	}
-	defer root.Close()
+	root := s.root
 	info, err := root.Lstat(r.Filename)
 	if errors.Is(err, os.ErrNotExist) && r.Filename == r.ID+".partial" {
 		info, err = root.Lstat(r.ID + ".opus")
@@ -241,7 +267,7 @@ func managedInfo(r entry) (os.FileInfo, string, error) {
 	if !info.Mode().IsRegular() {
 		return nil, "", errors.New("recording file is not a regular file")
 	}
-	return info, filepath.Join(r.Folder, r.Filename), nil
+	return info, r.Filename, nil
 }
 
 func removeManaged(r entry) error {
@@ -291,7 +317,7 @@ func removeManaged(r entry) error {
 		return err
 	}
 	defer dir.Close()
-	return dir.Sync()
+	return syncDirectory(dir)
 }
 
 // A UTC high-water checkpoint excludes all older ended intervals. Keeping three
@@ -320,17 +346,13 @@ func machineTimezone() string {
 	if tz := strings.TrimPrefix(os.Getenv("TZ"), ":"); valid(tz) {
 		return tz
 	}
-	if p, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
-		if _, tail, ok := strings.Cut(p, "/zoneinfo/"); ok && valid(tail) {
-			return tail
-		}
-	}
-	if b, err := os.ReadFile("/etc/timezone"); err == nil {
-		if tz := strings.TrimSpace(string(b)); valid(tz) {
-			return tz
-		}
-	}
-	return "UTC"
+	return hostTimezone(valid)
 }
 
 func indexError(err error) string { return fmt.Sprintf("recording index unavailable: %s", err) }
+
+// ReplacePrivateFile publishes desktop state through the same durable
+// temporary-file path as the index.
+func ReplacePrivateFile(path string, data []byte) error {
+	return replaceIndexFile(path, data)
+}

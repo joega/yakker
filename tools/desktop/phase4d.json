@@ -1,0 +1,841 @@
+{
+  "date": "2026-12-16",
+  "appimage_sha256": "a2414f64c887e9baa569141f3fdc533128e5ef300bf39de96ba981370874c81c",
+  "short": {
+    "hyprland": [
+      {
+        "ui": "gio",
+        "bytes": 18071368,
+        "gzip": 7579237,
+        "layout_ms": 19,
+        "desktop": "Hyprland",
+        "idle": {
+          "rss": 150.27,
+          "pss": 53.91,
+          "cpu": 0.55
+        },
+        "live": {
+          "rss": 159.28,
+          "pss": 62.07,
+          "cpu": 4.69
+        },
+        "expanded": {
+          "rss": 193.86,
+          "pss": 96.04,
+          "cpu": 5.26
+        },
+        "frames": [
+          0,
+          382560,
+          672480
+        ]
+      },
+      {
+        "ui": "gio",
+        "bytes": 18071368,
+        "gzip": 7579237,
+        "layout_ms": 18,
+        "desktop": "Hyprland",
+        "idle": {
+          "rss": 144.4,
+          "pss": 51.23,
+          "cpu": 0.82
+        },
+        "live": {
+          "rss": 181.29,
+          "pss": 87.11,
+          "cpu": 5.18
+        },
+        "expanded": {
+          "rss": 215.7,
+          "pss": 120.68,
+          "cpu": 5.25
+        },
+        "frames": [
+          0,
+          382080,
+          672480
+        ]
+      }
+    ],
+    "gnome": [
+      {
+        "ui": "gio",
+        "bytes": 18071368,
+        "gzip": 7579237,
+        "layout_ms": 28,
+        "desktop": "GNOME",
+        "idle": {
+          "rss": 147.18,
+          "pss": 53.87,
+          "cpu": 0.27
+        },
+        "live": {
+          "rss": 185.29,
+          "pss": 90.91,
+          "cpu": 4.2
+        },
+        "expanded": {
+          "rss": 217.89,
+          "pss": 122.95,
+          "cpu": 5.26
+        },
+        "frames": [
+          0,
+          381600,
+          659520
+        ]
+      },
+      {
+        "ui": "gio",
+        "bytes": 18071368,
+        "gzip": 7579237,
+        "layout_ms": 21,
+        "desktop": "GNOME",
+        "idle": {
+          "rss": 141.42,
+          "pss": 49.67,
+          "cpu": 0.27
+        },
+        "live": {
+          "rss": 153.23,
+          "pss": 60.58,
+          "cpu": 4.45
+        },
+        "expanded": {
+          "rss": 185.96,
+          "pss": 92.4,
+          "cpu": 4.93
+        },
+        "frames": [
+          0,
+          382560,
+          672000
+        ]
+      }
+    ],
+    "plasma": [
+      {
+        "ui": "gio",
+        "bytes": 18071368,
+        "gzip": 7579237,
+        "layout_ms": 56,
+        "desktop": "KDE",
+        "idle": {
+          "rss": 148.09,
+          "pss": 54.62,
+          "cpu": 0.27
+        },
+        "live": {
+          "rss": 184.96,
+          "pss": 90.52,
+          "cpu": 4.44
+        },
+        "expanded": {
+          "rss": 217.44,
+          "pss": 122.43,
+          "cpu": 5.26
+        },
+        "frames": [
+          0,
+          382080,
+          671520
+        ]
+      },
+      {
+        "ui": "gio",
+        "bytes": 18071368,
+        "gzip": 7579237,
+        "layout_ms": 38,
+        "desktop": "KDE",
+        "idle": {
+          "rss": 142.64,
+          "pss": 50.83,
+          "cpu": 0.27
+        },
+        "live": {
+          "rss": 180.28,
+          "pss": 87.52,
+          "cpu": 4.44
+        },
+        "expanded": {
+          "rss": 213.12,
+          "pss": 119.45,
+          "cpu": 5.26
+        },
+        "frames": [
+          0,
+          382080,
+          671520
+        ]
+      }
+    ]
+  },
+  "expanded": {
+    "hyprland": {
+      "desktop": "Hyprland",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.3,
+      "peak_rss": 236.6,
+      "early": {
+        "cpu": 4.86,
+        "rss": 218.15,
+        "pss": 126.09
+      },
+      "late": {
+        "cpu": 5.48,
+        "rss": 236.45,
+        "pss": 144.38
+      },
+      "intervals": [
+        {
+          "cpu": 5.0,
+          "rss": 218.15,
+          "pss": 126.09
+        },
+        {
+          "cpu": 5.27,
+          "rss": 231.41,
+          "pss": 139.35
+        },
+        {
+          "cpu": 5.37,
+          "rss": 233.62,
+          "pss": 141.56
+        },
+        {
+          "cpu": 5.44,
+          "rss": 236.29,
+          "pss": 144.23
+        }
+      ]
+    },
+    "gnome": {
+      "desktop": "GNOME",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.92,
+      "peak_rss": 235.04,
+      "early": {
+        "cpu": 4.7,
+        "rss": 210.05,
+        "pss": 119.44
+      },
+      "late": {
+        "cpu": 5.27,
+        "rss": 234.31,
+        "pss": 143.7
+      },
+      "intervals": [
+        {
+          "cpu": 4.69,
+          "rss": 210.05,
+          "pss": 119.44
+        },
+        {
+          "cpu": 5.14,
+          "rss": 229.78,
+          "pss": 139.17
+        },
+        {
+          "cpu": 5.33,
+          "rss": 232.81,
+          "pss": 142.21
+        },
+        {
+          "cpu": 5.27,
+          "rss": 234.22,
+          "pss": 143.62
+        }
+      ]
+    },
+    "plasma": {
+      "desktop": "KDE",
+      "samples": 120,
+      "connections": 4,
+      "final_position": 112.92,
+      "peak_rss": 235.16,
+      "early": {
+        "cpu": 4.59,
+        "rss": 210.05,
+        "pss": 119.3
+      },
+      "late": {
+        "cpu": 5.17,
+        "rss": 234.64,
+        "pss": 143.9
+      },
+      "intervals": [
+        {
+          "cpu": 4.65,
+          "rss": 210.05,
+          "pss": 119.3
+        },
+        {
+          "cpu": 5.11,
+          "rss": 229.99,
+          "pss": 139.25
+        },
+        {
+          "cpu": 5.34,
+          "rss": 232.52,
+          "pss": 141.79
+        },
+        {
+          "cpu": 5.2,
+          "rss": 234.56,
+          "pss": 143.83
+        }
+      ]
+    }
+  },
+  "artwork_comparison": {
+    "hyprland": {
+      "before": {
+        "desktop": "Hyprland",
+        "samples": 120,
+        "connections": 4,
+        "final_position": 112.63,
+        "peak_rss": 294.16,
+        "early": {
+          "cpu": 4.86,
+          "rss": 243.41,
+          "pss": 151.11
+        },
+        "late": {
+          "cpu": 5.43,
+          "rss": 294.01,
+          "pss": 201.71
+        }
+      },
+      "after": {
+        "desktop": "Hyprland",
+        "samples": 120,
+        "connections": 4,
+        "final_position": 112.29,
+        "peak_rss": 235.43,
+        "early": {
+          "cpu": 4.75,
+          "rss": 218.24,
+          "pss": 124.45
+        },
+        "late": {
+          "cpu": 5.48,
+          "rss": 235.28,
+          "pss": 141.48
+        },
+        "intervals": [
+          {
+            "cpu": 4.89,
+            "rss": 218.24,
+            "pss": 124.45
+          },
+          {
+            "cpu": 5.36,
+            "rss": 227.57,
+            "pss": 129.83
+          },
+          {
+            "cpu": 5.61,
+            "rss": 229.45,
+            "pss": 134.58
+          },
+          {
+            "cpu": 5.44,
+            "rss": 235.2,
+            "pss": 141.4
+          }
+        ]
+      }
+    },
+    "mutter": {
+      "before": {
+        "desktop": "GNOME",
+        "samples": 120,
+        "connections": 4,
+        "final_position": 112.68,
+        "peak_rss": 284.01,
+        "early": {
+          "cpu": 4.75,
+          "rss": 235.63,
+          "pss": 143.25
+        },
+        "late": {
+          "cpu": 5.22,
+          "rss": 283.86,
+          "pss": 191.45
+        }
+      },
+      "after": {
+        "desktop": "GNOME",
+        "samples": 120,
+        "connections": 4,
+        "final_position": 112.29,
+        "peak_rss": 232.82,
+        "early": {
+          "cpu": 4.54,
+          "rss": 214.39,
+          "pss": 120.73
+        },
+        "late": {
+          "cpu": 5.33,
+          "rss": 232.67,
+          "pss": 139.01
+        },
+        "intervals": [
+          {
+            "cpu": 4.72,
+            "rss": 214.39,
+            "pss": 120.73
+          },
+          {
+            "cpu": 5.24,
+            "rss": 229.04,
+            "pss": 131.44
+          },
+          {
+            "cpu": 5.37,
+            "rss": 230.73,
+            "pss": 135.48
+          },
+          {
+            "cpu": 5.34,
+            "rss": 232.59,
+            "pss": 138.93
+          }
+        ]
+      }
+    },
+    "kwin": {
+      "before": {
+        "desktop": "KDE",
+        "samples": 120,
+        "connections": 4,
+        "final_position": 112.92,
+        "peak_rss": 277.62,
+        "early": {
+          "cpu": 4.59,
+          "rss": 247.64,
+          "pss": 155.52
+        },
+        "late": {
+          "cpu": 5.27,
+          "rss": 277.46,
+          "pss": 185.31
+        }
+      },
+      "after": {
+        "desktop": "KDE",
+        "samples": 120,
+        "connections": 4,
+        "final_position": 112.42,
+        "peak_rss": 235.76,
+        "early": {
+          "cpu": 4.65,
+          "rss": 210.38,
+          "pss": 116.78
+        },
+        "late": {
+          "cpu": 5.27,
+          "rss": 234.95,
+          "pss": 141.34
+        },
+        "intervals": [
+          {
+            "cpu": 4.79,
+            "rss": 210.38,
+            "pss": 116.78
+          },
+          {
+            "cpu": 5.21,
+            "rss": 230.22,
+            "pss": 132.77
+          },
+          {
+            "cpu": 5.3,
+            "rss": 232.72,
+            "pss": 137.54
+          },
+          {
+            "cpu": 5.23,
+            "rss": 234.87,
+            "pss": 141.27
+          }
+        ]
+      }
+    }
+  },
+  "stations": [
+    {
+      "station": "wscr",
+      "ok": true,
+      "elapsed_s": 9.08,
+      "exit_code": 0,
+      "clip_peak": 23894,
+      "reconnects": 0,
+      "cpu_s": 0.3,
+      "peak_rss_kib": 18988
+    },
+    {
+      "station": "weei-fm",
+      "ok": true,
+      "elapsed_s": 9.43,
+      "exit_code": 0,
+      "clip_peak": 14692,
+      "reconnects": 0,
+      "cpu_s": 0.319,
+      "peak_rss_kib": 18628
+    },
+    {
+      "station": "wkrk-fm",
+      "ok": true,
+      "elapsed_s": 9.43,
+      "exit_code": 0,
+      "clip_peak": 22921,
+      "reconnects": 0,
+      "cpu_s": 0.28,
+      "peak_rss_kib": 18996
+    },
+    {
+      "station": "wzgc-fm",
+      "ok": true,
+      "elapsed_s": 9.63,
+      "exit_code": 0,
+      "clip_peak": 24129,
+      "reconnects": 0,
+      "cpu_s": 0.371,
+      "peak_rss_kib": 19208
+    },
+    {
+      "station": "wbz-fm",
+      "ok": true,
+      "elapsed_s": 9.93,
+      "exit_code": 0,
+      "clip_peak": 17553,
+      "reconnects": 0,
+      "cpu_s": 0.32,
+      "peak_rss_kib": 19440
+    },
+    {
+      "station": "wbns-fm",
+      "ok": true,
+      "elapsed_s": 10.18,
+      "exit_code": 0,
+      "clip_peak": 32767,
+      "reconnects": 0,
+      "cpu_s": 0.527,
+      "peak_rss_kib": 43384
+    },
+    {
+      "station": "krld-fm",
+      "ok": true,
+      "elapsed_s": 9.08,
+      "exit_code": 0,
+      "clip_peak": 21437,
+      "reconnects": 0,
+      "cpu_s": 0.331,
+      "peak_rss_kib": 19484
+    },
+    {
+      "station": "wxyt-fm",
+      "ok": true,
+      "elapsed_s": 8.88,
+      "exit_code": 0,
+      "clip_peak": 11547,
+      "reconnects": 0,
+      "cpu_s": 0.298,
+      "peak_rss_kib": 19176
+    },
+    {
+      "station": "klac",
+      "ok": true,
+      "elapsed_s": 8.78,
+      "exit_code": 0,
+      "clip_peak": 32767,
+      "reconnects": 0,
+      "cpu_s": 0.29,
+      "peak_rss_kib": 19396
+    },
+    {
+      "station": "kfan",
+      "ok": true,
+      "elapsed_s": 8.98,
+      "exit_code": 0,
+      "clip_peak": 24067,
+      "reconnects": 0,
+      "cpu_s": 0.307,
+      "peak_rss_kib": 19808
+    },
+    {
+      "station": "espn-new-york",
+      "ok": true,
+      "elapsed_s": 8.83,
+      "exit_code": 0,
+      "clip_peak": 22766,
+      "reconnects": 0,
+      "cpu_s": 0.348,
+      "peak_rss_kib": 21144
+    },
+    {
+      "station": "kkfn-fm",
+      "ok": true,
+      "elapsed_s": 10.68,
+      "exit_code": 0,
+      "clip_peak": 9552,
+      "reconnects": 0,
+      "cpu_s": 0.456,
+      "peak_rss_kib": 19656
+    },
+    {
+      "station": "wip-fm",
+      "ok": true,
+      "elapsed_s": 8.78,
+      "exit_code": 0,
+      "clip_peak": 14991,
+      "reconnects": 0,
+      "cpu_s": 0.295,
+      "peak_rss_kib": 19588
+    },
+    {
+      "station": "wfan",
+      "ok": true,
+      "elapsed_s": 8.98,
+      "exit_code": 0,
+      "clip_peak": 26916,
+      "reconnects": 0,
+      "cpu_s": 0.292,
+      "peak_rss_kib": 19652
+    },
+    {
+      "station": "kwfn-fm",
+      "ok": true,
+      "elapsed_s": 8.93,
+      "exit_code": 0,
+      "clip_peak": 24152,
+      "reconnects": 0,
+      "cpu_s": 0.342,
+      "peak_rss_kib": 19260
+    },
+    {
+      "station": "kdka-fm",
+      "ok": true,
+      "elapsed_s": 9.58,
+      "exit_code": 0,
+      "clip_peak": 24152,
+      "reconnects": 0,
+      "cpu_s": 0.38,
+      "peak_rss_kib": 19376
+    },
+    {
+      "station": "tsn-690",
+      "ok": true,
+      "elapsed_s": 9.48,
+      "exit_code": 0,
+      "clip_peak": 20537,
+      "reconnects": 0,
+      "cpu_s": 0.307,
+      "peak_rss_kib": 19784
+    },
+    {
+      "station": "kiro-am",
+      "ok": true,
+      "elapsed_s": 10.78,
+      "exit_code": 0,
+      "clip_peak": 23264,
+      "reconnects": 0,
+      "cpu_s": 0.439,
+      "peak_rss_kib": 20088
+    },
+    {
+      "station": "tsn-1050",
+      "ok": true,
+      "elapsed_s": 9.48,
+      "exit_code": 0,
+      "clip_peak": 15684,
+      "reconnects": 0,
+      "cpu_s": 0.328,
+      "peak_rss_kib": 20008
+    },
+    {
+      "station": "bbc-radio-5-live",
+      "ok": true,
+      "elapsed_s": 9.23,
+      "exit_code": 0,
+      "clip_peak": 18228,
+      "reconnects": 0,
+      "cpu_s": 0.33,
+      "peak_rss_kib": 21188
+    },
+    {
+      "station": "talksport",
+      "ok": true,
+      "elapsed_s": 10.28,
+      "exit_code": 0,
+      "clip_peak": 18249,
+      "reconnects": 0,
+      "cpu_s": 0.315,
+      "peak_rss_kib": 19144
+    },
+    {
+      "station": "sportsnet-590",
+      "ok": true,
+      "elapsed_s": 11.43,
+      "exit_code": 0,
+      "clip_peak": 27154,
+      "reconnects": 0,
+      "cpu_s": 0.376,
+      "peak_rss_kib": 20944
+    },
+    {
+      "station": "talksport-2",
+      "ok": true,
+      "elapsed_s": 9.78,
+      "exit_code": 0,
+      "clip_peak": 18251,
+      "reconnects": 0,
+      "cpu_s": 0.304,
+      "peak_rss_kib": 19448
+    },
+    {
+      "station": "off-the-ball",
+      "ok": true,
+      "elapsed_s": 10.83,
+      "exit_code": 0,
+      "clip_peak": 29758,
+      "reconnects": 0,
+      "cpu_s": 0.521,
+      "peak_rss_kib": 43292
+    },
+    {
+      "station": "wbz-am",
+      "ok": true,
+      "elapsed_s": 8.78,
+      "exit_code": 0,
+      "clip_peak": 21512,
+      "reconnects": 0,
+      "cpu_s": 0.286,
+      "peak_rss_kib": 19224
+    },
+    {
+      "station": "wbur",
+      "ok": true,
+      "elapsed_s": 9.88,
+      "exit_code": 0,
+      "clip_peak": 29023,
+      "reconnects": 0,
+      "cpu_s": 0.358,
+      "peak_rss_kib": 41544
+    },
+    {
+      "station": "wins",
+      "ok": true,
+      "elapsed_s": 9.03,
+      "exit_code": 0,
+      "clip_peak": 22626,
+      "reconnects": 0,
+      "cpu_s": 0.345,
+      "peak_rss_kib": 19536
+    },
+    {
+      "station": "wnyc-fm",
+      "ok": true,
+      "elapsed_s": 9.43,
+      "exit_code": 0,
+      "clip_peak": 7997,
+      "reconnects": 0,
+      "cpu_s": 0.511,
+      "peak_rss_kib": 43764
+    },
+    {
+      "station": "knx-am",
+      "ok": true,
+      "elapsed_s": 8.98,
+      "exit_code": 0,
+      "clip_peak": 23514,
+      "reconnects": 0,
+      "cpu_s": 0.344,
+      "peak_rss_kib": 19484
+    },
+    {
+      "station": "kpcc",
+      "ok": true,
+      "elapsed_s": 9.83,
+      "exit_code": 0,
+      "clip_peak": 30182,
+      "reconnects": 0,
+      "cpu_s": 0.542,
+      "peak_rss_kib": 44328
+    },
+    {
+      "station": "wbbm-am",
+      "ok": true,
+      "elapsed_s": 8.83,
+      "exit_code": 0,
+      "clip_peak": 22118,
+      "reconnects": 0,
+      "cpu_s": 0.327,
+      "peak_rss_kib": 19496
+    },
+    {
+      "station": "kyw-am",
+      "ok": true,
+      "elapsed_s": 8.73,
+      "exit_code": 0,
+      "clip_peak": 24390,
+      "reconnects": 0,
+      "cpu_s": 0.326,
+      "peak_rss_kib": 19564
+    },
+    {
+      "station": "wwj-am",
+      "ok": true,
+      "elapsed_s": 8.88,
+      "exit_code": 0,
+      "clip_peak": 22626,
+      "reconnects": 0,
+      "cpu_s": 0.339,
+      "peak_rss_kib": 19476
+    },
+    {
+      "station": "kcfr",
+      "ok": true,
+      "elapsed_s": 9.98,
+      "exit_code": 0,
+      "clip_peak": 10303,
+      "reconnects": 0,
+      "cpu_s": 0.66,
+      "peak_rss_kib": 45108
+    },
+    {
+      "station": "know",
+      "ok": true,
+      "elapsed_s": 9.58,
+      "exit_code": 0,
+      "clip_peak": 29417,
+      "reconnects": 0,
+      "cpu_s": 0.49,
+      "peak_rss_kib": 43636
+    },
+    {
+      "station": "kuow",
+      "ok": true,
+      "elapsed_s": 9.73,
+      "exit_code": 0,
+      "clip_peak": 13702,
+      "reconnects": 0,
+      "cpu_s": 0.514,
+      "peak_rss_kib": 44456
+    },
+    {
+      "station": "kpbs",
+      "ok": true,
+      "elapsed_s": 9.88,
+      "exit_code": 0,
+      "clip_peak": 19528,
+      "reconnects": 0,
+      "cpu_s": 0.529,
+      "peak_rss_kib": 42944
+    }
+  ]
+}

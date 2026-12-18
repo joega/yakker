@@ -218,7 +218,7 @@ Item {
     configure()
   }
   function configure() {
-    send({action: "configure", stationId: stationId, mprisPlugin: mprisPlugin, bufferMinutes: bufferMinutes})
+    send({action: "configure", incrementalLibrary: true, stationId: stationId, mprisPlugin: mprisPlugin, bufferMinutes: bufferMinutes})
   }
   function selectStation(id) {
     if (id === stationId) { if (playbackKind === "recording") goLive(); return }

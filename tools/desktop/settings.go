@@ -1,0 +1,371 @@
+//go:build gio
+
+package main
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/widget"
+	"github.com/joega/yakker/internal/recording"
+)
+
+const maxPreferencesBytes = 4 << 20
+
+// Mac alerts require explicit system permission. Other desktops use the
+// existing quiet preference and their notification server's own settings.
+var alertsActive = func(p *panel) bool { return !p.Quiet }
+var toggleAlerts = func(p *panel) {
+	p.Quiet = !p.Quiet
+	if err := p.savePreferences(); err != nil {
+		p.Quiet = !p.Quiet
+		p.check(err)
+	}
+}
+
+type preferences struct {
+	platformPreferences
+	Quiet, AnnounceStarts bool
+	Favorites             map[string]bool
+	Custom                []station
+	Buffer, Minutes       int
+}
+
+func (p *panel) loadPreferences() error {
+	p.preferences = preferences{Favorites: map[string]bool{}, Buffer: 30, Minutes: 60}
+	if p.playbackOnly() {
+		return nil
+	}
+	b, err := recording.ReadPrivateFile(filepath.Join(p.dataDir, "desktop.json"), maxPreferencesBytes)
+	if errors.Is(err, os.ErrNotExist) {
+		p.restoreListening()
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var prefs preferences
+	if err = json.Unmarshal(b, &prefs); err != nil {
+		return err
+	}
+	if prefs.Favorites == nil {
+		prefs.Favorites = map[string]bool{}
+	}
+	if !slices.Contains([]int{-1, 5, 15, 30}, prefs.Buffer) {
+		prefs.Buffer = 30
+	}
+	if prefs.Minutes < 1 || prefs.Minutes > 720 {
+		prefs.Minutes = 60
+	}
+	p.preferences = prefs
+	p.recordMinutes = p.Minutes
+	p.nextBuffer = p.Buffer
+	p.r.stations = append(p.r.stations, p.Custom...)
+	p.restoreListening()
+	return nil
+}
+func (p *panel) savePreferences() error {
+	if p.playbackOnly() {
+		return nil
+	}
+	next := p.preferences
+	next.platformPreferences = p.listeningState()
+	data, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if len(data)+1 > maxPreferencesBytes {
+		return errors.New("desktop settings exceed the size limit")
+	}
+	if p.remote != nil {
+		if err = p.control("preferences", string(data)); err != nil {
+			return err
+		}
+	} else if err = recording.ReplacePrivateFile(filepath.Join(p.dataDir, "desktop.json"), append(data, '\n')); err != nil {
+		return err
+	}
+	p.platformPreferences = next.platformPreferences
+	return nil
+}
+func (p *panel) toggleFavorite(id string) {
+	p.Favorites[id] = !p.Favorites[id]
+	if err := p.savePreferences(); err != nil {
+		p.Favorites[id] = !p.Favorites[id]
+		p.check(err)
+	}
+}
+func (p *panel) selectStation(i int) {
+	if p.remote != nil {
+		p.check(p.control("select", fmt.Sprint(i)))
+		return
+	}
+	if p.Buffer != 0 {
+		p.nextBuffer = p.Buffer
+	}
+	if !p.active() {
+		p.index = i
+		p.r.current = p.r.stations[i]
+		p.status = ""
+		return
+	}
+	p.check(p.tune(i))
+}
+
+type settingsForm struct {
+	page, editing                                           string
+	folder, cap, reserve, slots, minutes, name, url, backup widget.Editor
+	list                                                    widget.List
+	preview                                                 *recording.MetadataRestorePreview
+}
+
+func (p *panel) openSettings() {
+	s := p.snapshot.Settings
+	p.settings = &settingsForm{page: "Listening", folder: input(s.Folder), cap: input(fmt.Sprint(s.StorageCapBytes >> 20)), reserve: input(fmt.Sprint(s.FreeSpaceReserveBytes >> 20)), slots: input(fmt.Sprint(s.Concurrency)), minutes: input(fmt.Sprint(p.Minutes)), name: input(""), url: input(""), backup: input("")}
+	p.settings.list.Axis = layout.Vertical
+	p.status = ""
+}
+func (p *panel) customStation(remove bool) error {
+	f := p.settings
+	id := f.editing
+	if id == "" {
+		var b [8]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return err
+		}
+		id = fmt.Sprintf("custom-%x", b)
+	}
+	st := station{id, strings.TrimSpace(f.name.Text()), strings.TrimSpace(f.url.Text())}
+	if !remove {
+		u, err := url.Parse(st.StreamURL)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || len(st.StreamURL) > 4096 {
+			return errors.New("enter a direct HTTP(S) stream URL without credentials")
+		}
+		if st.Name == "" || len(st.Name) > 256 {
+			return errors.New("enter a station name up to 256 bytes")
+		}
+	}
+	old := p.Custom
+	next := slices.Clone(old)
+	i := slices.IndexFunc(next, func(s station) bool { return s.ID == id })
+	if remove {
+		if i < 0 {
+			return errors.New("unknown station")
+		}
+		next = slices.Delete(next, i, i+1)
+	} else if i >= 0 {
+		next[i] = st
+	} else {
+		next = append(next, st)
+	}
+	p.Custom = next
+	if err := p.savePreferences(); err != nil {
+		p.Custom = old
+		return err
+	}
+	if p.r.current.ID == id {
+		p.stopAudio()
+	}
+	p.r.stations = append(p.r.stations[:len(p.r.stations)-len(old)], next...)
+	p.index = max(0, slices.IndexFunc(p.r.stations, func(s station) bool { return s.ID == p.r.current.ID }))
+	p.r.current = p.r.stations[p.index]
+	f.editing = ""
+	f.name.SetText("")
+	f.url.SetText("")
+	p.stations.Position = layout.Position{}
+	return nil
+}
+
+var listeningControls func(*panel, C)
+
+func (p *panel) settingsView(g C) {
+	f := p.settings
+	w := width(g)
+	p.label(g, 24, 14, 240, 42, 23, p.fg, true, "Settings")
+	p.label(g, 145, 16, w-270, 40, 13, p.sub, false, "Yakker "+desktopVersion)
+	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = "" })
+	pages := []string{"Listening", "Storage", "Stations", "Backups"}
+	if p.playbackOnly() {
+		pages = []string{"Listening", "Stations"}
+	}
+	for i, label := range pages {
+		p.chip(g, "page"+label, label, 24+i*124, 74, 118, f.page == label, func() {
+			f.list.Position = layout.Position{}
+			f.preview = nil
+			f.page = label
+			p.status = ""
+			p.confirm = ""
+		})
+	}
+	title := func(y int, s string) { p.label(g, 24, y, w-48, 28, 14, p.fg, true, s) }
+	switch f.page {
+	case "Listening":
+		title(128, "Replay buffer   ·   applies on next tune")
+		for i, n := range []int{-1, 5, 15, 30} {
+			label := fmt.Sprintf("%d min", n)
+			if n == -1 {
+				label = "Live only"
+			}
+			p.chip(g, fmt.Sprint("buffer", n), label, 24+i*92, 164, 84, p.Buffer == n, func() {
+				p.Buffer = n
+				p.nextBuffer = n
+				p.check(p.savePreferences())
+			})
+		}
+		title(216, "Sleep timer   ·   pause listening without stopping recordings")
+		for i, n := range []int{15, 30, 45, 60, 0} {
+			label := fmt.Sprintf("%d min", n)
+			if n == 0 {
+				label = "Off"
+			}
+			p.chip(g, "sleep"+label, label, 24+i*91, 252, 82, false, func() {
+				p.setTimer(n)
+			})
+		}
+		if p.playbackOnly() {
+			title(308, "Changes last until you close the player.")
+			break
+		}
+		title(308, "Record button duration in minutes   ·   1–720")
+		p.field(g, &f.minutes, 24, 344, 112, "Minutes")
+		p.chip(g, "saveMinutes", "Apply", 150, 346, 90, true, func() {
+			n, err := strconv.Atoi(f.minutes.Text())
+			if err != nil || n < 1 || n > 720 {
+				p.status = "Enter 1–720 minutes"
+				return
+			}
+			p.Minutes = n
+			p.recordMinutes = n
+			p.check(p.savePreferences())
+		})
+		title(412, "Ctrl+P   Play / pause      Ctrl+M   Mute      Ctrl+E   Switch player")
+		title(448, "Ctrl+Shift+C   Clip      I / O   Set cuts      ← / →   Trim 50 ms")
+		if listeningControls != nil {
+			listeningControls(p, g)
+		}
+	case "Storage":
+		title(128, "Recording folder")
+		p.field(g, &f.folder, 24, 160, w-156, "Absolute folder path")
+		if nativeFiles {
+			p.chip(g, "pickfolder", "Browse", w-120, 162, 96, false, func() { p.browse("folder", "Recording folder", &f.folder) })
+		}
+		for i, field := range []*widget.Editor{&f.cap, &f.reserve, &f.slots} {
+			x := 24 + i*((w-40)/3)
+			p.label(g, x, 215, (w-40)/3, 26, 13, p.sub, false, []string{"Library cap (MiB)", "Free reserve (MiB)", "Concurrent captures"}[i])
+			p.field(g, field, x, 245, (w-40)/3-8, "")
+		}
+		p.chip(g, "saveStorage", "Save storage", 24, 300, 135, true, func() { p.check(p.change("storage", f.cap.Text(), f.reserve.Text(), f.slots.Text(), f.folder.Text())) })
+		if recording.BackgroundSupported() {
+			protection := "off"
+			if p.snapshot.SleepProtectionEnabled {
+				protection = "on"
+			}
+			p.chip(g, "protect", "Sleep protection "+protection, 170, 300, 184, false, func() {
+				v := "on"
+				if protection == "on" {
+					v = "off"
+				}
+				p.check(p.change("sleep", v))
+			})
+		}
+		title(361, fmt.Sprintf("Library used   %.1f MiB    ·    Active recordings   %d", float64(p.snapshot.UsedBytes)/(1<<20), p.snapshot.ActiveCount))
+		owner := p.recorderOwner()
+		if p.r.manager == nil && p.remote == nil {
+			owner = "Connected to the background recorder."
+		}
+		if p.managed {
+			owner = "Login recorder enabled"
+			if !p.snapshot.Available || p.serviceDown {
+				owner = "Login recorder unavailable · retry or disable"
+			}
+		}
+		title(402, owner)
+		p.serviceControls(g)
+		p.backgroundControls(g)
+		if recording.BackgroundSupported() {
+			title(432, p.snapshot.SleepProtection)
+		}
+		if recordingAlerts {
+			p.chip(g, "alert", "Recording alerts", 24, 464, 166, alertsActive(p), func() { toggleAlerts(p) })
+			p.chip(g, "alertStart", "Include starts", 202, 464, 150, alertsActive(p) && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
+		}
+	case "Stations":
+		title(128, "Custom station   ·   use a direct audio stream")
+		p.field(g, &f.name, 24, 162, w-48, "Station name")
+		p.field(g, &f.url, 24, 210, w-48, "https://…")
+		p.chip(g, "customSave", "Save station", 24, 266, 140, true, func() { p.check(p.customStation(false)) })
+		if f.editing != "" {
+			opt := p.destructive(f.editing, "Delete", func() { p.check(p.customStation(true)) })
+			p.chip(g, "customDelete", opt.label, 178, 266, 110, false, opt.run)
+			p.chip(g, "cancelCustom", "Cancel", 300, 266, 96, false, func() { f.name.SetText(""); f.url.SetText(""); f.editing = "" })
+		}
+		p.settingsList(g, len(p.Custom), func(i int) (string, func()) {
+			s := p.Custom[i]
+			return s.Name, func() { f.editing = s.ID; f.name.SetText(s.Name); f.url.SetText(s.StreamURL) }
+		})
+	case "Backups":
+		title(128, "Recording metadata   ·   audio files are excluded")
+		p.field(g, &f.backup, 24, 162, w-258, "Absolute backup file path")
+		if nativeFiles {
+			p.chip(g, "pickbackup", "Open…", w-224, 164, 94, false, func() { p.browse("open", "Review backup", &f.backup) })
+		}
+		if nativeFiles {
+			p.chip(g, "savebackup", "Save as…", w-122, 164, 98, false, func() { p.browse("save", "Export backup", &f.backup) })
+		}
+		p.chip(g, "backup", "Back up", 24, 215, 100, false, func() { p.metadata("metadataBackup", "", "") })
+		p.chip(g, "export", "Export", 134, 215, 100, false, func() { p.metadata("metadataExport", f.backup.Text(), "") })
+		p.chip(g, "review", "Review file", 244, 215, 110, false, func() { p.metadata("metadataPreview", f.backup.Text(), "") })
+		if f.preview != nil {
+			v := f.preview
+			title(257, fmt.Sprintf("%d schedules, %d recordings, %d unavailable. Schedules will pause.", v.Schedules, v.Recordings, v.UnavailableAudio))
+			p.chip(g, "restore", "Confirm restore", 366, 215, 152, true, func() { p.metadata("metadataRestore", "", "") })
+		}
+		p.settingsList(g, len(p.snapshot.Metadata.Backups), func(i int) (string, func()) {
+			b := p.snapshot.Metadata.Backups[i]
+			return "Review  ·  " + b.CreatedAt + "    " + b.Reason, func() { p.metadata("metadataPreview", "", b.ID) }
+		})
+	}
+	p.label(g, 24, height(g)-45, w-48, 32, 13, p.accent, false, p.status)
+}
+func (p *panel) settingsList(g C, n int, item func(int) (string, func())) {
+	at(g, 24, 320, width(g)-48, height(g)-380, func(g C) {
+		p.settings.list.Layout(g, n, func(g C, i int) D {
+			label, fn := item(i)
+			p.chip(g, fmt.Sprint("settings", i)+label, label, 0, 0, width(g), false, fn)
+			return D{Size: image.Pt(g.Constraints.Max.X, px(g, 42))}
+		})
+	})
+}
+func (p *panel) metadata(action, path, id string) {
+	f := p.settings
+	req := recording.Request{Action: action, Path: path, BackupID: id}
+	if action == "metadataRestore" {
+		if p.active() {
+			p.status = "Stop playback before restoring"
+			return
+		}
+		req.Token = f.preview.Token
+	}
+	f.preview = nil
+	_, err := p.r.backend.Request(req)
+	if err == nil {
+		err = p.refresh()
+	}
+	p.check(err)
+	if err == nil {
+		p.status = "Metadata updated"
+		if action == "metadataPreview" {
+			f.preview = p.snapshot.Metadata.Preview
+			p.status = "Review the metadata above before confirming"
+		}
+	}
+}

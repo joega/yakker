@@ -1,0 +1,541 @@
+{
+  "units": "Seconds, MiB, CPU percent of one core. Post-fill interval 2100\u201328780s. Hourly medians exclude samples outside that interval.",
+  "rc4_memory": {
+    "start": "2026-12-18T01:04:14Z",
+    "end": "2026-12-18T09:04:17Z",
+    "executable_sha256": "140fdc31a9f8496f125eda1d66f1bd56eb80d300d9fda6061e255ceab2cdf081",
+    "appimage_sha256": "72e3526017d6ced0cfffb0ec3c0361d7f2b21a7a228bfaa4b40c830eedc6c24a",
+    "elapsed": 28803.0,
+    "received": 28772.4,
+    "rendered": 28771.1,
+    "cpu": 2.29,
+    "peak_rss": 226.8,
+    "post_fill_fds": [
+      17,
+      17
+    ],
+    "post_fill_median_rss": 225.5,
+    "post_fill_median_pss": 161.3,
+    "recoveries": 31,
+    "rewinds": [
+      {
+        "utc": "2026-12-18T01:04:52Z",
+        "seek": 1,
+        "elapsed_s": 37.5,
+        "behind": 10.02,
+        "advanced": 5.0,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T01:34:55Z",
+        "seek": 2,
+        "elapsed_s": 1840.5,
+        "behind": 1799.96,
+        "advanced": 5.5,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T02:04:55Z",
+        "seek": 3,
+        "elapsed_s": 3640.5,
+        "behind": 10.06,
+        "advanced": 5.5,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T02:34:53Z",
+        "seek": 4,
+        "elapsed_s": 5439.0,
+        "behind": 1799.9,
+        "advanced": 5.0,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T03:04:55Z",
+        "seek": 5,
+        "elapsed_s": 7240.5,
+        "behind": 10.04,
+        "advanced": 5.51,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T03:34:54Z",
+        "seek": 6,
+        "elapsed_s": 9039.5,
+        "behind": 1799.9,
+        "advanced": 5.5,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T04:04:51Z",
+        "seek": 7,
+        "elapsed_s": 10837.0,
+        "behind": 10.09,
+        "advanced": 4.99,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T04:34:54Z",
+        "seek": 8,
+        "elapsed_s": 12640.0,
+        "behind": 1799.88,
+        "advanced": 5.51,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T05:04:52Z",
+        "seek": 9,
+        "elapsed_s": 14438.0,
+        "behind": 10.11,
+        "advanced": 4.99,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T05:34:54Z",
+        "seek": 10,
+        "elapsed_s": 16239.5,
+        "behind": 1799.88,
+        "advanced": 5.01,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T06:04:52Z",
+        "seek": 11,
+        "elapsed_s": 18038.0,
+        "behind": 10.1,
+        "advanced": 5.0,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T06:34:55Z",
+        "seek": 12,
+        "elapsed_s": 19840.5,
+        "behind": 1799.98,
+        "advanced": 5.49,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T07:04:51Z",
+        "seek": 13,
+        "elapsed_s": 21636.5,
+        "behind": 10.09,
+        "advanced": 4.99,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T07:34:50Z",
+        "seek": 14,
+        "elapsed_s": 23436.0,
+        "behind": 1799.9,
+        "advanced": 5.5,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T08:04:55Z",
+        "seek": 15,
+        "elapsed_s": 25240.5,
+        "behind": 10.05,
+        "advanced": 5.49,
+        "disk_bytes": 0
+      },
+      {
+        "utc": "2026-12-18T08:34:54Z",
+        "seek": 16,
+        "elapsed_s": 27039.5,
+        "behind": 1799.97,
+        "advanced": 4.99,
+        "disk_bytes": 0
+      }
+    ],
+    "hourly_rss": [
+      224.7,
+      225.4,
+      225.5,
+      225.5,
+      225.5,
+      225.5,
+      225.5,
+      225.5
+    ]
+  },
+  "rc4_disk": {
+    "start": "2026-12-18T01:04:14Z",
+    "end": "2026-12-18T09:04:17Z",
+    "executable_sha256": "140fdc31a9f8496f125eda1d66f1bd56eb80d300d9fda6061e255ceab2cdf081",
+    "appimage_sha256": "72e3526017d6ced0cfffb0ec3c0361d7f2b21a7a228bfaa4b40c830eedc6c24a",
+    "elapsed": 28803.0,
+    "received": 28772.4,
+    "rendered": 28772.1,
+    "cpu": 2.29,
+    "peak_rss": 203.6,
+    "post_fill_fds": [
+      18,
+      18
+    ],
+    "post_fill_median_rss": 198.6,
+    "post_fill_median_pss": 134.4,
+    "recoveries": 31,
+    "rewinds": [
+      {
+        "utc": "2026-12-18T01:04:52Z",
+        "seek": 1,
+        "elapsed_s": 38.0,
+        "behind": 10.04,
+        "advanced": 5.5,
+        "disk_bytes": 573440
+      },
+      {
+        "utc": "2026-12-18T01:34:54Z",
+        "seek": 2,
+        "elapsed_s": 1839.5,
+        "behind": 1799.92,
+        "advanced": 4.99,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T02:04:51Z",
+        "seek": 3,
+        "elapsed_s": 3636.5,
+        "behind": 10.1,
+        "advanced": 5.49,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T02:34:52Z",
+        "seek": 4,
+        "elapsed_s": 5437.5,
+        "behind": 1799.96,
+        "advanced": 5.49,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T03:04:51Z",
+        "seek": 5,
+        "elapsed_s": 7237.0,
+        "behind": 10.07,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T03:34:54Z",
+        "seek": 6,
+        "elapsed_s": 9039.5,
+        "behind": 1799.9,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T04:04:52Z",
+        "seek": 7,
+        "elapsed_s": 10837.5,
+        "behind": 10.1,
+        "advanced": 5.01,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T04:34:54Z",
+        "seek": 8,
+        "elapsed_s": 12639.5,
+        "behind": 1799.88,
+        "advanced": 5.01,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T05:04:54Z",
+        "seek": 9,
+        "elapsed_s": 14439.5,
+        "behind": 10.11,
+        "advanced": 5.0,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T05:34:53Z",
+        "seek": 10,
+        "elapsed_s": 16238.5,
+        "behind": 1799.95,
+        "advanced": 4.99,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T06:04:54Z",
+        "seek": 11,
+        "elapsed_s": 18040.0,
+        "behind": 10.02,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T06:34:55Z",
+        "seek": 12,
+        "elapsed_s": 19840.5,
+        "behind": 1799.99,
+        "advanced": 5.0,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T07:04:53Z",
+        "seek": 13,
+        "elapsed_s": 21638.5,
+        "behind": 9.13,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T07:34:50Z",
+        "seek": 14,
+        "elapsed_s": 23436.0,
+        "behind": 1799.9,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T08:04:53Z",
+        "seek": 15,
+        "elapsed_s": 25239.0,
+        "behind": 10.11,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T08:34:51Z",
+        "seek": 16,
+        "elapsed_s": 27036.5,
+        "behind": 1799.94,
+        "advanced": 5.0,
+        "disk_bytes": 28917760
+      }
+    ],
+    "hourly_rss": [
+      198.05,
+      198.5,
+      198.5,
+      198.6,
+      198.6,
+      198.6,
+      198.6,
+      199.2
+    ],
+    "watcher_exit": 0,
+    "last_write_sample_utc": "2026-12-18T09:03:30Z",
+    "write_samples": 479,
+    "disk_bytes": 28917760,
+    "process_write_chars_delta": 459326710,
+    "lifecycle": [
+      {
+        "cycle": 1,
+        "disk": [
+          245760
+        ],
+        "behind": 10.13,
+        "advanced": 5.5,
+        "released": true
+      },
+      {
+        "cycle": 2,
+        "disk": [],
+        "behind": 10.1,
+        "advanced": 5.5,
+        "released": true
+      },
+      {
+        "cycle": 3,
+        "disk": [
+          245760
+        ],
+        "behind": 10.1,
+        "advanced": 5.5,
+        "released": true
+      }
+    ]
+  },
+  "rc5_disk": {
+    "start": "2026-12-18T01:06:18Z",
+    "end": "2026-12-18T09:06:22Z",
+    "executable_sha256": "82c0e13a7a83f5b0f7d4f7b7bdf08761b74adbbe15f6e48acb7535367836e674",
+    "appimage_sha256": "575dbc2fd5233ec26b215d12407a3c76a7ae266372cbca46efd6795a1aab7873",
+    "elapsed": 28803.5,
+    "received": 28772.9,
+    "rendered": 28774.5,
+    "cpu": 2.29,
+    "peak_rss": 205.8,
+    "post_fill_fds": [
+      18,
+      18
+    ],
+    "post_fill_median_rss": 204.4,
+    "post_fill_median_pss": 146.7,
+    "recoveries": 31,
+    "rewinds": [
+      {
+        "utc": "2026-12-18T01:06:55Z",
+        "seek": 1,
+        "elapsed_s": 37.0,
+        "behind": 10.03,
+        "advanced": 5.5,
+        "disk_bytes": 573440
+      },
+      {
+        "utc": "2026-12-18T01:36:55Z",
+        "seek": 2,
+        "elapsed_s": 1837.0,
+        "behind": 1800.0,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T02:06:56Z",
+        "seek": 3,
+        "elapsed_s": 3638.0,
+        "behind": 10.05,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T02:36:54Z",
+        "seek": 4,
+        "elapsed_s": 5435.5,
+        "behind": 1799.95,
+        "advanced": 5.0,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T03:06:57Z",
+        "seek": 5,
+        "elapsed_s": 7239.0,
+        "behind": 10.05,
+        "advanced": 5.0,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T03:36:56Z",
+        "seek": 6,
+        "elapsed_s": 9037.5,
+        "behind": 1799.97,
+        "advanced": 5.49,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T04:06:57Z",
+        "seek": 7,
+        "elapsed_s": 10838.5,
+        "behind": 10.04,
+        "advanced": 5.51,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T04:36:58Z",
+        "seek": 8,
+        "elapsed_s": 12639.5,
+        "behind": 1799.91,
+        "advanced": 5.0,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T05:06:55Z",
+        "seek": 9,
+        "elapsed_s": 14436.5,
+        "behind": 10.09,
+        "advanced": 5.49,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T05:36:58Z",
+        "seek": 10,
+        "elapsed_s": 16239.5,
+        "behind": 1799.9,
+        "advanced": 5.01,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T06:06:54Z",
+        "seek": 11,
+        "elapsed_s": 18035.5,
+        "behind": 9.09,
+        "advanced": 4.99,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T06:36:58Z",
+        "seek": 12,
+        "elapsed_s": 19840.0,
+        "behind": 1799.57,
+        "advanced": 5.49,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T07:06:57Z",
+        "seek": 13,
+        "elapsed_s": 21639.0,
+        "behind": 9.15,
+        "advanced": 5.49,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T07:36:59Z",
+        "seek": 14,
+        "elapsed_s": 23440.5,
+        "behind": 1799.63,
+        "advanced": 5.5,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T08:06:59Z",
+        "seek": 15,
+        "elapsed_s": 25240.5,
+        "behind": 10.06,
+        "advanced": 5.0,
+        "disk_bytes": 28917760
+      },
+      {
+        "utc": "2026-12-18T08:36:54Z",
+        "seek": 16,
+        "elapsed_s": 27036.0,
+        "behind": 1799.91,
+        "advanced": 5.0,
+        "disk_bytes": 28917760
+      }
+    ],
+    "hourly_rss": [
+      202.8,
+      203.3,
+      203.9,
+      203.9,
+      204.4,
+      204.4,
+      204.4,
+      204.4
+    ],
+    "watcher_exit": 143,
+    "last_write_sample_utc": "2026-12-18T09:05:30Z",
+    "write_samples": 480,
+    "disk_bytes": 28917760,
+    "process_write_chars_delta": 460199244,
+    "lifecycle": [
+      {
+        "cycle": 1,
+        "disk": [
+          245760
+        ],
+        "behind": 10.13,
+        "advanced": 5.5,
+        "released": true
+      },
+      {
+        "cycle": 2,
+        "disk": [],
+        "behind": 10.03,
+        "advanced": 5.0,
+        "released": true
+      },
+      {
+        "cycle": 3,
+        "disk": [
+          245760
+        ],
+        "behind": 10.1,
+        "advanced": 5.5,
+        "released": true
+      }
+    ]
+  }
+}

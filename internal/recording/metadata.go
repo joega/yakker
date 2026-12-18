@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -97,27 +96,6 @@ func openMetadataFile(path string, limit int64) (*os.File, error) {
 	}
 	defer root.Close()
 	return openMetadataAt(root, filepath.Base(path), limit)
-}
-
-func openMetadataAt(root *os.Root, name string, limit int64) (*os.File, error) {
-	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, os.ErrNotExist
-		}
-		return nil, errors.New("metadata file could not be opened safely")
-	}
-	info, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, errors.New("metadata file could not be inspected")
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !info.Mode().IsRegular() || !ok || stat.Uid != uint32(os.Getuid()) || stat.Nlink != 1 || info.Mode().Perm()&0022 != 0 || info.Size() > limit {
-		f.Close()
-		return nil, errors.New("metadata must be a bounded regular file owned by you, without links or shared write access")
-	}
-	return f, nil
 }
 
 func readMetadataAt(root *os.Root, name string, limit int64) ([]byte, error) {
@@ -207,7 +185,7 @@ func (m *Manager) metadataRoot() (*os.Root, error) {
 		return nil, errors.New("recording metadata folder is unavailable")
 	}
 	defer base.Close()
-	if err = base.Mkdir("metadata-backups", 0700); err != nil && !errors.Is(err, os.ErrExist) {
+	if err = createBackupDir(base); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, errors.New("cannot create metadata backup folder")
 	}
 	info, err := base.Lstat("metadata-backups")
@@ -219,18 +197,15 @@ func (m *Manager) metadataRoot() (*os.Root, error) {
 		return nil, errors.New("cannot open metadata backup folder")
 	}
 	opened, err := root.Stat(".")
-	if err == nil {
-		stat, ok := opened.Sys().(*syscall.Stat_t)
-		if ok && os.SameFile(info, opened) && stat.Uid == uint32(os.Getuid()) && opened.Mode().Perm() == 0700 {
-			return root, nil
-		}
+	if err == nil && os.SameFile(info, opened) && privateMetadataDirectory(root, opened) {
+		return root, nil
 	}
 	root.Close()
 	return nil, errors.New("metadata backup folder must be private and owned by you")
 }
 
 func writeMetadataFile(root *os.Root, name string, raw []byte) error {
-	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0600)
+	f, err := createMetadataFile(root, name)
 	if err != nil {
 		return errors.New("choose a new metadata filename; existing files are never overwritten")
 	}
@@ -252,7 +227,7 @@ func writeMetadataFile(root *os.Root, name string, raw []byte) error {
 	}
 	dir, err := root.Open(".")
 	if err == nil {
-		err = dir.Sync()
+		err = syncDirectory(dir)
 		dir.Close()
 	}
 	if err != nil {
@@ -666,4 +641,13 @@ func (m *Manager) MetadataRestore(token string) error {
 	m.automaticMetadataLocked(true)
 	m.notify()
 	return nil
+}
+
+// ReadPrivateFile applies the same ownership, link and size checks to
+// desktop state as to the recorder's metadata.
+func ReadPrivateFile(path string, limit int64) ([]byte, error) {
+	if limit <= 0 || limit > metadataLimit {
+		return nil, errors.New("invalid private file limit")
+	}
+	return readMetadataFile(path, limit)
 }

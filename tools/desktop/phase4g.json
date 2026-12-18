@@ -1,0 +1,704 @@
+{
+  "units": {
+    "cpu": "percent of one logical CPU",
+    "rss": "MiB",
+    "pss": "MiB",
+    "time": "seconds unless marked otherwise"
+  },
+  "rc1": {
+    "binary_bytes": 18246952,
+    "appimage_bytes": 8079864,
+    "appimage_sha256": "ed7ed5456cfa1cca9c7a48b5fcead86ede71708130ccad9c5fd35eeec3f378de",
+    "medians": {
+      "LibrarySnapshot/0": {
+        "ns/op": 24279.0,
+        "B/op": 10728.0,
+        "allocs/op": 44.0
+      },
+      "LibrarySnapshot/100": {
+        "ns/op": 711363.0,
+        "B/op": 182908.0,
+        "allocs/op": 1266.0
+      },
+      "LibrarySnapshot/1000": {
+        "ns/op": 7533093.0,
+        "B/op": 2034691.0,
+        "allocs/op": 12088.0
+      },
+      "LibrarySnapshot/4096": {
+        "ns/op": 31697274.0,
+        "B/op": 8923054.0,
+        "allocs/op": 49284.0
+      },
+      "PlaybackStatus/0": {
+        "ns/op": 3545.0,
+        "bytes/message": 1345.0,
+        "B/op": 1281.0,
+        "allocs/op": 2.0
+      },
+      "PlaybackStatus/100": {
+        "ns/op": 87416.0,
+        "bytes/message": 33642.0,
+        "B/op": 1295.0,
+        "allocs/op": 2.0
+      },
+      "PlaybackStatus/1000": {
+        "ns/op": 846296.0,
+        "bytes/message": 324342.0,
+        "B/op": 2601.0,
+        "allocs/op": 2.0
+      },
+      "PlaybackStatus/4096": {
+        "ns/op": 3438944.0,
+        "bytes/message": 1324350.0,
+        "B/op": 24461.0,
+        "allocs/op": 2.0
+      },
+      "RecordingRows/0": {
+        "ns/op": 4686.0,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "RecordingRows/100": {
+        "ns/op": 170988.0,
+        "B/op": 148144.0,
+        "allocs/op": 1443.0
+      },
+      "RecordingRows/1000": {
+        "ns/op": 1520223.0,
+        "B/op": 1616277.0,
+        "allocs/op": 14064.0
+      },
+      "RecordingRows/4096": {
+        "ns/op": 5732737.0,
+        "B/op": 6919706.0,
+        "allocs/op": 57444.0
+      },
+      "FullWaveform": {
+        "ns/op": 169672.0,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "RenderLive": {
+        "ns/op": 2436.0,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      }
+    },
+    "desktops": {
+      "hyprland": {
+        "samples": 100,
+        "connections": 4,
+        "late": {
+          "cpu": 2.66,
+          "rss": 208.66,
+          "pss": 111.97
+        },
+        "peak_rss": 208.71
+      },
+      "gnome": {
+        "samples": 120,
+        "connections": 4,
+        "late": {
+          "cpu": 2.66,
+          "rss": 198.01,
+          "pss": 102.98
+        },
+        "peak_rss": 201.01
+      },
+      "mutter": {
+        "samples": 100,
+        "connections": 4,
+        "late": {
+          "cpu": 2.66,
+          "rss": 206.04,
+          "pss": 110.11
+        },
+        "peak_rss": 206.06
+      },
+      "kwin": {
+        "samples": 100,
+        "connections": 4,
+        "late": {
+          "cpu": 2.72,
+          "rss": 201.64,
+          "pss": 110.08
+        },
+        "peak_rss": 201.71
+      },
+      "plasma": {
+        "samples": 120,
+        "connections": 4,
+        "late": {
+          "cpu": 2.82,
+          "rss": 195.86,
+          "pss": 105.64
+        },
+        "peak_rss": 197.13,
+        "compact": false,
+        "stay_live": false,
+        "visible": {
+          "cpu": 2.13,
+          "rss": 179.91,
+          "pss": 85.15
+        },
+        "hidden": {
+          "cpu": 2.33,
+          "rss": 181.45,
+          "pss": 91.23
+        },
+        "restored": {
+          "cpu": 2.82,
+          "rss": 195.86,
+          "pss": 105.64
+        }
+      }
+    },
+    "live_only": {
+      "start": "2026-12-17T16:52:50Z",
+      "executable_sha256": "11483bc89604259639d5412aa297863e3807d4c98ead3562268cdc46106921fd",
+      "result": {
+        "utc": "2026-12-17T17:12:54Z",
+        "passed": true,
+        "duration": 1204.5,
+        "checks": 1,
+        "peak_rss": 259.2,
+        "connections": 4,
+        "rendered": 1180.2
+      },
+      "last": {
+        "utc": "2026-12-17T17:12:54Z",
+        "elapsed": 1204.5,
+        "received": 1201.3,
+        "rendered": 1180.2,
+        "behind": 0.03,
+        "rss": 259.2,
+        "pss": 165.4,
+        "fds": 17,
+        "cpu": 2.1,
+        "connections": 4
+      },
+      "before_pause": {
+        "utc": "2026-12-17T17:11:56Z",
+        "before_pause": true,
+        "duration": 1146.5,
+        "cpu": 2.07,
+        "rss": 259.1,
+        "pss": 162.3
+      }
+    },
+    "pause": {
+      "start": "2026-12-17T16:33:34Z",
+      "executable_sha256": "11483bc89604259639d5412aa297863e3807d4c98ead3562268cdc46106921fd",
+      "result": {
+        "utc": "2026-12-17T16:36:08Z",
+        "passed": true,
+        "duration": 154.5,
+        "checks": 1,
+        "peak_rss": 244.6,
+        "connections": 3,
+        "rendered": 130.6
+      },
+      "last": {
+        "utc": "2026-12-17T16:36:08Z",
+        "elapsed": 154.5,
+        "received": 152.3,
+        "rendered": 130.6,
+        "behind": 0.04,
+        "rss": 244.6,
+        "pss": 136.1,
+        "fds": 17,
+        "cpu": 2.96,
+        "connections": 3
+      },
+      "before_pause": {
+        "utc": "2026-12-17T16:35:09Z",
+        "before_pause": true,
+        "duration": 95.5,
+        "cpu": 3.27,
+        "rss": 233.2,
+        "pss": 124.1
+      }
+    },
+    "night": {
+      "start": "2026-12-17T16:30:04Z",
+      "executable_sha256": "11483bc89604259639d5412aa297863e3807d4c98ead3562268cdc46106921fd",
+      "result": {
+        "utc": "2026-12-18T00:30:09Z",
+        "passed": true,
+        "duration": 28805.0,
+        "checks": 16,
+        "peak_rss": 269.1,
+        "connections": 32,
+        "rendered": 28774.2
+      },
+      "last": {
+        "utc": "2026-12-18T00:30:09Z",
+        "elapsed": 28805.0,
+        "received": 28774.5,
+        "rendered": 28774.2,
+        "behind": 0.11,
+        "rss": 269.1,
+        "pss": 200.8,
+        "fds": 17,
+        "cpu": 2.07,
+        "connections": 32
+      },
+      "hourly": [
+        {
+          "utc": "2026-12-17T17:30:09Z",
+          "elapsed": 3605.0,
+          "received": 3601.8,
+          "rendered": 3601.6,
+          "behind": 0.06,
+          "rss": 267.1,
+          "pss": 187.0,
+          "fds": 17,
+          "cpu": 2.05,
+          "connections": 4
+        },
+        {
+          "utc": "2026-12-17T18:30:07Z",
+          "elapsed": 7202.5,
+          "received": 7195.5,
+          "rendered": 7195.1,
+          "behind": 0.12,
+          "rss": 267.6,
+          "pss": 187.5,
+          "fds": 17,
+          "cpu": 2.05,
+          "connections": 8
+        },
+        {
+          "utc": "2026-12-17T19:30:08Z",
+          "elapsed": 10803.5,
+          "received": 10792.6,
+          "rendered": 10792.0,
+          "behind": 0.12,
+          "rss": 268.1,
+          "pss": 188.0,
+          "fds": 17,
+          "cpu": 2.05,
+          "connections": 12
+        },
+        {
+          "utc": "2026-12-17T20:30:05Z",
+          "elapsed": 14401.0,
+          "received": 14386.1,
+          "rendered": 14385.4,
+          "behind": 0.08,
+          "rss": 268.1,
+          "pss": 187.9,
+          "fds": 17,
+          "cpu": 2.04,
+          "connections": 16
+        },
+        {
+          "utc": "2026-12-17T21:30:07Z",
+          "elapsed": 18003.0,
+          "received": 17984.2,
+          "rendered": 17983.4,
+          "behind": 0.11,
+          "rss": 268.1,
+          "pss": 188.0,
+          "fds": 17,
+          "cpu": 2.05,
+          "connections": 20
+        },
+        {
+          "utc": "2026-12-17T22:30:08Z",
+          "elapsed": 21603.5,
+          "received": 21580.8,
+          "rendered": 21580.9,
+          "behind": 0.09,
+          "rss": 268.1,
+          "pss": 188.0,
+          "fds": 17,
+          "cpu": 2.06,
+          "connections": 24
+        },
+        {
+          "utc": "2026-12-17T23:30:09Z",
+          "elapsed": 25205.0,
+          "received": 25178.4,
+          "rendered": 25178.3,
+          "behind": 0.14,
+          "rss": 268.1,
+          "pss": 188.0,
+          "fds": 17,
+          "cpu": 2.06,
+          "connections": 28
+        },
+        {
+          "utc": "2026-12-18T00:30:09Z",
+          "elapsed": 28805.0,
+          "received": 28774.5,
+          "rendered": 28774.2,
+          "behind": 0.11,
+          "rss": 269.1,
+          "pss": 200.8,
+          "fds": 17,
+          "cpu": 2.07,
+          "connections": 32
+        }
+      ],
+      "fds_after_startup": [
+        17
+      ]
+    }
+  },
+  "rc2": {
+    "binary_bytes": 17848072,
+    "appimage_bytes": 7547384,
+    "appimage_sha256": "849131a67b5da5d5bdee0eeca524dd1afa3613a8368ff5c6545989b833060c37",
+    "medians": {
+      "LibrarySnapshot/0": {
+        "ns/op": 23865.0,
+        "B/op": 10656.0,
+        "allocs/op": 42.0
+      },
+      "LibrarySnapshot/100": {
+        "ns/op": 175035.0,
+        "B/op": 75728.0,
+        "allocs/op": 346.0
+      },
+      "LibrarySnapshot/1000": {
+        "ns/op": 1499381.0,
+        "B/op": 595603.0,
+        "allocs/op": 3052.0
+      },
+      "LibrarySnapshot/4096": {
+        "ns/op": 6976761.0,
+        "B/op": 2417372.0,
+        "allocs/op": 12454.0
+      },
+      "PlaybackStatus/0": {
+        "ns/op": 3542.0,
+        "bytes/message": 1345.0,
+        "B/op": 1281.0,
+        "allocs/op": 2.0
+      },
+      "PlaybackStatus/100": {
+        "ns/op": 87422.0,
+        "bytes/message": 33642.0,
+        "B/op": 1295.0,
+        "allocs/op": 2.0
+      },
+      "PlaybackStatus/1000": {
+        "ns/op": 860735.0,
+        "bytes/message": 324342.0,
+        "B/op": 2615.0,
+        "allocs/op": 2.0
+      },
+      "PlaybackStatus/4096": {
+        "ns/op": 3592061.0,
+        "bytes/message": 1324350.0,
+        "B/op": 25234.0,
+        "allocs/op": 2.0
+      },
+      "IncrementalStatus": {
+        "ns/op": 5424.0,
+        "bytes/message": 993.0,
+        "B/op": 1282.0,
+        "allocs/op": 2.0
+      },
+      "RecordingRows/0": {
+        "ns/op": 4694.0,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "RecordingRows/100": {
+        "ns/op": 46678.0,
+        "B/op": 3883.0,
+        "allocs/op": 80.0
+      },
+      "RecordingRows/1000": {
+        "ns/op": 46774.0,
+        "B/op": 3883.0,
+        "allocs/op": 80.0
+      },
+      "RecordingRows/4096": {
+        "ns/op": 46908.0,
+        "B/op": 3883.0,
+        "allocs/op": 80.0
+      },
+      "Freeze120Seconds": {
+        "ns/op": 316225.0,
+        "B/op": 2289761.0,
+        "allocs/op": 4.0
+      },
+      "FullWaveform": {
+        "ns/op": 42039.0,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "RenderLive": {
+        "ns/op": 2440.0,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      }
+    },
+    "desktops": {
+      "hyprland": {
+        "samples": 100,
+        "connections": 4,
+        "late": {
+          "cpu": 2.61,
+          "rss": 206.32,
+          "pss": 108.51
+        },
+        "peak_rss": 206.46
+      },
+      "gnome": {
+        "samples": 120,
+        "connections": 4,
+        "late": {
+          "cpu": 2.66,
+          "rss": 198.82,
+          "pss": 102.56
+        },
+        "peak_rss": 199.9
+      },
+      "mutter": {
+        "samples": 100,
+        "connections": 4,
+        "late": {
+          "cpu": 2.61,
+          "rss": 205.0,
+          "pss": 108.22
+        },
+        "peak_rss": 205.09
+      },
+      "kwin": {
+        "samples": 100,
+        "connections": 4,
+        "late": {
+          "cpu": 2.72,
+          "rss": 203.69,
+          "pss": 111.48
+        },
+        "peak_rss": 203.77
+      },
+      "plasma": {
+        "samples": 120,
+        "connections": 4,
+        "late": {
+          "cpu": 2.66,
+          "rss": 194.85,
+          "pss": 103.66
+        },
+        "peak_rss": 199.18,
+        "compact": false,
+        "stay_live": false,
+        "visible": {
+          "cpu": 2.13,
+          "rss": 180.67,
+          "pss": 84.75
+        },
+        "hidden": {
+          "cpu": 2.36,
+          "rss": 181.33,
+          "pss": 90.14
+        },
+        "restored": {
+          "cpu": 2.66,
+          "rss": 194.85,
+          "pss": 103.66
+        }
+      }
+    },
+    "live_only": {
+      "start": "2026-12-17T16:52:50Z",
+      "executable_sha256": "286aa1e4c27d77c98a6ffd1d73de76163b42681c34c03579c9fa38177141cdd7",
+      "result": {
+        "utc": "2026-12-17T17:12:54Z",
+        "passed": true,
+        "duration": 1204.0,
+        "checks": 1,
+        "peak_rss": 245.0,
+        "connections": 4,
+        "rendered": 1180.2
+      },
+      "last": {
+        "utc": "2026-12-17T17:12:53Z",
+        "elapsed": 1204.0,
+        "received": 1200.8,
+        "rendered": 1180.2,
+        "behind": 0.02,
+        "rss": 245.0,
+        "pss": 147.6,
+        "fds": 17,
+        "cpu": 1.54,
+        "connections": 4
+      },
+      "before_pause": {
+        "utc": "2026-12-17T17:11:56Z",
+        "before_pause": true,
+        "duration": 1146.0,
+        "cpu": 1.49,
+        "rss": 244.5,
+        "pss": 147.3
+      }
+    },
+    "pause": {
+      "start": "2026-12-17T16:33:34Z",
+      "executable_sha256": "286aa1e4c27d77c98a6ffd1d73de76163b42681c34c03579c9fa38177141cdd7",
+      "result": {
+        "utc": "2026-12-17T16:36:07Z",
+        "passed": true,
+        "duration": 153.0,
+        "checks": 1,
+        "peak_rss": 245.2,
+        "connections": 3,
+        "rendered": 134.6
+      },
+      "last": {
+        "utc": "2026-12-17T16:36:07Z",
+        "elapsed": 153.0,
+        "received": 150.7,
+        "rendered": 134.6,
+        "behind": 0.03,
+        "rss": 245.2,
+        "pss": 134.8,
+        "fds": 17,
+        "cpu": 2.59,
+        "connections": 3
+      },
+      "before_pause": {
+        "utc": "2026-12-17T16:35:14Z",
+        "before_pause": true,
+        "duration": 100.5,
+        "cpu": 2.65,
+        "rss": 235.9,
+        "pss": 125.7
+      }
+    },
+    "night": {
+      "start": "2026-12-17T16:30:04Z",
+      "executable_sha256": "286aa1e4c27d77c98a6ffd1d73de76163b42681c34c03579c9fa38177141cdd7",
+      "result": {
+        "utc": "2026-12-18T00:30:06Z",
+        "passed": true,
+        "duration": 28801.5,
+        "checks": 16,
+        "peak_rss": 267.2,
+        "connections": 32,
+        "rendered": 28771.9
+      },
+      "last": {
+        "utc": "2026-12-18T00:30:06Z",
+        "elapsed": 28801.5,
+        "received": 28770.9,
+        "rendered": 28771.9,
+        "behind": 0.03,
+        "rss": 267.2,
+        "pss": 187.1,
+        "fds": 17,
+        "cpu": 2.08,
+        "connections": 32
+      },
+      "hourly": [
+        {
+          "utc": "2026-12-17T17:30:05Z",
+          "elapsed": 3601.0,
+          "received": 3597.9,
+          "rendered": 3597.6,
+          "behind": 0.08,
+          "rss": 265.2,
+          "pss": 185.1,
+          "fds": 17,
+          "cpu": 2.03,
+          "connections": 4
+        },
+        {
+          "utc": "2026-12-17T18:30:07Z",
+          "elapsed": 7202.5,
+          "received": 7195.5,
+          "rendered": 7195.0,
+          "behind": 0.12,
+          "rss": 265.6,
+          "pss": 185.6,
+          "fds": 17,
+          "cpu": 2.03,
+          "connections": 8
+        },
+        {
+          "utc": "2026-12-17T19:30:06Z",
+          "elapsed": 10802.0,
+          "received": 10791.0,
+          "rendered": 10790.4,
+          "behind": 0.11,
+          "rss": 265.6,
+          "pss": 185.6,
+          "fds": 17,
+          "cpu": 2.03,
+          "connections": 12
+        },
+        {
+          "utc": "2026-12-17T20:30:09Z",
+          "elapsed": 14404.5,
+          "received": 14389.7,
+          "rendered": 14388.9,
+          "behind": 0.16,
+          "rss": 266.1,
+          "pss": 186.0,
+          "fds": 17,
+          "cpu": 2.04,
+          "connections": 16
+        },
+        {
+          "utc": "2026-12-17T21:30:09Z",
+          "elapsed": 18005.0,
+          "received": 17986.2,
+          "rendered": 17985.4,
+          "behind": 0.13,
+          "rss": 266.1,
+          "pss": 186.0,
+          "fds": 17,
+          "cpu": 2.04,
+          "connections": 20
+        },
+        {
+          "utc": "2026-12-17T22:30:05Z",
+          "elapsed": 21601.0,
+          "received": 21578.2,
+          "rendered": 21579.1,
+          "behind": 0.03,
+          "rss": 266.1,
+          "pss": 186.0,
+          "fds": 17,
+          "cpu": 2.06,
+          "connections": 24
+        },
+        {
+          "utc": "2026-12-17T23:30:09Z",
+          "elapsed": 25205.0,
+          "received": 25178.4,
+          "rendered": 25179.4,
+          "behind": 0.13,
+          "rss": 266.1,
+          "pss": 186.1,
+          "fds": 17,
+          "cpu": 2.06,
+          "connections": 28
+        },
+        {
+          "utc": "2026-12-18T00:30:06Z",
+          "elapsed": 28801.5,
+          "received": 28770.9,
+          "rendered": 28771.9,
+          "behind": 0.03,
+          "rss": 267.2,
+          "pss": 187.1,
+          "fds": 17,
+          "cpu": 2.08,
+          "connections": 32
+        }
+      ],
+      "fds_after_startup": [
+        16,
+        17
+      ]
+    }
+  }
+}
