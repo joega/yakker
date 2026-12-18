@@ -93,42 +93,7 @@ func (p *panel) prepareCut() error {
 	name := p.r.current.Name
 	c.path = input(filepath.Join(p.snapshot.Settings.Folder, time.Now().Format("Yakker-20060102-150405.opus")))
 	return p.cutWork(func() error {
-		var err error
-		if h.ID == "" {
-			if remote != nil {
-				c.audio, err = remote.Freeze(base, limit)
-			} else {
-				c.audio, err = player.Freeze(base, limit)
-			}
-			c.source.StationName = name
-		} else {
-			path, e := l.path(h.ID, l.clip)
-			if e != nil {
-				return e
-			}
-			file, e := engine.OpenSaved(path, h.Length)
-			if e != nil {
-				return e
-			}
-			defer file.Close()
-			c.audio, err = file.Freeze(ctx, base, limit)
-			if l.clip {
-				reply, e := l.backend.Request(recording.Request{Action: "clipPath", ID: h.ID})
-				if e != nil {
-					return e
-				}
-				original := reply.Clip
-				c.source = recording.Clip{StationName: original.StationName, SourceRecordingID: original.SourceRecordingID, SourceTitle: original.SourceTitle, SourceStart: original.SourceStart}
-			} else {
-				c.source.SourceRecordingID = h.ID
-				for _, item := range l.items {
-					if item.ID == h.ID {
-						c.source.StationName = item.StationName
-						c.source.SourceTitle = item.Label
-					}
-				}
-			}
-		}
+		err := c.freeze(ctx, player, remote, &l, name, h, base, limit)
 		if err != nil {
 			return err
 		}
@@ -149,6 +114,47 @@ func (p *panel) prepareCut() error {
 			p.expandForEditor()
 		}
 	})
+}
+
+// Both editors capture an immutable source before decoding or exporting.
+func (c *cutEditor) freeze(ctx context.Context, player *player, remote remotePlayer, l *listener, name string, h engine.Playhead, base, limit int64) error {
+	var err error
+	if h.ID == "" {
+		if remote != nil {
+			c.audio, err = remote.Freeze(base, limit)
+		} else {
+			c.audio, err = player.Freeze(base, limit)
+		}
+		c.source.StationName = name
+	} else {
+		path, e := l.path(h.ID, l.clip)
+		if e != nil {
+			return e
+		}
+		file, e := engine.OpenSaved(path, h.Length)
+		if e != nil {
+			return e
+		}
+		defer file.Close()
+		c.audio, err = file.Freeze(ctx, base, limit)
+		if l.clip {
+			reply, e := l.backend.Request(recording.Request{Action: "clipPath", ID: h.ID})
+			if e != nil {
+				return e
+			}
+			original := reply.Clip
+			c.source = recording.Clip{StationName: original.StationName, SourceRecordingID: original.SourceRecordingID, SourceTitle: original.SourceTitle, SourceStart: original.SourceStart}
+		} else {
+			c.source.SourceRecordingID = h.ID
+			for _, item := range l.items {
+				if item.ID == h.ID {
+					c.source.StationName = item.StationName
+					c.source.SourceTitle = item.Label
+				}
+			}
+		}
+	}
+	return err
 }
 
 const binFrames = sampleRate / 200
@@ -277,14 +283,7 @@ func (p *panel) saveCut() error {
 	folder := p.snapshot.Settings.Folder
 	l := listener{backend: p.l.backend}
 	return p.cutWork(func() error {
-		// A first clip can precede the first recording. Only create the
-		// configured audio folder, never arbitrary mistyped parent paths.
-		if filepath.Dir(path) == folder {
-			if err := os.MkdirAll(folder, 0700); err != nil {
-				return err
-			}
-		}
-		return l.publishClip(path, last-first, source, func(abs string) error { return c.audio.Export(c.ctx, abs, first, last) })
+		return c.export(&l, folder, path, source, first, last)
 	}, func(err error) {
 		if p.cut != c {
 			return
@@ -303,6 +302,17 @@ func (p *panel) saveCut() error {
 		}
 	})
 }
+func (c *cutEditor) export(l *listener, folder, path string, source recording.Clip, first, last int64) error {
+	// A first clip can precede the first recording. Only create the
+	// configured audio folder, never arbitrary mistyped parent paths.
+	if filepath.Dir(path) == folder {
+		if err := os.MkdirAll(folder, 0700); err != nil {
+			return err
+		}
+	}
+	return l.publishClip(path, last-first, source, func(abs string) error { return c.audio.Export(c.ctx, abs, first, last) })
+}
+
 func (p *panel) cutPlot(g C, zoom bool) {
 	c := p.cut
 	span := c.length()
