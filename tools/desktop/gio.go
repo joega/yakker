@@ -77,6 +77,8 @@ type panel struct {
 	sub, surface, hover, line ink
 	action                    func()
 	query                     string
+	stationCursor             int
+	focusSearch               bool
 	wave                      savedWave
 	pendingSeek               bool
 }
@@ -159,7 +161,7 @@ func (p *panel) runWindow(restoreGraphics func()) error {
 			interval := time.Second
 			// Live counters use whole seconds. Input events still get an
 			// immediate frame. Keep fine timing for saved playback and cuts.
-			if p.cut != nil || p.head().ID != "" {
+			if (p.expanded && p.cut != nil) || p.head().ID != "" {
 				interval = 250 * time.Millisecond
 			}
 			if !p.inTray() {
@@ -201,6 +203,11 @@ func initialView(savedCompact, child, full, mini, benchmark bool) bool {
 }
 
 func (p *panel) expand() {
+	if p.expanded && p.cut != nil && p.cut.previewActive {
+		p.check(p.setPreview(nil, false))
+		p.cut.previewID++
+		p.cut.loop, p.cut.previewActive = false, false
+	}
 	p.expanded = !p.expanded
 	if !*bench && p.Listening != nil {
 		p.Compact = !p.expanded
@@ -210,12 +217,14 @@ func (p *panel) expand() {
 }
 func (p *panel) frame(g C) {
 	for {
-		ev, ok := g.Event(key.Filter{Name: "C", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
+		ev, ok := g.Event(key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "C", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
 		if !ok {
 			break
 		}
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
 			switch k.Name {
+			case "F":
+				p.action = p.openBrowser
 			case "C":
 				if p.rule == nil && p.cut == nil && p.settings == nil {
 					p.action = p.beginCut
@@ -322,11 +331,16 @@ func (p *panel) playerView(g C, v view, big bool) {
 			}
 		}
 	}
+	if !big && h.ID == "" {
+		p.hit(g, "chooseStation", "Change station", margin-5, top-4, w-2*margin-28, size+8, 10, p.openBrowser, func(g C) {
+			p.icon(g, width(g)-24, size/2-6, 20, p.accent, icons.NavigationArrowDropDown)
+		})
+	}
 	p.art(g, id, margin, top, size)
 	x := margin + size + 16
 	subtitle := "Custom station"
-	if a := p.ids[id]; a != nil {
-		subtitle = a.Subtitle
+	if detail := p.stationSubtitle(id); detail != "" {
+		subtitle = detail
 	}
 	if title := p.program.Load(); title != nil && *title != "" && p.active() {
 		subtitle = *title
@@ -357,8 +371,20 @@ func (p *panel) playerView(g C, v view, big bool) {
 	if big {
 		middle += 8
 	}
-	p.label(g, x, middle-29, w-x-margin, 34, title, p.fg, true, v.title)
-	p.label(g, x, middle+5, w-x-margin, 22, 14, p.sub, false, subtitle)
+	textWidth := w - x - margin
+	if h.ID == "" && !p.playbackOnly() {
+		star, c := icons.ActionFavoriteBorder, p.sub
+		if p.Favorites[id] {
+			star, c = icons.ActionFavorite, p.accent
+		}
+		p.symbol(g, "playerFavorite", "Favorite "+v.title, w-margin-32, middle-18, 36, 20, c, star, func() { p.toggleFavorite(id) })
+		textWidth -= 38
+	}
+	if !big && h.ID == "" {
+		textWidth -= 24
+	}
+	p.label(g, x, middle-29, textWidth, 34, title, p.fg, true, v.title)
+	p.label(g, x, middle+5, textWidth, 22, 14, p.sub, false, subtitle)
 	plotHeight := 42
 	if big {
 		plotHeight = 60
@@ -546,15 +572,7 @@ func (p *panel) checkSleep() {
 		return
 	}
 	if !p.sleepUntil.IsZero() && !time.Now().Before(p.sleepUntil) {
-		p.setTimer(0)
-		if p.active() && p.read().play == "Pause" {
-			p.check(p.toggle())
-		}
-		p.l.preview.set(nil)
-		if p.cut != nil {
-			p.cut.previewID++
-			p.cut.loop = false
-		}
+		p.stopAudio()
 	}
 }
 

@@ -299,8 +299,9 @@ func (p *panel) settingsView(g C) {
 			p.recordMinutes = n
 			p.check(p.savePreferences())
 		})
-		title(412, "Ctrl+P   Play / pause      Ctrl+M   Mute      Ctrl+E   Switch player")
-		title(448, "Ctrl+Shift+C   Clip      I / O   Set cuts      ← / →   Trim 50 ms")
+		title(387, "Ctrl+E   Switch player     Ctrl+F   Stations     P   Play / pause     M   Mute")
+		title(416, "Search   ↓ results     ↑ / ↓ browse     Enter choose     F favorite")
+		title(445, "[ / ]   Skip 30s     G   Live     R   Retry     Ctrl+Shift+C   Clip     I / O   Cuts")
 		if listeningControls != nil {
 			listeningControls(p, g)
 		}
