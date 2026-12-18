@@ -10,6 +10,36 @@ The engine package owns streaming, decoding, history, saved playback and export.
 client owns station selection, commands and the device. The existing Omarchy
 app and its installation remain independent.
 
+## Host adapters · Phase 5A
+
+The CLI and Gio stage the same device opening, supervision and shutdown
+code. The Linux preference remains PulseAudio then ALSA, including
+PipeWire's Pulse service on Omarchy. The backend table in
+[host_audio.go](host_audio.go) also selects Core Audio on macOS and
+WASAPI, DirectSound then WinMM on Windows. Only the explicit test mode
+selects miniaudio's timed null device. The recorder owns runtime paths
+and reports whether authenticated background control is available.
+
+The disk ring uses an immediately unlinked temporary file on Unix and
+requests an exclusive, delete-on-close handle on Windows. If file creation
+fails, the existing RAM ring remains available. Disk rewind is opt-in at
+the engine boundary. CLI playback still uses RAM by default.
+
+The file adapters can be compile-checked without target codec libraries.
+Run from this module and put the output in a temporary directory.
+
+```sh
+out=$(mktemp -d)
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go test -c -o "$out/rewind.exe" \
+  engine/rewindfile_windows.go engine/rewindfile_test.go
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go test -c -o "$out/rewind-mac" \
+  engine/rewindfile_unix.go engine/rewindfile_test.go
+```
+
+These checks compile just the file contract and its tests. Full native
+builds still require a target C toolchain, miniaudio, libopus and libopusenc.
+Audio devices and delete-on-close behavior need testing on each target.
+
 ## Build and play
 
 From the repository root:

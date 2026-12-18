@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,5 +29,23 @@ func TestScheduleDraft(t *testing.T) {
 		if err == nil {
 			t.Fatal("accepted", line)
 		}
+	}
+}
+
+func TestRecorderClientDoesNotStartScheduler(t *testing.T) {
+	base := t.TempDir()
+	r, err := openRecorder(t.Context(), base, nil, station{}, false, true)
+	if !recording.BackgroundSupported() {
+		if !errors.Is(err, recording.ErrServiceUnsupported) {
+			t.Fatalf("expected unsupported client, got %v", err)
+		}
+		if _, err := openRecorder(t.Context(), base, nil, station{}, true, false); !errors.Is(err, recording.ErrServiceUnsupported) {
+			t.Fatalf("expected unsupported server, got %v", err)
+		}
+	} else if err != nil || r.manager != nil || r.backend != recording.NewServiceClient(filepath.Join(base, "yakker-go")) {
+		t.Fatal("unexpected recorder client", r, err)
+	}
+	if files, err := os.ReadDir(base); err != nil || len(files) != 0 {
+		t.Fatal("unexpected library writes", files, err)
 	}
 }

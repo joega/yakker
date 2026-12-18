@@ -26,6 +26,11 @@ type recorder struct {
 }
 
 func openRecorder(ctx context.Context, base string, stations []station, current station, server, clientOnly bool) (*recorder, error) {
+	// Reject unsupported service modes before opening or scheduling work
+	// in a foreground library. Local recording does not use IPC.
+	if (server || clientOnly) && !recording.BackgroundSupported() {
+		return nil, recording.ErrServiceUnsupported
+	}
 	if base == "" {
 		dir, err := recording.DataDirectory("")
 		if err != nil {
@@ -38,17 +43,14 @@ func openRecorder(ctx context.Context, base string, stations []station, current 
 		return nil, err
 	}
 	dir := filepath.Join(base, "yakker-go")
-	c := recording.ServiceClient{DataDir: dir}
-	if os.Getenv("XDG_RUNTIME_DIR") == "" {
-		c.RuntimeBase = dir
-	}
+	c := recording.NewServiceClient(dir)
 	r := &recorder{runtimeDir: c.RuntimeBase, backend: c, stations: stations, current: current}
 	if clientOnly {
 		return r, nil
 	}
 	native := &engine.Recorder{}
 	manager, err := recording.Open(recording.Config{DataDir: dir, DefaultFolder: filepath.Join(dir, "audio"), Backend: native})
-	if errors.Is(err, recording.ErrRecorderOwned) && !server {
+	if errors.Is(err, recording.ErrRecorderOwned) && !server && recording.BackgroundSupported() {
 		if _, err = c.Request(recording.Request{Action: "snapshot"}); err == nil {
 			return r, nil
 		}
