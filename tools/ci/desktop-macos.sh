@@ -42,7 +42,7 @@ with (pathlib.Path(sys.argv[1]) / "Contents/Info.plist").open("wb") as f:
     plistlib.dump(dict(CFBundleExecutable="Yakker", CFBundleName="Yakker",
                        CFBundleIdentifier="io.github.joega.Yakker", CFBundlePackageType="APPL",
                        CFBundleShortVersionString=sys.argv[2].split("-")[0],
-                       CFBundleVersion="9", NSHighResolutionCapable=True), f)
+                       CFBundleVersion="10", NSHighResolutionCapable=True), f)
 PY
 plutil -lint "$app/Contents/Info.plist"
 [[ $(lipo -archs "$exe") == "$cpu" ]]
@@ -67,6 +67,19 @@ done
 baseline=()
 if [[ -d build/baseline-6d ]]; then
     bash build/baseline-6d/tools/ci/stage-desktop.sh
+    # Instrument only the staged reference. Both builds must exercise
+    # the same phase durations and signal after the first Gio submission.
+    ref=build/baseline-6d/build/native-desktop
+    cp tools/desktop/benchmark.go "$ref/"
+    python3 - "$ref/gio.go" <<'PYCODE'
+from pathlib import Path
+import sys
+file = Path(sys.argv[1])
+source = file.read_text()
+if source.count("e.Frame(g.Ops)") != 1:
+    raise SystemExit("review reference frame instrumentation")
+file.write_text(source.replace("e.Frame(g.Ops)", "e.Frame(g.Ops)\n            p.exercise.frameSubmitted()"))
+PYCODE
     old=$out/baseline/Yakker.app
     mkdir -p "$out/baseline"
     ditto "$app" "$old"
@@ -75,6 +88,8 @@ if [[ -d build/baseline-6d ]]; then
         -ldflags="-s -w -X gioui.org/app.ID=io.github.joega.Yakker" -o "$old/Contents/MacOS/Yakker" .)
     codesign --force --sign - --timestamp=none "$old"
     baseline=("$old/Contents/MacOS/Yakker")
+    export YAKKER_BENCH_LONG=1
 fi
 python3 tools/ci/desktop-smoke.py "$binary" "${baseline[@]}"
+unset YAKKER_BENCH_LONG
 python3 tools/ci/mac-background.py "$binary"

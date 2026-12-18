@@ -163,6 +163,7 @@ func (p *panel) runWindow(restoreGraphics func()) error {
 			}
 			p.ui.Unlock()
 			e.Frame(g.Ops)
+			p.exercise.frameSubmitted()
 			if restoreGraphics != nil {
 				restoreGraphics()
 				restoreGraphics = nil

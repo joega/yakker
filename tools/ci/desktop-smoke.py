@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
+import os
 import queue
 import re
 import subprocess
@@ -10,6 +11,8 @@ import tempfile
 import threading
 import time
 
+long_run = os.getenv("YAKKER_BENCH_LONG") == "1"
+timeout = 150 if long_run else 75
 audio = (Path(__file__).parent / "tone.mp3").read_bytes()
 
 
@@ -45,7 +48,7 @@ def run(exe, url, data, build, trial):
         events.put((time.monotonic(), None))
 
     threading.Thread(target=read, daemon=True).start()
-    deadline = started + 75
+    deadline = started + timeout
     rendered = []
     rows = []
     metrics = {"build": build, "trial": trial}
@@ -58,13 +61,13 @@ def run(exe, url, data, build, trial):
                 stamp, line = events.get(timeout=max(0, next_sample - time.monotonic()))
             except queue.Empty:
                 if time.monotonic() >= deadline:
-                    raise subprocess.TimeoutExpired(process.args, 75)
+                    raise subprocess.TimeoutExpired(process.args, timeout)
                 if gui is None:
                     gui = find_gui(process)
                     metrics["gui_pid"] = gui
                 rows.append(sample(process.pid, gui))
-                next_sample = time.monotonic() + 0.25
-                if next_sample >= phase_start + 5:
+                next_sample = time.monotonic() + (1 if long_run else 0.25)
+                if next_sample >= phase_start + ((24 if not rendered else 34) if long_run else 5):
                     next_sample = deadline
                 continue
             if line is None:
@@ -75,21 +78,27 @@ def run(exe, url, data, build, trial):
                 if "ready_ms" in metrics:
                     raise RuntimeError("unexpected GUI restart")
                 metrics["ready_ms"] = round((stamp - started) * 1000)
+            elif line.startswith("YAKKER_SUBMITTED"):
+                metrics["submitted_ms"] = round((stamp - started) * 1000)
+                continue
             elif match:
                 index = len(rendered)
                 if "ready_ms" not in metrics or index >= len(names) or int(match[1]) != index + 1:
                     raise RuntimeError("unexpected benchmark phase: " + line)
                 rendered.append(int(match[2]))
                 if build:
-                    metrics[names[index]] = dict(summarize(rows), rendered=rendered[-1])
+                    summary = summarize(rows)
+                    if long_run and summary["seconds"] < (16 if index == 0 else 26):
+                        raise RuntimeError("incomplete steady CPU measurement")
+                    metrics[names[index]] = dict(summary, rendered=rendered[-1])
             else:
                 continue
-            # Same settled sampling interval in all three phases (6, 8, 6 s).
+            # Omit startup, resize and the initial heap release.
             phase_start = stamp
             rows = []
-            next_sample = stamp + 1.5 if build and len(rendered) < len(names) else deadline
+            next_sample = stamp + (4 if long_run else 1.5) if build and len(rendered) < len(names) else deadline
         else:
-            raise subprocess.TimeoutExpired(process.args, 75)
+            raise subprocess.TimeoutExpired(process.args, timeout)
         process.wait(timeout=max(0, deadline - time.monotonic()))
     finally:
         if process.poll() is None:
@@ -100,6 +109,8 @@ def run(exe, url, data, build, trial):
     if len(rendered) != len(names):
         raise SystemExit("Gio did not complete the idle, playback and expanded phases")
     _, live, expanded = rendered
+    if long_run and ("submitted_ms" not in metrics or min(live, expanded-live) < 30*48000):
+        raise SystemExit("missing first frame or stalled long playback")
     if live < 4*48000 or expanded <= live:
         raise SystemExit("audio failed to advance through expansion and rewind")
     if build:
@@ -113,9 +124,9 @@ runs = [(None, candidate)]
 if len(sys.argv) == 3:
     # ABBA balances drift during the run. Start each process with fresh settings.
     pair = [("baseline", Path(sys.argv[2]).resolve()), ("candidate", candidate)]
-    # Reverse the comparison in a second block to give both versions
-    # the first cold launch and the last warm launch. Keep the raw trials.
-    runs = pair + pair[::-1] + pair[::-1] + pair
+    runs = pair + pair[::-1]
+    if not long_run:
+        runs += pair[::-1] + pair
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Station) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
