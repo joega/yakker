@@ -30,7 +30,13 @@ def check(binary, station, cross_page=False):
         # Keep the anonymous ring on the build filesystem rather than /tmp (often tmpfs).
         env = dict(os.environ, TMPDIR=work, YAKKER_AUDIT_DIR=work, YAKKER_AUDIT_URL=station["streamUrl"],
                    YAKKER_AUDIT_CLIP="cross-page" if cross_page else "first-page")
-        run = subprocess.run([binary, "-test.run=^TestDiskStation$", "-test.v", "-test.timeout=70s"],
+        runner = [binary]
+        if binary.suffix == ".exe":
+            # Both the audit export and the disk ring stay in this disposable folder.
+            folder = subprocess.check_output(["winepath", "-w", work], text=True, timeout=60).strip()
+            env.update(TEMP=folder, TMP=folder, YAKKER_AUDIT_DIR=folder)
+            runner = ["wine", binary]
+        run = subprocess.run([*runner, "-test.run=^TestDiskStation$", "-test.v", "-test.timeout=70s"],
                              env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         result["reconnects"] = run.stdout.count("reconnect in ")
         if run.returncode or "--- PASS: TestDiskStation" not in run.stdout:
@@ -53,6 +59,7 @@ def check(binary, station, cross_page=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=repo / "build/go-player")
+    parser.add_argument("--wine", action="store_true", help="run the Windows engine built by windows.sh test")
     parser.add_argument("--cross-page", action="store_true", help="check seconds 5–7 instead of 2–4")
     parser.add_argument("ids", nargs="*", help="station IDs to check (default all)")
     args = parser.parse_args()
@@ -64,7 +71,14 @@ if __name__ == "__main__":
     args.output.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(dir=args.output.resolve(), prefix="disk-audit-"))
     print(root, flush=True)
-    binary = build(root)
+    if args.wine:
+        target = repo / "build/windows/engine.test.exe"
+        if not target.is_file() or not os.environ.get("WINEPREFIX"):
+            parser.error("run tools/desktop/windows.sh test and set an isolated WINEPREFIX")
+        binary = root / target.name
+        binary.symlink_to(target)
+    else:
+        binary = build(root)
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(lambda s: check(binary, s, args.cross_page), selected))
     (root / "results.json").write_text(json.dumps(results, indent=2) + "\n")
