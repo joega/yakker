@@ -173,6 +173,9 @@ func (p *panel) customStation(remove bool) error {
 	p.stations.Position = layout.Position{}
 	return nil
 }
+
+var listeningControls func(*panel, C)
+
 func (p *panel) settingsView(g C) {
 	f := p.settings
 	w := width(g)
@@ -235,6 +238,9 @@ func (p *panel) settingsView(g C) {
 		})
 		title(412, "Ctrl+P   Play / pause      Ctrl+M   Mute      Ctrl+E   Switch player")
 		title(448, "Ctrl+Shift+C   Clip      I / O   Set cuts      ← / →   Trim 50 ms")
+		if listeningControls != nil {
+			listeningControls(p, g)
+		}
 	case "Storage":
 		title(128, "Recording folder")
 		p.field(g, &f.folder, 24, 160, w-156, "Absolute folder path")

@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"gioui.org/app"
+	"gioui.org/io/system"
 	"github.com/godbus/dbus/v5"
+	"github.com/joega/yakker/internal/recording"
 )
 
 var splitPlayer = flag.Bool("split", false, "keep the Linux playback owner available over MPRIS after closing the player")
@@ -25,7 +27,88 @@ var backgroundStart = flag.Bool("background", false, "start the Linux playback o
 
 var quitBackground = flag.Bool("quit-background", false, "quit this library's hidden Linux player")
 
-func init() { existingSession = existingLinuxSession }
+func init() {
+	existingSession = existingLinuxSession
+	listeningControls = (*panel).linuxListening
+}
+
+const (
+	backgroundBusy   = "busy"
+	backgroundAlways = "always"
+)
+
+func (p *panel) wantsBackground() bool {
+	return *splitPlayer || *backgroundStart || p.Background == backgroundBusy || p.Background == backgroundAlways
+}
+
+func (p *panel) setBackground(mode string) {
+	old := p.Background
+	p.Background = mode
+	if err := p.savePreferences(); err != nil {
+		p.Background = old
+		p.check(err)
+		return
+	}
+	p.status = ""
+	if p.remote == nil && mode != "" {
+		p.status = "Restart Yakker to enable background playback."
+	}
+}
+
+func (p *panel) linuxListening(g C) {
+	text := "On close   ·   Busy includes playback, recordings and schedules"
+	if p.remote == nil && p.Background != "" {
+		text = "On close   ·   Restart to enable. A desktop session bus is required."
+	}
+	if p.remote != nil && p.Background == "" {
+		text = "On close   ·   Command-line options can keep Yakker running"
+	}
+	p.label(g, 24, 480, width(g)-48, 26, 13, p.sub, false, text)
+	for i, item := range []struct{ mode, label string }{{"", "Exit"}, {"busy", "Keep if busy"}, {"always", "Always keep"}} {
+		p.chip(g, "background"+item.mode, item.label, 24+i*126, 509, 118, p.Background == item.mode, func() { p.setBackground(item.mode) })
+	}
+	if p.remote != nil {
+		action := p.destructive("quitBackground", "Quit now", func() {
+			if err := p.control("quit"); err != nil {
+				p.check(err)
+				return
+			}
+			p.w.Perform(system.ActionClose)
+		})
+		p.chip(g, "quitBackground", action.label, 402, 509, 116, false, action.run)
+	}
+}
+
+// A managed recorder has its own lifetime. Only locally owned work
+// needs this process to remain available for the next capture.
+func keepLinuxOwner(mode string, active bool, local recording.Snapshot) bool {
+	if local.ActiveCount > 0 || mode == backgroundAlways {
+		return true
+	}
+	if mode != backgroundBusy {
+		return false
+	}
+	if active {
+		return true
+	}
+	for _, s := range local.Schedules {
+		if s.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *panel) keepOnClose() bool {
+	if *splitPlayer || *backgroundStart {
+		return true
+	}
+	var local recording.Snapshot
+	if p.r.manager != nil {
+		local = p.r.manager.Snapshot()
+	}
+	return keepLinuxOwner(p.Background, p.active() || p.head().ID != "", local)
+}
 
 // Scope relaunches to the requested library even if another instance has
 // the desktop-wide MPRIS name. No library paths are sent over the bus.
@@ -90,7 +173,7 @@ func (*panel) awaitWindow() bool      { return true }
 func (*panel) backgroundControls(C)   {}
 func (p *panel) recorderOwner() string {
 	if p.remote != nil {
-		return "Closing keeps the player running. Reopen Yakker to show the window."
+		return "See Listening for background playback and close behavior."
 	}
 	return "Window owns the recorder. Keep it open for schedules."
 }
@@ -143,9 +226,15 @@ func (p *panel) hostCommand(q guiRequest, _ uint32) error {
 		}
 		err := p.manageService(q.Args[0])
 		return errors.Join(err, p.reconnect())
+	case "quit":
+		if p.r.manager != nil && p.r.manager.NoticeSnapshot(nil).ActiveCount > 0 {
+			return errors.New("stop active recordings before quitting")
+		}
+		p.quitting = true
 	case "closing":
 		p.expanded = len(q.Args) > 0 && q.Args[0] == "true"
-		p.hidden = true
+		p.hidden = !p.quitting && p.keepOnClose()
+		p.quitting = !p.hidden
 	default:
 		return errors.New("unknown window command")
 	}

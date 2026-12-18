@@ -176,7 +176,7 @@ func startMedia(p *panel) mediaPublisher {
 		return nil
 	}
 	v := dbus.MakeVariant
-	split := *splitPlayer || *backgroundStart
+	split := p.wantsBackground()
 	m := &mediaBus{bus: bus, panel: p, queue: p.events, state: map[string]values{rootIF: {"CanQuit": v(split), "CanRaise": v(split), "HasTrackList": v(false), "Identity": v("Yakker"), "DesktopEntry": v(desktopID), "SupportedUriSchemes": v([]string{}), "SupportedMimeTypes": v([]string{})}}}
 	m.update(p.mediaTrack())
 	t := transport{m}
