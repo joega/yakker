@@ -10,6 +10,7 @@ import (
 )
 
 func TestStationPreferences(t *testing.T) {
+	requireRecorder(t)
 	p := testPanel(t)
 	p.dataDir = t.TempDir()
 	if err := p.loadPreferences(); err != nil {
@@ -42,6 +43,7 @@ func TestStationPreferences(t *testing.T) {
 	}
 }
 func TestDesktopMetadataReview(t *testing.T) {
+	requireRecorder(t)
 	p := testPanel(t)
 	p.openSettings()
 	file := filepath.Join(t.TempDir(), "export.json")

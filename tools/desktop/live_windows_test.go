@@ -57,7 +57,7 @@ func TestWindowsLivePlayer(t *testing.T) {
 	if err != nil || managed || r.manager != nil {
 		t.Fatal("expected playback-only mode", err)
 	}
-	s := &session{ctx: t.Context(), r: r, null: true, desktopPolling: true, volume: 60}
+	s := &session{ctx: t.Context(), r: r, null: os.Getenv("YAKKER_TEST_DEVICE") != "1", desktopPolling: true, volume: 60}
 	s.l.backend = r.backend
 	defer s.close()
 	must := func(err error) {
@@ -77,7 +77,14 @@ func TestWindowsLivePlayer(t *testing.T) {
 		}
 	}
 	must(s.refresh())
-	must(s.tune(0))
+	p := panel{session: s}
+	must(p.loadPreferences())
+	p.selectStation(1)
+	if s.index != 1 || s.r.current.ID != "second" || s.p != nil {
+		t.Fatal("idle selection")
+	}
+	p.selectStation(0)
+	must(s.toggle())
 	wait("stream recovery", func() bool {
 		end, _, played := s.p.Stats()
 		return first.Load() >= 2 && end >= 21*sampleRate && played >= 2*sampleRate && !s.read().reconnecting
@@ -116,7 +123,10 @@ func TestWindowsLivePlayer(t *testing.T) {
 	if s.read().fraction < .95 {
 		t.Fatal("failed to return live", s.read())
 	}
-	must(s.tune(1))
+	p.selectStation(1)
+	if s.p == nil {
+		t.Fatal("station change", s.status)
+	}
 	wait("station change", func() bool { return second.Load() > 0 && s.read().played > 0 })
 	if s.read().title != "Second" || s.p.Gain() != 35 || ring() == old {
 		t.Fatal("station switch failed", s.read())

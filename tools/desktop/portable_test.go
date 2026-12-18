@@ -1,4 +1,4 @@
-//go:build gio && yakker_portable
+//go:build gio && (windows || yakker_portable)
 
 package main
 

@@ -9,7 +9,7 @@ import (
 
 func testPanel(t *testing.T) *panel {
 	list := []station{{"test", "Radio", "http://127.0.0.1:1/stream"}}
-	r, err := openRecorder(t.Context(), t.TempDir(), list, list[0], false, false)
+	r, _, err := desktopRecorder(t.Context(), t.TempDir(), list, list[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,6 +22,7 @@ func testPanel(t *testing.T) *panel {
 	return p
 }
 func TestWeeklyEditor(t *testing.T) {
+	requireRecorder(t)
 	p := testPanel(t)
 	p.editRule(recording.Schedule{})
 	f := p.rule

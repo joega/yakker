@@ -8,9 +8,16 @@ import (
 	"time"
 )
 
+func requireRecorder(t *testing.T) {
+	t.Helper()
+	if !librarySupported() {
+		t.Skip("requires a local recording library")
+	}
+}
+
 func TestDesktopSession(t *testing.T) {
 	list := []station{{"test", "Test radio", "http://127.0.0.1:1/audio"}}
-	r, err := openRecorder(t.Context(), t.TempDir(), list, list[0], false, false)
+	r, _, err := desktopRecorder(t.Context(), t.TempDir(), list, list[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,6 +54,9 @@ func TestDesktopSession(t *testing.T) {
 	if s.read().play != "Pause" {
 		t.Fatal("did not resume")
 	}
+	if s.playbackOnly() {
+		return
+	}
 	if err = s.schedule("invalid", "09:00", "10:00"); err == nil {
 		t.Fatal("bad date accepted")
 	}
@@ -63,6 +73,7 @@ func TestDesktopSession(t *testing.T) {
 
 // Set YAKKER_MP3 to a 128 kb/s MP3 file to exercise the full capture path.
 func TestDesktopRadio(t *testing.T) {
+	requireRecorder(t)
 	path := os.Getenv("YAKKER_MP3")
 	if path == "" {
 		t.Skip("provide YAKKER_MP3 for loopback capture")

@@ -11,6 +11,7 @@ import (
 )
 
 func TestCutRoundTrip(t *testing.T) {
+	requireRecorder(t)
 	p := testPanel(t)
 	audio, err := engine.New(5)
 	if err != nil {
@@ -94,6 +95,7 @@ func TestCutRoundTrip(t *testing.T) {
 }
 
 func TestCancelledCutDoesNotReopen(t *testing.T) {
+	requireRecorder(t)
 	p := testPanel(t)
 	player, err := engine.New(3)
 	if err != nil {
