@@ -7,7 +7,7 @@ and candidate (`de52b11`) used the same MP3 fixture and timed silent output.
 
 ## What changed
 
-- Windows now start with Go Regular and Go Bold. This changes letterforms
+- Player windows now start with Go Regular and Go Bold. This changes letterforms
   and text widths. It also avoids scanning and parsing installed fonts on
   the common path. The first character missing from either face enables
   Gio system fallback for the rest of that window's lifetime. This can
@@ -74,3 +74,67 @@ back. This is an accelerated fill test, not an endurance measurement.
 A separate cold pair for each size gave 115.76 → 105.38 MiB compact
 and 124.63 → 110.72 MiB expanded. See [reproduction steps](phase4i.md#reproduction).
 The Phase 6E binary still exceeded 100 MiB compact with a full ring.
+
+### Longer playback and recovery
+
+After 15 seconds of settling, four private KWin sessions sampled one
+process each every second for three minutes while playing the local MP3.
+Median RSS was 115.92 → 105.01 MiB compact and 122.81 → 109.64 MiB expanded.
+CPU was 2.01 → 2.06% compact and 2.21 → 2.21% expanded. Rendered audio
+advanced in every diagnostic interval. The sub-100 MiB short samples
+above are early playback measurements, not steady-state limits.
+
+A separate [Sway recovery test](endurance.py) used `--split --seconds 300
+--drop 50 --history disk`. Both players closed and recreated their GUI,
+reconnected five times and resumed live after rewind. Peak summed RSS was
+175.7 → 166.1 MiB with software rendering. Phase 6E rendered 298.2 seconds
+of audio in 303.4 seconds including the forced disconnects.
+
+## Native Windows and macOS
+
+The [first run](https://github.com/joega/yakker/actions/runs/50359346474)
+used ABBA order. The [repeat](https://github.com/joega/yakker/actions/runs/50361734607)
+used ABBA then BAAB with the same application code. A is 6D and B is 6E.
+Each runner built both from source with the same toolchain and codecs.
+The [paired smoke test](../ci/desktop-smoke.py) samples the owner and GUI
+from 1.5 to 5 seconds after each phase starts. The figures below are
+medians across six launches per build, with a fresh library each time.
+The ready signal precedes drawing the first frame.
+
+Memory is in MiB. Resident means summed RSS on Mac and summed working set
+on Windows, which can double count shared pages. The second measure is
+the summed Mach physical footprint on Mac and committed private bytes on
+Windows. Compare each counter within the same platform.
+
+| Platform and phase | Resident 6D → 6E | Footprint or private 6D → 6E | CPU % 6D → 6E |
+|---|---:|---:|---:|
+| Windows x64 compact | 69.26 → 66.69 | 121.55 → 120.34 | 3.76 → 2.10 |
+| Windows x64 expanded | 96.44 → 89.12 | 146.77 → 140.55 | 7.52 → 7.53 |
+| Intel Mac compact | 129.19 → 72.90 | 38.77 → 35.76 | 4.16 → 4.48 |
+| Intel Mac expanded | 132.19 → 80.16 | 54.16 → 46.68 | 4.54 → 5.18 |
+| Apple Silicon compact | 169.68 → 113.17 | 44.44 → 37.41 | 2.92 → 2.84 |
+| Apple Silicon expanded | 171.25 → 120.09 | 57.61 → 48.45 | 2.92 → 2.98 |
+
+[Individual trials](phase6e.csv) include idle, process CPU breakdowns and
+time to the ready signal. Median ready time went from 70.5 to 78 ms on
+Windows, 438.5 to 503 ms on Intel Mac and 552 to 525 ms on Apple Silicon.
+These are hosted machines. CPU and startup varied considerably between
+launches. Intel expanded CPU increased 0.91 percentage points in the
+first comparison and 0.08 in the repeat. Apple Silicon idle CPU rose
+from 2.13% to 2.86%. These data support lower memory across platforms,
+with some remaining risk to CPU and startup performance. A longer
+on-device comparison is warranted before promising parity.
+
+All 36 paired launches advanced through rewind and expansion. Both native
+runs passed Windows tray and scheduling checks and Mac background recovery
+with a GUI crash during recording. In the repeat, Mac reconnection took
+1.00–1.01 seconds and the menu reopened a new GUI in 0.41–0.50 seconds.
+We verified all six ZIP checksums, archive integrity and executable
+architectures. Native full-ring soak and live-station tests were outside
+these jobs. Hardware audio, battery use and long-session performance on
+Windows and Mac remain unverified.
+
+To repeat on a native runner, check out the reference under
+`build/baseline-6d` before running the [native build scripts](phase5i.md).
+The public test branch does this automatically on push. The standard
+single-build smoke check remains available without the reference checkout.
