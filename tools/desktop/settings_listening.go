@@ -1,4 +1,4 @@
-//go:build gio && (windows || (darwin && !yakker_portable))
+//go:build gio
 
 package main
 
@@ -30,7 +30,7 @@ func (p *panel) restoreListening() {
 			p.volume = v.Volume
 		}
 		p.muted = v.Muted
-		if v.Theme == 0 || v.Theme == 2 {
+		if v.Theme >= 0 && v.Theme <= 2 {
 			p.mode = v.Theme
 		}
 		if i := slices.IndexFunc(p.r.stations, func(s station) bool { return s.ID == v.Station }); i >= 0 {

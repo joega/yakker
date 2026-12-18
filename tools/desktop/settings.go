@@ -36,6 +36,7 @@ var toggleAlerts = func(p *panel) {
 type preferences struct {
 	platformPreferences
 	Quiet, AnnounceStarts bool
+	Compact               bool `json:",omitempty"`
 	Favorites             map[string]bool
 	Custom                []station
 	Buffer, Minutes       int

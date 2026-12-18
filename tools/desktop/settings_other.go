@@ -2,11 +2,7 @@
 
 package main
 
-// Preserve Linux's session-only levels and automatic Omarchy palette.
 type platformPreferences struct {
-	Background string `json:",omitempty"`
+	Background string                `json:",omitempty"`
+	Listening  *listeningPreferences `json:",omitempty"`
 }
-
-func (*panel) restoreListening()                     {}
-func (p *panel) listeningState() platformPreferences { return p.platformPreferences }
-func (*panel) flushListening() error                 { return nil }

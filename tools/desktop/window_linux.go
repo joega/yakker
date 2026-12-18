@@ -170,11 +170,15 @@ func watchGUIOwner(pid uint32) {
 		os.Exit(1)
 	}
 }
-func (*panel) applyTheme(preferences) {}
-func (p *panel) inTray() bool         { return p.hidden }
-func (*panel) engineOnly() bool       { return false }
-func (*panel) awaitWindow() bool      { return true }
-func (*panel) backgroundControls(C)   {}
+func (p *panel) applyTheme(next preferences) {
+	if next.Listening != nil {
+		p.mode = next.Listening.Theme
+	}
+}
+func (p *panel) inTray() bool       { return p.hidden }
+func (*panel) engineOnly() bool     { return false }
+func (*panel) awaitWindow() bool    { return true }
+func (*panel) backgroundControls(C) {}
 func (p *panel) recorderOwner() string {
 	if p.remote != nil {
 		return "See Listening for background playback and close behavior."

@@ -24,6 +24,8 @@ import (
 
 var expanded = flag.Bool("expanded", false, "open station browser and recording workspace")
 
+var compact = flag.Bool("compact", false, "open the compact player")
+
 var benchmarkQuit = func(w *app.Window) { w.Perform(system.ActionClose) }
 
 func (p *panel) post(fn func()) {
@@ -88,8 +90,9 @@ func runUI(s *session) {
 	s.desktopPolling = true
 	s.l.asyncProgress = true
 	go func() {
-		p := &panel{events: make(chan func(), 32), session: s, buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
+		p := &panel{events: make(chan func(), 32), session: s, buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: true}
 		p.check(p.loadPreferences())
+		p.expanded = initialView(p.Compact, p.remote != nil, *expanded, *compact, *bench)
 		p.watchOwner()
 		p.list.Axis = layout.Vertical
 		p.stations.Axis = layout.Vertical
@@ -186,11 +189,22 @@ func (p *panel) resize() {
 		p.w.Option(app.MinSize(450, 322), app.Size(464, 330))
 	}
 }
-func (p *panel) expand() {
-	if p.cut != nil {
-		p.closeCut()
+
+// A GUI child inherits the engine's view on reopen. CLI overrides and
+// benchmarks never change the saved view until the user toggles it.
+func initialView(savedCompact, child, full, mini, benchmark bool) bool {
+	if child {
+		return full
 	}
+	return !benchmark && (full || (!mini && !savedCompact))
+}
+
+func (p *panel) expand() {
 	p.expanded = !p.expanded
+	if !*bench && p.Listening != nil {
+		p.Compact = !p.expanded
+		p.check(p.savePreferences())
+	}
 	p.resize()
 }
 func (p *panel) frame(g C) {
@@ -234,35 +248,33 @@ func (p *panel) frame(g C) {
 	}
 	p.label(g, 61, 6, 93, 42, 19, p.fg, true, "Yakker")
 	if !p.sleepUntil.IsZero() {
-		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 144, 10, 78, true, func() { p.setTimer(0) })
+		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 132, 10, 68, true, func() { p.setTimer(0) })
 	}
 	if n := p.snapshot.ActiveCount; n > 0 {
-		x := 141
+		x := 130
 		if !p.sleepUntil.IsZero() {
-			x = 225
+			x = 201
 		}
 		p.icon(g, x, 19, 16, p.red, icons.AVFiberManualRecord)
 		p.label(g, x+17, 10, 36, 34, 12, p.red, true, fmt.Sprint(n))
 	}
 	if p.active() {
-		p.symbol(g, "stop", "Stop playback", w-196, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
+		p.symbol(g, "stop", "Stop playback", w-207, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
 	}
-	p.hit(g, "theme", "Cycle theme", w-164, 10, 104, 34, 9, func() {
+	p.hit(g, "theme", "Cycle theme", w-168, 10, 40, 34, 9, func() {
 		p.cycle()
 		if p.remote != nil {
 			p.check(p.savePreferences())
 		}
 	}, func(g C) {
 		p.icon(g, 9, 8, 18, p.sub, icons.ImagePalette)
-		p.label(g, 33, 0, 70, 34, 13, p.sub, false, p.name())
+
 	})
-	mode := icons.NavigationFullscreen
-	title := "Expand"
+	title := "Full player"
 	if p.expanded {
-		mode = icons.NavigationFullscreenExit
-		title = "Mini player"
+		title = "Compact player"
 	}
-	p.symbol(g, "mode", title, w-51, 9, 36, 23, p.fg, mode, p.expand)
+	p.chip(g, "mode", title, w-130, 10, 118, true, p.expand)
 	box(g, 0, 54, w, 1, 0, p.line)
 	p.checkSleep()
 	v := p.read()

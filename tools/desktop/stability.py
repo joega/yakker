@@ -154,7 +154,7 @@ def run(proc):
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with sp.Popen([exe.resolve(), "-data", os.environ["XDG_DATA_HOME"], "-null", *([] if compact else ["-expanded"]),
+    with sp.Popen([exe.resolve(), "-data", os.environ["XDG_DATA_HOME"], "-null", *(["-compact"] if compact else ["-expanded"]),
                    "-stream", f"http://127.0.0.1:{server.server_port}/test.mp3"]) as process:
         try:
             run(process)
