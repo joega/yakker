@@ -23,12 +23,13 @@ def build(root):
     return binary
 
 
-def check(binary, station):
+def check(binary, station, cross_page=False):
     start = time.monotonic()
-    result = {"station": station["id"], "ok": False}
+    result = {"station": station["id"], "ok": False, "clip_start_s": 5 if cross_page else 2}
     with tempfile.TemporaryDirectory(dir=binary.parent) as work:
         # Keep the anonymous ring on the build filesystem rather than /tmp (often tmpfs).
-        env = dict(os.environ, TMPDIR=work, YAKKER_AUDIT_DIR=work, YAKKER_AUDIT_URL=station["streamUrl"])
+        env = dict(os.environ, TMPDIR=work, YAKKER_AUDIT_DIR=work, YAKKER_AUDIT_URL=station["streamUrl"],
+                   YAKKER_AUDIT_CLIP="cross-page" if cross_page else "first-page")
         run = subprocess.run([binary, "-test.run=^TestDiskStation$", "-test.v", "-test.timeout=70s"],
                              env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         result["reconnects"] = run.stdout.count("reconnect in ")
@@ -52,6 +53,7 @@ def check(binary, station):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=repo / "build/go-player")
+    parser.add_argument("--cross-page", action="store_true", help="check seconds 5–7 instead of 2–4")
     parser.add_argument("ids", nargs="*", help="station IDs to check (default all)")
     args = parser.parse_args()
     if not __debug__:
@@ -64,6 +66,6 @@ if __name__ == "__main__":
     print(root, flush=True)
     binary = build(root)
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda s: check(binary, s), selected))
+        results = list(pool.map(lambda s: check(binary, s, args.cross_page), selected))
     (root / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     raise SystemExit(any(not r["ok"] for r in results))

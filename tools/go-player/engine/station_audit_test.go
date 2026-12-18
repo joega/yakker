@@ -16,6 +16,11 @@ func TestDiskStation(t *testing.T) {
 	if url == "" || os.Getenv("YAKKER_AUDIT_DIR") == "" {
 		t.Skip("requires a station supplied by disk_audit.py")
 	}
+	start := int64(2 * Rate)
+	if os.Getenv("YAKKER_AUDIT_CLIP") == "cross-page" {
+		start = 5 * Rate // cross the 5.12-second file page boundary
+	}
+	target := start + 10*Rate
 	p := diskPlayer(t, Seconds)
 	p.EnableWaveform()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -34,37 +39,46 @@ func TestDiskStation(t *testing.T) {
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	var out [4 * block]byte
-	render := func() {
+	render := func(frames int64) {
 		select {
 		case <-ctx.Done():
-			t.Fatal(ctx.Err())
+			end, cur, played := p.Stats()
+			t.Fatalf("%v (received=%d cursor=%d played=%d)", ctx.Err(), end, cur, played)
 		case <-stopped:
 			t.Fatal("stream stopped")
 		case <-tick.C:
-			p.Render(out[:])
+			p.Render(out[:4*frames])
 		}
 	}
+	// A cold read may leave a callback partially filled. Bound the final
+	// request rather than assuming all prior calls advanced by whole blocks.
 	for {
-		render()
 		_, cur, _ := p.Stats()
-		if cur == 12*Rate {
+		if cur >= target {
+			if cur != target {
+				t.Fatal("unexpected cursor jump", cur)
+			}
 			break
 		}
+		render(min(block, target-cur))
 	}
 	p.Pause(true)
 	// Discard decoder read-ahead so the seek must reload the first 5.12 s
 	// from the file, even if the listener was on that page as it spilled.
 	p.mu.Lock()
 	clear(p.disk.hot[:])
-	cold := p.page(0) == nil && !p.disk.failed
+	cold := !p.disk.failed
+	for n := int64(0); n <= (start+2*Rate-1+p.delay)/(pageSize*block); n++ {
+		cold = cold && p.page(n) == nil
+	}
 	p.mu.Unlock()
 	if !cold {
-		t.Fatal("first page did not spill")
+		t.Fatal("selected pages did not spill")
 	}
 	if n := p.SeekFrames(-10 * Rate); n != -10*Rate {
 		t.Fatal("wrong rewind distance", n)
 	}
-	cut, err := p.Freeze(2*Rate, 4*Rate)
+	cut, err := p.Freeze(start, start+2*Rate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,12 +89,12 @@ func TestDiskStation(t *testing.T) {
 	p.Pause(false)
 	for i := 0; i < len(want); {
 		_, _, played := p.Stats()
-		render()
+		render(block)
 		_, cur, now := p.Stats()
 		if now == played {
 			continue // asynchronous page fetch
 		}
-		if now-played != block || cur != 2*Rate+int64(i/2)+block {
+		if now-played != block || cur != start+int64(i/2)+block {
 			t.Fatal("rewound playhead skipped audio", cur, now-played)
 		}
 		for j := range 2 * block {
@@ -98,7 +112,7 @@ func TestDiskStation(t *testing.T) {
 	if end-cur > Rate || p.HistoryFloor() != 0 {
 		t.Fatal("failed to return live or lost history", end, cur)
 	}
-	render()
+	render(block)
 	if _, _, now := p.Stats(); now <= played {
 		t.Fatal("live playback did not resume")
 	}

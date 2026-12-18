@@ -254,6 +254,7 @@ After staging the native dependencies with the build script, run:
 ```sh
 python3 -B tools/go-player/disk_audit.py
 python3 -B tools/go-player/disk_audit.py wbz-fm wbur
+python3 -B tools/go-player/disk_audit.py --cross-page sportsnet-590
 ```
 
 The default checks the entire catalog in groups of up to four concurrent
@@ -266,6 +267,8 @@ that rendering resumes. Python then verifies Ogg duration and non-silent
 Opus audio with the system libopus. This check uses the shared engine
 without the desktop window, audio server or physical output.
 
+The `--cross-page` variant renders 15 seconds and replays seconds 5–7,
+spanning two spilled pages. The default replays seconds 2–4.
 Use `--output DIR` to choose a disk-backed filesystem for the temporary
 files, test binary and results. The default is `build/go-player/`. Clips
 are temporary. Keep failure logs private as they may contain stream URLs.
