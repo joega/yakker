@@ -49,6 +49,13 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
+## Desktop beta channel in 1.11.1
+
+On Linux x86-64, open **Settings → Listening → App updates**. Update the
+stable widget first, then choose **Enable beta → Check beta**. Installing
+Desktop requires confirmation and keeps the stable widget in place. See the
+[installation, migration and rollback guide](docs/releases/1.11.1.md).
+
 ## What’s new in 1.11.0
 
 Create Opus clips from the live rewind buffer or a saved recording. Start with
@@ -136,8 +143,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.11.0-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.11.0-linux-amd64.tar.gz
+sha256sum -c yakker-1.11.1-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.11.1-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -148,7 +155,7 @@ ARM64 is cross-built; playback on physical ARM64 hardware remains unverified.
 ### From source
 
 ```sh
-git clone https://github.com/joega/yakker.git
+git clone --branch v1.11.1 https://github.com/joega/yakker.git
 cd yakker
 make build
 ./yakker install
