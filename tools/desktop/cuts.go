@@ -26,6 +26,7 @@ type cutEditor struct {
 	detail                []uint16
 	saving                bool
 	previewID             int
+	previewActive         bool
 	source                recording.Clip
 	base, in, out, cursor int64
 	end                   bool
@@ -66,10 +67,10 @@ func (p *panel) prepareCut() error {
 	if p.p == nil {
 		return errors.New("start playback before making a clip")
 	}
-	h := p.l.deck.Head()
+	h := p.head()
 	var first, last, pos int64
 	if h.ID == "" {
-		last, pos, _ = p.p.Stats()
+		last, pos, _ = p.stats()
 		first = last - p.available(last)
 	} else {
 		last, pos = h.Length, h.Frame
@@ -86,14 +87,18 @@ func (p *panel) prepareCut() error {
 	ctx, cancel := context.WithCancel(p.ctx)
 	p.cutCancel = cancel
 	c.ctx = ctx
-	player, owner := p.p, p.r
+	player, owner, remote := p.p, p.r, p.remote
 	l := listener{backend: p.l.backend, clip: p.l.clip, items: p.l.items}
 	name := p.r.current.Name
 	c.path = input(filepath.Join(p.snapshot.Settings.Folder, time.Now().Format("Yakker-20060102-150405.opus")))
 	return p.cutWork(func() error {
 		var err error
 		if h.ID == "" {
-			c.audio, err = player.Freeze(base, limit)
+			if remote != nil {
+				c.audio, err = remote.Freeze(base, limit)
+			} else {
+				c.audio, err = player.Freeze(base, limit)
+			}
 			c.source.StationName = name
 		} else {
 			path, e := l.path(h.ID, l.clip)
@@ -131,7 +136,7 @@ func (p *panel) prepareCut() error {
 		if ctx.Err() != nil {
 			return
 		}
-		if err != nil || p.p != player || p.r != owner || p.l.deck.Head().ID != h.ID || p.settings != nil || p.rule != nil {
+		if err != nil || p.p != player || p.r != owner || p.head().ID != h.ID || p.settings != nil || p.rule != nil {
 			cancel()
 			p.cutCancel = nil
 			p.check(err)
@@ -187,23 +192,39 @@ func (c *cutEditor) move(pos int64) {
 		c.in = max(0, min(pos, c.out-sampleRate/2))
 	}
 }
+
+// The process that owns the audio device also owns preview playback.
+func (p *panel) setPreview(samples []int16, loop bool) error {
+	if p.remote != nil {
+		return p.remote.Preview(samples, loop)
+	}
+	if loop || len(samples) == 0 {
+		p.l.preview.set(samples)
+	} else {
+		p.l.preview.playOnce(samples)
+	}
+	return nil
+}
+
 func (p *panel) closeCut() {
 	if p.cutCancel != nil {
 		p.cutCancel()
 		p.cutCancel = nil
 	}
 	if p.cut != nil {
-		p.l.preview.set(nil)
+		p.check(p.setPreview(nil, false))
 		p.cut = nil
-		p.status = ""
 	}
 }
 func (p *panel) previewCut(which string) {
 	c := p.cut
 	c.previewID++
 	if which == "Loop" && c.loop {
-		p.l.preview.set(nil)
-		c.loop = false
+		if err := p.setPreview(nil, false); err != nil {
+			p.check(err)
+			return
+		}
+		c.loop, c.previewActive = false, false
 		return
 	}
 	a, b := c.in, c.out
@@ -229,11 +250,12 @@ func (p *panel) previewCut(which string) {
 			p.check(err)
 			return
 		}
-		if c.loop {
-			p.l.preview.set(samples)
-		} else {
-			p.l.preview.playOnce(samples)
+		if err := p.setPreview(samples, c.loop); err != nil {
+			c.loop = false
+			p.check(err)
+			return
 		}
+		c.previewActive = true
 	})
 }
 func (p *panel) saveCut() error {
@@ -322,7 +344,14 @@ func (p *panel) cutPlot(g C, zoom bool) {
 	slider.Layout(g, layout.Horizontal, 0)
 }
 func (p *panel) moveCut(pos int64) {
-	p.l.preview.set(nil)
+	// A continuous marker drag needs at most one stop request to the owner.
+	if p.cut.previewActive {
+		if err := p.setPreview(nil, false); err != nil {
+			p.check(err)
+		} else {
+			p.cut.previewActive = false
+		}
+	}
 	p.cut.previewID++
 	p.cut.loop = false
 	p.cut.move(pos)
@@ -413,13 +442,13 @@ func (p *panel) clips(g C, y int) {
 		}
 		var actions []option
 		if c.Playable {
-			actions = append(actions, option{"Play", func() { p.check(p.openSaved(func() error { return p.l.play(c.ID, true, true) })) }})
+			actions = append(actions, option{"Play", func() { p.check(p.restartSaved(c.ID, true)) }})
 		}
 		if c.Playable && nativeFiles {
 			actions = append(actions, option{"Show", func() { p.reveal(c.Path) }})
 		}
 		if c.SourceRecordingID != "" {
-			actions = append(actions, option{"Original", func() { p.check(p.openSaved(func() error { return p.l.jump(c.SourceRecordingID, c.SourceStart) })) }})
+			actions = append(actions, option{"Original", func() { p.check(p.jumpSaved(c.SourceRecordingID, c.SourceStart)) }})
 		}
 		actions = append(actions, option{"Locate", func() { p.locate = c.ID; p.clipPath = input(c.Path) }}, p.destructive(c.ID, "Unlist", func() { p.check(p.libraryAction("remove-clip", c.ID)) }))
 		rows = append(rows, entry{c.ID, c.Title, fmt.Sprintf("%s   ·   %.2fs   ·   %.10s", c.StationName, c.DurationSeconds, c.CreatedAt), "", actions})
