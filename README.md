@@ -49,12 +49,24 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## Desktop beta channel in 1.11.1
+## Desktop beta channel
 
-On Linux x86-64, open **Settings → Listening → App updates**. Update the
-stable widget first, then choose **Enable beta → Check beta**. Installing
-Desktop requires confirmation and keeps the stable widget in place. See the
-[installation, migration and rollback guide](docs/releases/1.11.1.md).
+On Linux x86-64, choose **Settings → Listening → App updates → Enable beta → Check beta**.
+Confirm **Install Desktop beta** and optionally **Copy listening settings**.
+Close the panel to switch the current bar slot to Desktop. Left-click opens
+the player and right-click opens stations. The original scheduler remains
+available, so schedule each show in only one recorder.
+
+**Middle-click Yakker** to reopen stable settings. You can also run
+`omarchy-shell io.github.joega.yakker showUpdates`. Finish recordings,
+stop playback and close the Desktop window before choosing **Roll back Desktop**
+and confirming. The original widget returns in the same position. Both libraries
+and any edits you made to your bar layout are kept. **Disable beta** only stops
+beta checks.
+
+This automatic switch applies to new installations through this build.
+Existing separate installations and the [published 1.11.1 workflow](docs/releases/1.11.1.md)
+keep their manual placement.
 
 ## What’s new in 1.11.0
 

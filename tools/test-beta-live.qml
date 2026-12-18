@@ -9,6 +9,15 @@ ShellRoot {
     visible: true
     width: 500
     height: 900
+    Loader {
+      id: slot
+      active: true
+      anchors.bottom: parent.bottom
+      sourceComponent: Component { Plugin.BarWidget {
+        settings: ({stationId:"wzgc-fm", volume:41, muted:true, favorites:["wbz-fm","wzgc-fm"],
+          bufferMinutes:15, recordingNotifications:true, recordingStartNotifications:true})
+      } }
+    }
     Plugin.UpdateCard {
       id: card
       width: parent.width
@@ -19,15 +28,17 @@ ShellRoot {
       running: true
       onTriggered: {
         try { test.runChecks() }
-        catch (e) { console.error("BETA_LIVE_FAILED", e, e.stack, JSON.stringify(card.beta), card.updater.betaAction) }
+        catch (e) { console.error("BETA_LIVE_FAILED", e, e.stack, JSON.stringify(card.beta), card.updater.betaAction, card.hold, card.betaReady, card.radio.ready) }
         Qt.quit()
       }
     }
     TestCase {
       id: test
       when: false
-      function click(index, confirm) {
+      function click(index, confirm, refused) {
+        wait(120)
         const button = card.betaControls[index]
+        tryVerify(() => button.visible && button.enabled, 15000)
         verify(button.visible && button.enabled, button.text)
         mouseClick(button)
         if (confirm) {
@@ -36,21 +47,15 @@ ShellRoot {
           mouseClick(button)
         }
         tryVerify(() => !card.betaBusy, 250000)
-        verify(card.beta.ok, card.beta.message)
+        compare(card.beta.ok, !refused, card.beta.message)
         console.log("BETA_LIVE_STEP", index, card.beta.message)
       }
       function runChecks() {
         const r = card.radio
-        // Simulate the idle stable player without acquiring the singleton
-        // (which starts the 1.x playback controller and an automatic check).
-        r.ready = true
-        r.stationId = "wzgc-fm"
-        r.volume = 41
-        r.muted = true
-        r.favoriteIds = ["wbz-fm", "wzgc-fm"]
-        r.bufferMinutes = 15
-        r.recordingNotifications = true
-        r.recordingStartNotifications = true
+        tryVerify(() => r.ready && card.betaReady, 60000)
+        verify(!slot.item.desktopActive)
+        slot.item.showStableUpdates()
+        tryVerify(() => slot.item.stableOpen, 3000)
         compare(card.updater.executable, Quickshell.env("LIVE_CLI"))
         tryVerify(() => !!card.beta && !card.betaBusy, 5000)
         verify(card.beta.ok && card.beta.supported && !card.beta.enabled && !card.beta.installed)
@@ -62,7 +67,25 @@ ShellRoot {
         compare(card.beta.installed, Quickshell.env("LIVE_VERSION"))
         verify(card.beta.canRollback)
         click(3)
+        verify(card.beta.inBar)
+        verify(!slot.item.desktopActive)
+        slot.item.close()
+        tryVerify(() => slot.item && slot.item.desktopActive && card.betaReady && r.ready, 60000)
+        console.log("BETA_BAR_ACTIVE")
+        for (const button of [Qt.LeftButton, Qt.RightButton]) {
+          mouseClick(slot.item, slot.item.width / 2, slot.item.height / 2, button)
+          tryVerify(() => slot.item.opened && !slot.item.stableOpen, 3000)
+          slot.item.close()
+          tryVerify(() => !slot.item.opened, 3000)
+          wait(250)
+        }
+        mouseClick(slot.item, slot.item.width / 2, slot.item.height / 2, Qt.MiddleButton)
+        tryVerify(() => slot.item.stableOpen, 3000)
+        click(4, "rollback", true)
+        verify(card.beta.message.includes("stop listening"))
+        tryVerify(() => slot.item.desktopActive, 3000)
         click(4, "rollback")
+        tryVerify(() => !slot.item.desktopActive, 3000)
         verify(!card.beta.installed && !card.beta.enabled && !card.beta.canRollback)
         console.log("BETA_LIVE_PASS")
       }

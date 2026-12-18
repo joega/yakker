@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Opt-in online beta rehearsal with the real 1.11.1 UI and CLI on private Sway.
+"""Opt-in online beta rehearsal with the local widget UI and CLI on private Sway.
 
-Run after make release, or use --local-build after make build during development.
+Run after make build, or use --archive to test a newly built release.
 Downloads and extracts the public channel's verified Linux AppImage. Never loads
 the login session's shell, settings, desktop bus or recordings.
 """
@@ -26,7 +26,12 @@ test "$1" = io.github.joega.yakker
 echo "$2" >> "$HOME/holds"
 case "$2" in
     checkUpdate) echo 7 ;;
-    status) echo '{"ready":true,"wanted":false,"controllerSerial":7,"activeRecordings":0,"updateHold":""}' ;;
+    status)
+      if [ "$(wc -l < "$HOME/holds")" = 6 ]; then
+        echo '{"ready":true,"wanted":true,"controllerSerial":7,"activeRecordings":0,"updateHold":""}'
+        exit 0
+      fi
+      echo '{"ready":true,"wanted":false,"controllerSerial":7,"activeRecordings":0,"updateHold":""}' ;;
     *) exit 1 ;;
 esac
 """
@@ -52,7 +57,8 @@ def stage(home, local):
             shutil.copy2(path, dest / path.name)
         shutil.copytree(ROOT / "assets", dest / "assets")
     else:
-        release = ROOT / "dist/yakker-1.11.1-linux-amd64.tar.gz"
+        version = json.loads((ROOT / "manifest.json").read_text())["version"]
+        release = ROOT / f"dist/yakker-{version}-linux-amd64.tar.gz"
         sha = hashlib.sha256(release.read_bytes()).hexdigest()
         check(Path(str(release) + ".sha256").read_text().strip() == sha + "  " + release.name, "bad release digest")
         with tarfile.open(release) as archive:
@@ -60,7 +66,7 @@ def stage(home, local):
             archive.extractall(home, filter="data")
         (home / "yakker").rename(dest)
     manifest = json.loads((dest / "manifest.json").read_text())
-    check(manifest["id"] == PLUGIN and (local or manifest["version"] == "1.11.1"), "unexpected widget")
+    check(manifest["id"] == PLUGIN and (local or manifest["version"] == version), "unexpected widget")
     return dest, manifest["version"]
 
 
@@ -154,13 +160,13 @@ def run(home, local):
     [retired] = (home / ".config/omarchy").glob(".yakker-desktop-*/widget/manifest.json")
     desktop = json.loads(retired.read_text())
     check(desktop["id"] == PLUGIN + "-gio" and desktop["version"] == beta, "wrong rolled-back widget")
-    check((home / "holds").read_text().splitlines() == ["checkUpdate", "status"] * 3, "unexpected hold checks")
+    check((home / "holds").read_text().splitlines() == ["checkUpdate", "status"] * 4, "unexpected hold checks")
     print(f"Live beta passed: {version} -> {beta}, preferences copied, stable widget retained after rollback")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--local-build", action="store_true")
+    parser.add_argument("--archive", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="yakker-live-") as tmp:
-        run(Path(tmp), args.local_build)
+        run(Path(tmp), not args.archive)
