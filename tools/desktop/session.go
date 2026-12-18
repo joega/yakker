@@ -27,6 +27,7 @@ type station struct{ ID, Name, StreamURL string }
 var watchNotices func(context.Context, *recording.Manager, string) func()
 
 type session struct {
+	reclaimAtFrame                       int64
 	managed, serviceDown, desktopPolling bool
 	sleepDeadline                        atomic.Int64
 	retryFrame                           atomic.Int64
@@ -85,6 +86,10 @@ func (s *session) start(live bool) error {
 		return err
 	}
 	s.p = p
+	s.reclaimAtFrame = 0
+	if live && s.desktopPolling && !s.liveOnly {
+		s.reclaimAtFrame = int64(duration) * sampleRate
+	}
 	p.SetLiveOnly(s.liveOnly)
 	if s.waveform {
 		p.EnableWaveform()

@@ -326,6 +326,14 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 			media.update()
 		}
 		reclaim := p.reclaimDue(time.Now())
+		// The rewind ring has finished allocating its pages. Release temporary
+		// decoder and layout storage once, keeping every retained packet.
+		if p.p != nil && p.reclaimAtFrame > 0 {
+			if end, _, _ := p.p.Stats(); end >= p.reclaimAtFrame {
+				p.reclaimAtFrame = 0
+				reclaim = true
+			}
+		}
 		var counters [3]int64
 		report := *diagnostics && p.p != nil && time.Now().After(nextReport)
 		if report {
