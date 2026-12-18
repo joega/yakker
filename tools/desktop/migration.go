@@ -199,6 +199,12 @@ func (p *panel) migrateLibrary(confirm bool) {
 			return
 		}
 		p.metadata("metadataRestore", "", "")
+		// Keep Storage in sync with the newly imported folder and limits.
+		settings := p.snapshot.Settings
+		f.folder.SetText(settings.Folder)
+		f.cap.SetText(fmt.Sprint(settings.StorageCapBytes >> 20))
+		f.reserve.SetText(fmt.Sprint(settings.FreeSpaceReserveBytes >> 20))
+		f.slots.SetText(fmt.Sprint(settings.Concurrency))
 		return
 	}
 	p.metadata("metadataPreview", f.backup.Text(), "")

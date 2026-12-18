@@ -32,6 +32,8 @@ type MetadataRestorePreview struct {
 	Token                  string `json:"token"`
 	Schedules              int    `json:"schedules"`
 	Recordings             int    `json:"recordings"`
+	Clips                  int    `json:"clips,omitempty"`
+	Bookmarks              int    `json:"bookmarks,omitempty"`
 	AvailableAudio         int    `json:"availableAudio"`
 	UnavailableAudio       int    `json:"unavailableAudio"`
 	RetainedNewer          int    `json:"retainedNewer"`
@@ -593,6 +595,10 @@ func (m *Manager) MetadataPreview(path, backupID string) error {
 		return errors.New("restored metadata exceeds the supported index limits")
 	}
 	preview.Recordings = len(state.Recordings)
+	preview.Clips = len(state.Clips)
+	for _, rec := range state.Recordings {
+		preview.Bookmarks += len(rec.Bookmarks)
+	}
 	var audioDigest string
 	preview.AvailableAudio, preview.UnavailableAudio, audioDigest = metadataAudio(state)
 	m.restorePlan = &metadataRestorePlan{state, preview, original, m.state.Revision, now.Add(5 * time.Minute), audioDigest}

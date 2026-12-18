@@ -90,7 +90,7 @@ func (p *panel) supportView(g C) {
 		})
 	}
 	line(225, true, "Import a 1.11 metadata export into an empty library")
-	line(249, false, "Replaces storage settings. Audio stays shared. Schedules start paused.")
+	line(249, false, "Replaces storage settings. Both apps share audio. Schedules stay paused.")
 	p.field(g, &f.backup, 24, 278, w-158, "Absolute path to exported JSON")
 	if nativeFiles {
 		p.chip(g, "pickWidgetExport", "Open…", w-122, 280, 98, false, func() { p.browse("open", "Choose 1.11 metadata export", &f.backup) })
@@ -98,7 +98,7 @@ func (p *panel) supportView(g C) {
 	p.chip(g, "reviewLibrary", "Review library", 24, 328, 150, false, func() { p.migrateLibrary(false) })
 	if v := f.preview; v != nil && state.reviewedPath == f.backup.Text() {
 		p.chip(g, "importLibrary", "Confirm import", 184, 328, 150, true, func() { p.migrateLibrary(true) })
-		line(367, false, fmt.Sprintf("%d schedules   ·   %d recordings   ·   %d missing files", v.Schedules, v.Recordings, v.UnavailableAudio))
+		line(367, false, fmt.Sprintf("%d schedules, %d recordings, %d clips, %d bookmarks, %d missing files", v.Schedules, v.Recordings, v.Clips, v.Bookmarks, v.UnavailableAudio))
 	}
 	r := p.diagnosticsReport()
 	health := "Ready"

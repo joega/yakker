@@ -149,6 +149,9 @@ func TestClipAndBookmarkMetadataSurviveRestoreAndMissingSource(t *testing.T) {
 	if err := m.MetadataPreview(legacy, ""); err != nil {
 		t.Fatal(err)
 	}
+	if preview := m.Snapshot().Metadata.Preview; preview == nil || preview.Clips != 1 || preview.Bookmarks != 1 {
+		t.Fatalf("preview omitted retained annotations: %+v", preview)
+	}
 	if err := m.MetadataRestore(m.Snapshot().Metadata.Preview.Token); err != nil {
 		t.Fatal(err)
 	}
