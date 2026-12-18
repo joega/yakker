@@ -65,7 +65,17 @@ install -m755 "$cache/appimagetool" "$tmp/appimagetool"
     test -s "squashfs-root/usr/share/applications/$id.desktop"
     diff -r "$app/$widget" "squashfs-root/$widget"
     export XDG_CONFIG_HOME="$tmp/test config"
-    bash squashfs-root/usr/share/omarchy/install.sh --source "squashfs-root/$widget"
+    desktop="$XDG_CONFIG_HOME/omarchy/plugins/io.github.joega.yakker-gio"
+    old=${desktop%-gio}
+    mkdir -p "$old"
+    echo unchanged > "$old/legacy"
+    cp -R "$src/io.github.joega.yakker-gio" "$desktop"
+    "../$name" --appimage-extract-and-run -omarchy-widget install
+    cmp "$desktop/yakker-controller" "$out/yakker-gio"
+    "../$name" --appimage-extract-and-run -omarchy-widget rollback
+    diff -r "$src/io.github.joega.yakker-gio" "$desktop"
+    "../$name" --appimage-extract-and-run -omarchy-widget install
+    grep -qx unchanged "$old/legacy"
     cmp "$XDG_CONFIG_HOME/omarchy/plugins/io.github.joega.yakker-gio/yakker-controller" "$out/yakker-gio"
     export XDG_DATA_HOME="$tmp/test data"
     "../$name" --appimage-extract-and-run -launcher install
