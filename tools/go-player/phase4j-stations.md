@@ -2,13 +2,19 @@
 
 On December 17, 2026 (Eastern), both engines eventually passed playback,
 ten-second disk rewind, an independently decoded two-second clip and return
-to live on all 37 stations. Each had one initial failure. See the
+to live on all 37 stations. Each had one initial failure in the evening. See the
 [station results, retries and test executable hashes](phase4j-stations.json).
 
 | Engine | First attempt | With additional checks | Reconnects reported |
 |---|---:|---:|---:|
 | RC4, 9c4ea18 | 36/37 | 37/37 | 0 |
 | RC5 with page checksums, 0664729 | 36/37 | 37/37 | 0 |
+
+A second complete RC5 pass from 3:54 to 3:57 AM Eastern on December 18
+passed **37/37 on the first attempt** with no reported reconnects. It used
+the original seconds 2–4 clip window for every station. Sportsnet 590
+peaked at 16,680 and WBZ-AM at 19,384. These later observations cannot
+establish the cause of either evening result.
 
 - WBZ-AM exceeded the RC4 test's 60-second deadline without a reported
   reconnect. The same executable passed on retry in 14.25 seconds. The

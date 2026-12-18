@@ -593,6 +593,309 @@
         "clip_peak": 15837,
         "seconds": 20.38
       }
-    ]
+    ],
+    "early_morning": {
+      "started_utc": "2026-12-18T08:54:37Z",
+      "completed_utc": "2026-12-18T08:57:04Z",
+      "test_sha256": "4f11ed0d4f95b95dd2057e442ce128c91768f4a62c212bd8eaec58aad75d43ee",
+      "results": [
+        {
+          "station": "wbz-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 26291,
+          "seconds": 15.31
+        },
+        {
+          "station": "wzgc-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 27565,
+          "seconds": 15.21
+        },
+        {
+          "station": "weei-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 14851,
+          "seconds": 14.84
+        },
+        {
+          "station": "wscr",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 13240,
+          "seconds": 14.62
+        },
+        {
+          "station": "wkrk-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 21632,
+          "seconds": 14.62
+        },
+        {
+          "station": "wbns-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 32768,
+          "seconds": 15.5
+        },
+        {
+          "station": "krld-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 27990,
+          "seconds": 14.75
+        },
+        {
+          "station": "kkfn-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 7921,
+          "seconds": 15.99
+        },
+        {
+          "station": "wxyt-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 25984,
+          "seconds": 14.24
+        },
+        {
+          "station": "klac",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 31951,
+          "seconds": 14.24
+        },
+        {
+          "station": "kfan",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 30851,
+          "seconds": 14.2
+        },
+        {
+          "station": "espn-new-york",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 20765,
+          "seconds": 14.3
+        },
+        {
+          "station": "wfan",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 23836,
+          "seconds": 14.3
+        },
+        {
+          "station": "wip-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 29626,
+          "seconds": 14.5
+        },
+        {
+          "station": "kdka-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 27565,
+          "seconds": 14.67
+        },
+        {
+          "station": "kwfn-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 22176,
+          "seconds": 14.65
+        },
+        {
+          "station": "kiro-am",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 25910,
+          "seconds": 16.21
+        },
+        {
+          "station": "tsn-690",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 18609,
+          "seconds": 15.44
+        },
+        {
+          "station": "sportsnet-590",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 16680,
+          "seconds": 17.22
+        },
+        {
+          "station": "tsn-1050",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 15783,
+          "seconds": 15.3
+        },
+        {
+          "station": "bbc-radio-5-live",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 19231,
+          "seconds": 14.38
+        },
+        {
+          "station": "talksport",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 17527,
+          "seconds": 16.01
+        },
+        {
+          "station": "talksport-2",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 17446,
+          "seconds": 15.32
+        },
+        {
+          "station": "off-the-ball",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 32389,
+          "seconds": 15.72
+        },
+        {
+          "station": "wbz-am",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 19384,
+          "seconds": 14.25
+        },
+        {
+          "station": "wbur",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 25297,
+          "seconds": 15.1
+        },
+        {
+          "station": "wins",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 28392,
+          "seconds": 14.28
+        },
+        {
+          "station": "wnyc-fm",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 9150,
+          "seconds": 14.79
+        },
+        {
+          "station": "knx-am",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 27670,
+          "seconds": 14.36
+        },
+        {
+          "station": "kpcc",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 32767,
+          "seconds": 15.09
+        },
+        {
+          "station": "wbbm-am",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 28392,
+          "seconds": 14.28
+        },
+        {
+          "station": "kyw-am",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 27328,
+          "seconds": 14.29
+        },
+        {
+          "station": "wwj-am",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 28392,
+          "seconds": 14.24
+        },
+        {
+          "station": "kcfr",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 22216,
+          "seconds": 15.4
+        },
+        {
+          "station": "know",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 20778,
+          "seconds": 15.18
+        },
+        {
+          "station": "kuow",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 9890,
+          "seconds": 15.4
+        },
+        {
+          "station": "kpbs",
+          "ok": true,
+          "clip_start_s": 2,
+          "reconnects": 0,
+          "clip_peak": 23450,
+          "seconds": 15.28
+        }
+      ]
+    }
   }
 }
