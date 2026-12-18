@@ -11,24 +11,32 @@ across the US, Canada, the UK and Ireland, or add your own stream URL.
 
 ## Get the beta
 
-The desktop player includes its own audio engine. You don't need to install
-mpv or FFmpeg. The [stable 1.x release](https://github.com/joega/yakker/releases/latest)
-is the original Omarchy widget.
+[Yakker 2.0 Beta 1](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.1)
+includes its own audio engine. You don't need to install mpv or FFmpeg.
+The [Omarchy widget 1.11.0](https://github.com/joega/yakker/releases/tag/v1.11.0)
+remains the stable release.
 
-| Platform | How to start |
-| --- | --- |
-| Linux x86-64 | [Build the AppImage](tools/desktop/README.md#linux-x86-64-appimage) for Omarchy, GNOME or KDE. Run it directly or [add it to your launcher](tools/desktop/README.md#linux-x86-64-appimage). |
-| Windows x64 | Download `Yakker-windows-x64`, extract the player ZIP and run `Yakker.exe`. |
-| Mac with Apple Silicon | Download `Yakker-macos-apple-silicon`, extract the app ZIP and open `Yakker.app`. |
-| Intel Mac | Download `Yakker-macos-intel`, extract the app ZIP and open `Yakker.app`. |
+| Platform | Download | Start listening |
+| --- | --- | --- |
+| Linux x86-64 | [AppImage](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/Yakker-2.0.0-beta.1-linux-x86_64.AppImage) | Make the file executable and run it. |
+| Windows x64 | [Windows ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/Yakker-2.0.0-beta.1-windows-x64.zip) | Extract the ZIP and open `Yakker.exe`. |
+| Mac with Apple Silicon | [Mac arm64 ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/Yakker-2.0.0-beta.1-macos-arm64.zip) | Extract the ZIP and open `Yakker.app`. |
+| Intel Mac | [Mac Intel ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/Yakker-2.0.0-beta.1-macos-amd64.zip) | Extract the ZIP and open `Yakker.app`. |
 
-**Windows and Mac downloads** are available for seven days per build.
-Sign in to GitHub, open the [tested beta build](https://github.com/joega/yakker/actions/runs/50364893057)
-or a newer successful [Standalone desktop run](https://github.com/joega/yakker/actions/workflows/desktop-native.yml),
-and scroll to **Artifacts**. Extract the outer archive and
-[verify the inner ZIP](tools/desktop/phase5i.md) before opening it.
-Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple notarization.
-If the artifacts have expired, follow the [native build instructions](tools/desktop/phase5i.md).
+Compare your download with [SHA256SUMS](https://github.com/joega/yakker/releases/download/v2.0.0-beta.1/SHA256SUMS) before opening it. Use `sha256sum` on Linux, `shasum -a 256` on macOS or `Get-FileHash` in PowerShell followed by the downloaded filename.
+
+Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple
+notarization. Your operating system may warn or block launch.
+
+On Linux, run these commands from your download folder.
+
+```sh
+chmod +x Yakker-2.0.0-beta.1-linux-x86_64.AppImage
+./Yakker-2.0.0-beta.1-linux-x86_64.AppImage
+```
+
+See the [AppImage guide](tools/desktop/README.md#linux-x86-64-appimage)
+for launcher integration, running without FUSE and building from source.
 
 ## Listening and recording
 

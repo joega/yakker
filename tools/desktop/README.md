@@ -1,8 +1,10 @@
-# Yakker desktop • Phase 6F
+# Yakker 2.0 · Desktop beta
 
 [Startup, CPU and endurance checks](phase6f.md) · [Visible window memory](phase6e.md) · [Mac background playback](phase6d.md)
 
 ## Choose a beta build
+
+[Download Beta 1 for your platform](../../README.md#get-the-beta) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.1).
 
 The standalone Gio player uses Yakker’s Go engine without external mpv,
 FFmpeg or a WebView. The [original Omarchy widget](../../docs/omarchy.md) keeps
@@ -13,14 +15,13 @@ transfer automatically. Scheduling the same show in both will record it twice.
 
 | Platform | Getting started |
 | --- | --- |
-| Linux x86-64 | [Build the AppImage](#linux-x86-64-appimage) and choose [background behavior](phase5h.md). The [Omarchy companion](#optional-omarchy-quickshell-companion) is optional. |
-| Windows x64 | Extract the test ZIP and run `Yakker.exe`. See [tray controls](phase5f.md) and [library settings](phase5c.md). |
+| Linux x86-64 | Run the downloaded AppImage or [build it locally](#linux-x86-64-appimage). Choose [background behavior](phase5h.md). The [Omarchy companion](#optional-omarchy-quickshell-companion) is optional. |
+| Windows x64 | Extract the Windows ZIP and run `Yakker.exe`. See [tray controls](phase5f.md) and [library settings](phase5c.md). |
 | macOS Intel or Apple Silicon | Extract the matching ZIP and open `Yakker.app`. See [recordings](phase6ab.md) and [closing and reopening the window](phase6d.md). |
 
-Get Windows and Mac test packages from a successful [Standalone desktop run](https://github.com/joega/yakker/actions/workflows/desktop-native.yml).
-Sign in to GitHub to download artifacts. These builds are unsigned on Windows
-and ad hoc signed on Mac. They expire after seven days on GitHub. See the
-[native build and verification guide](phase5i.md) for details.
+The Windows build is unsigned. Mac builds are ad hoc signed without
+notarization. The [native build guide](phase5i.md) also covers temporary
+GitHub Actions artifacts for testing development versions.
 
 ## Engine and platform notes
 
@@ -56,6 +57,8 @@ the standalone CLI library under `$XDG_DATA_HOME/yakker-go` (normally
 `~/.local/share/yakker-go`).
 
 ## Linux x86-64 AppImage
+
+For the downloaded beta, substitute its versioned filename for `Yakker-x86_64.AppImage` in the launch commands below.
 
 The package build also uses curl, binutils and rsvg-convert. It checks hashes
 for appimagetool and the Type 2 runtime, builds and tests Gio, packages the
