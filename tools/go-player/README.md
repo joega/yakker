@@ -247,6 +247,29 @@ The catalog command checks 15 seconds of rewind, a non-silent two-second
 clip, resumed playback and return to live. The default command checks WBZ-FM,
 ESPN New York, BBC Radio 5 Live and WBUR with a 30-second rewind.
 
+### Live disk rewind check
+
+After staging the native dependencies with the build script, run:
+
+```sh
+python3 -B tools/go-player/disk_audit.py
+python3 -B tools/go-player/disk_audit.py wbz-fm wbur
+```
+
+The default checks the entire catalog in groups of up to four concurrent
+streams. Each runs in an opt-in engine test with 20 ms timed rendering and
+a fresh 30-minute disk ring. After 12 seconds of playback, the test clears
+the read-ahead cache, confirms the first page was spilled, seeks back ten
+seconds and compares every replayed sample with an independent two-second
+snapshot from the file. It exports that selection, returns live and checks
+that rendering resumes. Python then verifies Ogg duration and non-silent
+Opus audio with the system libopus. This check uses the shared engine
+without the desktop window, audio server or physical output.
+
+Use `--output DIR` to choose a disk-backed filesystem for the temporary
+files, test binary and results. The default is `build/go-player/`. Clips
+are temporary. Keep failure logs private as they may contain stream URLs.
+
 ### Full history check
 
 Generate two short stereo test inputs on a development machine. FFmpeg is
