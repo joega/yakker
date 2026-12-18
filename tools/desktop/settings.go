@@ -20,7 +20,10 @@ import (
 	"github.com/joega/yakker/internal/recording"
 )
 
+const maxPreferencesBytes = 4 << 20
+
 type preferences struct {
+	platformPreferences
 	Quiet, AnnounceStarts bool
 	Favorites             map[string]bool
 	Custom                []station
@@ -32,8 +35,9 @@ func (p *panel) loadPreferences() error {
 	if p.playbackOnly() {
 		return nil
 	}
-	b, err := os.ReadFile(filepath.Join(p.dataDir, "desktop.json"))
+	b, err := recording.ReadPrivateFile(filepath.Join(p.dataDir, "desktop.json"), maxPreferencesBytes)
 	if errors.Is(err, os.ErrNotExist) {
+		p.restoreListening()
 		return nil
 	}
 	if err != nil {
@@ -56,22 +60,27 @@ func (p *panel) loadPreferences() error {
 	p.recordMinutes = p.Minutes
 	p.nextBuffer = p.Buffer
 	p.r.stations = append(p.r.stations, p.Custom...)
+	p.restoreListening()
 	return nil
 }
 func (p *panel) savePreferences() error {
 	if p.playbackOnly() {
 		return nil
 	}
-	f, err := os.CreateTemp(p.dataDir, ".prefs-*")
+	next := p.preferences
+	next.platformPreferences = p.listeningState()
+	data, err := json.Marshal(next)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(p.preferences)
-	if err = errors.Join(err, f.Close()); err != nil {
+	if len(data)+1 > maxPreferencesBytes {
+		return errors.New("desktop settings exceed the size limit")
+	}
+	if err = recording.ReplacePrivateFile(filepath.Join(p.dataDir, "desktop.json"), append(data, '\n')); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(p.dataDir, "desktop.json"))
+	p.platformPreferences = next.platformPreferences
+	return nil
 }
 func (p *panel) toggleFavorite(id string) {
 	p.Favorites[id] = !p.Favorites[id]

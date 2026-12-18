@@ -43,7 +43,7 @@ func recordingNotices(ctx context.Context, m *recording.Manager, dir string) fun
 				continue
 			}
 			var prefs preferences
-			if b, err := os.ReadFile(filepath.Join(dir, "desktop.json")); err == nil {
+			if b, err := recording.ReadPrivateFile(filepath.Join(dir, "desktop.json"), maxPreferencesBytes); err == nil {
 				_ = json.Unmarshal(b, &prefs)
 			}
 			for _, msg := range updates(last, next, prefs) {

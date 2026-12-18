@@ -103,6 +103,9 @@ func runUI(s *session) {
 				p.handoff.Wait()
 				close(done)
 				<-stopped
+				if err := p.flushListening(); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+				}
 				if p.endNotices != nil {
 					p.endNotices()
 				}

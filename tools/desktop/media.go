@@ -156,6 +156,9 @@ func (p *panel) desktopLoop(done <-chan struct{}) {
 		} else if result != nil {
 			p.applyRefresh(*result)
 		} else {
+			if err := p.flushListening(); err != nil {
+				p.check(err)
+			}
 			if p.p != nil {
 				p.checkSleep()
 			}
