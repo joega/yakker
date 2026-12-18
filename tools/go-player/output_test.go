@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,5 +79,23 @@ func TestNullDeviceReopen(t *testing.T) {
 			t.Fatal("device did not open")
 		}
 		m.refresh()
+	}
+}
+
+func TestNativeBackends(t *testing.T) {
+	null := outputBackends(true)
+	if len(null) != 1 {
+		t.Fatalf("expected one test backend, got %v", null)
+	}
+	for host, want := range map[string][]malgo.Backend{
+		"linux":   {malgo.BackendPulseaudio, malgo.BackendAlsa},
+		"darwin":  {malgo.BackendCoreaudio},
+		"windows": {malgo.BackendWasapi, malgo.BackendDsound, malgo.BackendWinmm},
+		"unknown": nil,
+	} {
+		got := nativeBackends(host)
+		if !slices.Equal(got, want) || slices.Contains(got, null[0]) {
+			t.Errorf("%s: got %v, want %v", host, got, want)
+		}
 	}
 }

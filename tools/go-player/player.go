@@ -1,11 +1,6 @@
 package main
 
-// #include "miniaudio.h"
-import "C"
-
 import (
-	"runtime"
-
 	"github.com/gen2brain/malgo"
 	"github.com/joega/yakker/tools/go-player/engine"
 )
@@ -16,14 +11,7 @@ const channels = 2
 type player = engine.Player
 
 func openOutput(null bool, callbacks malgo.DeviceCallbacks) (func(), error) {
-	var backends []malgo.Backend
-	if null {
-		backends = []malgo.Backend{malgo.Backend(C.ma_backend_null)}
-	}
-	if !null && runtime.GOOS == "linux" {
-		backends = []malgo.Backend{malgo.BackendPulseaudio, malgo.BackendAlsa}
-	}
-	ctx, err := malgo.InitContext(backends, malgo.ContextConfig{}, nil)
+	ctx, err := malgo.InitContext(outputBackends(null), malgo.ContextConfig{}, nil)
 	if err != nil {
 		return nil, err
 	}
