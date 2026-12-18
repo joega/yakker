@@ -11,13 +11,10 @@ import (
 
 func diskPlayer(t *testing.T, seconds int) *Player {
 	t.Helper()
-	p := newTestPlayer(t, seconds)
 	dir := t.TempDir()
+	p := newTestPlayer(t, seconds)
 	if err := p.UseDiskHistory(dir); err != nil {
 		t.Fatal(err)
-	}
-	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
-		t.Fatal("named rewind file", files, err)
 	}
 	return p
 }

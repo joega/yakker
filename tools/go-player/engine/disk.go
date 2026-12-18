@@ -33,13 +33,8 @@ func (p *Player) UseDiskHistory(dir string) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, "yakker-rewind-*")
+	f, err := createRewindFile(dir)
 	if err != nil {
-		return err
-	}
-	// No named audio persists after a crash. Never write until unlinked.
-	if err = os.Remove(f.Name()); err != nil {
-		f.Close()
 		return err
 	}
 	// Leave an extra page so starting a new page cannot overwrite a
