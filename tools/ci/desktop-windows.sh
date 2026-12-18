@@ -93,7 +93,22 @@ print("ready" if hr >= 0 else f"HRESULT 0x{hr & 0xffffffff:08x}", end="")
 PY
 )
 if [[ $graphics == ready ]]; then
-    python tools/ci/desktop-smoke.py build/native-ci/unpacked/Yakker.exe
+    baseline=()
+    if [[ -d build/baseline-6d ]] && grep -qF -- '--- PASS: TestWindowsTrayShell ' "$out/logs/desktop.txt"; then
+        bash build/baseline-6d/tools/ci/stage-desktop.sh
+        mkdir -p "$out/baseline"
+        (
+            cd build/baseline-6d/build/native-desktop
+            cp "$stage/yakker.ico" .
+            sed "s/YAKKER_VERSION/\"$(cat VERSION)\"/g" ../../tools/desktop/windows.rc >yakker.rc
+            windres -O coff yakker.rc yakker_windows_amd64.syso
+            go build -trimpath -buildvcs=false -tags "$tags" \
+                -ldflags="-s -w -H=windowsgui -X gioui.org/app.ID=io.github.joega.Yakker" \
+                -o "$out/baseline/Yakker.exe" .
+        )
+        baseline=(build/native-ci/baseline/Yakker.exe)
+    fi
+    python tools/ci/desktop-smoke.py build/native-ci/unpacked/Yakker.exe "${baseline[@]}"
 else
     echo "::warning::No D3D11 hardware device ($graphics). Skipping windowed tests."
 fi
