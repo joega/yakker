@@ -3,5 +3,7 @@
 package main
 
 type platformPreferences struct {
-	Listening *listeningPreferences `json:",omitempty"`
+	CloseToTray   bool                  `json:",omitempty"`
+	AlertsEnabled bool                  `json:",omitempty"`
+	Listening     *listeningPreferences `json:",omitempty"`
 }

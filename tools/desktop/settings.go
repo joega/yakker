@@ -22,6 +22,17 @@ import (
 
 const maxPreferencesBytes = 4 << 20
 
+// Mac alerts require explicit system permission. Other desktops use the
+// existing quiet preference and their notification server's own settings.
+var alertsActive = func(p *panel) bool { return !p.Quiet }
+var toggleAlerts = func(p *panel) {
+	p.Quiet = !p.Quiet
+	if err := p.savePreferences(); err != nil {
+		p.Quiet = !p.Quiet
+		p.check(err)
+	}
+}
+
 type preferences struct {
 	platformPreferences
 	Quiet, AnnounceStarts bool
@@ -284,8 +295,8 @@ func (p *panel) settingsView(g C) {
 			title(432, p.snapshot.SleepProtection)
 		}
 		if recordingAlerts {
-			p.chip(g, "alert", "Recording alerts", 24, 464, 166, !p.Quiet, func() { p.Quiet = !p.Quiet; p.check(p.savePreferences()) })
-			p.chip(g, "alertStart", "Include starts", 202, 464, 150, !p.Quiet && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
+			p.chip(g, "alert", "Recording alerts", 24, 464, 166, alertsActive(p), func() { toggleAlerts(p) })
+			p.chip(g, "alertStart", "Include starts", 202, 464, 150, alertsActive(p) && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
 		}
 	case "Stations":
 		title(128, "Custom station   ·   use a direct audio stream")

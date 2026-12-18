@@ -86,7 +86,7 @@ import (
 )
 
 const nativeFiles = true
-const recordingAlerts = false
+const recordingAlerts = true
 
 func macText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
 
