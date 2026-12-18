@@ -24,6 +24,8 @@ import (
 
 var expanded = flag.Bool("expanded", false, "open station browser and recording workspace")
 
+var benchmarkQuit = func(w *app.Window) { w.Perform(system.ActionClose) }
+
 func (p *panel) post(fn func()) {
 	select {
 	case p.events <- fn:
@@ -143,7 +145,7 @@ func (p *panel) runWindow(restoreGraphics func()) error {
 				p.reclaimAfter = p.lastFrame.Add(time.Second)
 			}
 			p.syncTransport()
-			p.tick(p.session, p.expand, func() { p.w.Perform(system.ActionClose) })
+			p.tick(p.session, p.expand, func() { benchmarkQuit(p.w) })
 			p.skin.update(g.Now)
 			p.frame(g)
 			interval := time.Second

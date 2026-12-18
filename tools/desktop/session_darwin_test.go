@@ -70,7 +70,9 @@ func TestMacPackagedSession(t *testing.T) {
 	r = nil
 	ctx, cancel := context.WithTimeout(t.Context(), 75*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, exe, "-data", support, "-bench", "-stream", url, "-null").CombinedOutput()
+	cmd := exec.CommandContext(ctx, exe, "-data", support, "-bench", "-stream", url, "-null")
+	cmd.Env = append(os.Environ(), "YAKKER_MAC_BENCH_QUIT=1")
+	out, err := cmd.CombinedOutput()
 	t.Logf("packaged playback\n%s", out)
 	must(err)
 	if !strings.Contains(string(out), "PHASE 3 rendered=") {
