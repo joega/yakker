@@ -17,10 +17,10 @@ import (
 const backgroundExecutable = "yakker-controller"
 const maxControllerBytes = 64 << 20
 
-var ErrRefreshDeferred = errors.New("background recorder refresh is waiting for an idle window")
+const currentController = "/proc/self/exe"
 
 func ControllerDigest() (string, error) {
-	f, err := os.Open("/proc/self/exe")
+	f, err := os.Open(currentController)
 	if err != nil {
 		return "", err
 	}
@@ -60,7 +60,7 @@ func (b Background) Refresh(ctx context.Context, desired string) error {
 	if err != nil {
 		return errors.New("Could not read the installed background recorder.")
 	}
-	binary, err := os.Open("/proc/self/exe")
+	binary, err := os.Open(currentController)
 	if err != nil {
 		return err
 	}
