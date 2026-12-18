@@ -10,6 +10,12 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 - **Keep listening while browsing** Library, Schedules, or Settings; playback
   controls remain available and the bar shows playback and recording status.
 
+**Trying Yakker 2.0?** The [standalone desktop beta](https://github.com/joega/yakker/tree/main/tools/desktop)
+runs on Linux, Windows and macOS without external mpv or FFmpeg. It keeps a
+separate library and settings. You can try it alongside the Omarchy widget.
+The installation and update instructions below apply to the original widget
+and its terminal tools. Existing installations need no changes.
+
 [Install](#install-locally) · [Updates](#app-updates) · [Listen](#listen) · [Recordings](#scheduled-recordings) · [Stations](#stations) · [Terminal player](#terminal-player) · [Troubleshooting](#troubleshooting)
 
 <table>

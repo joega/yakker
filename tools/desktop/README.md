@@ -2,17 +2,29 @@
 
 See [Mac menu bar, background recording and media controls](phase6c.md).
 
-See [Mac settings, recording, playback and validation](phase6ab.md).
+## Choose a beta build
 
-See [native Windows and macOS builds, tests and artifacts](phase5i.md).
+The standalone Gio player uses Yakker’s Go engine without external mpv,
+FFmpeg or a WebView. The [original Omarchy widget](../../README.md) keeps
+its existing installer, updater and library. On Linux the widget uses
+`$XDG_DATA_HOME/yakker` and the standalone player uses `$XDG_DATA_HOME/yakker-go`.
+The default data root is `~/.local/share`. Schedules and favorites do not
+transfer automatically. Scheduling the same show in both will record it twice.
 
-See [Linux close settings, native tray controls and memory measurements](phase5h.md).
+| Platform | Getting started |
+| --- | --- |
+| Linux x86-64 | [Build the AppImage](#linux-x86-64-appimage) and choose [background behavior](phase5h.md). The [Omarchy companion](#optional-omarchy-quickshell-companion) is optional. |
+| Windows x64 | Extract the test ZIP and run `Yakker.exe`. See [tray controls](phase5f.md) and [library settings](phase5c.md). |
+| macOS Intel or Apple Silicon | Extract the matching ZIP and open `Yakker.app`. See [recordings](phase6ab.md) and [menu bar controls](phase6c.md). |
 
-See [Phase 5G endurance tests and the opt-in Linux background player](phase5g.md).
+Get Windows and Mac test packages from a successful [Standalone desktop run](https://github.com/joega/yakker/actions/workflows/desktop-native.yml).
+Sign in to GitHub to download artifacts. These builds are unsigned on Windows
+and ad hoc signed on Mac. They expire after seven days on GitHub. See the
+[native build and verification guide](phase5i.md) for details.
 
-Gio powers the Linux desktop, [Windows x64](phase5f.md) and [macOS](phase6ab.md). It uses the standalone Go engine
-without mpv, FFmpeg or a WebView. The existing Omarchy app remains available.
-Fyne remains available for the original Phase 4A comparison.
+## Engine and platform notes
+
+Gio is the current desktop UI. Fyne remains available for the original Phase 4A comparison.
 See the [platform boundaries and Linux RC5 comparison](phase5a.md).
 
 Continuous Gio rewind uses a private temporary file on the user cache
@@ -76,9 +88,9 @@ licenses, codec notices and station artwork credits.
 
 ## Linux candidate upgrades
 
-Check `-version` for RC5 (2.0.0-rc.5) or the development build
-(2.0.0-rc.5+phase5a). Keep the previous image
-until playback and the recording schedule have been checked. Close Gio before
+Check `-version` against [the desktop version](VERSION). Keep the previous
+image until playback and schedules have been checked. Quit the player,
+including any tray session, before
 replacing the file at the same path. Reinstall the launcher after changing
 paths. The background recorder uses a separate installed copy. Wait for
 recordings to finish before updating it through Settings. Rolling back the
@@ -95,7 +107,7 @@ two-second 128 kbps MP3 fixture available.
 tools/desktop/upgrade-smoke.sh build/desktop/Yakker-2.0.0-rc.4-x86_64.AppImage build/desktop/Yakker-x86_64.AppImage
 cache=$(mktemp -d "$PWD/build/desktop/overnight.XXXXXXXX")
 tools/desktop/compositor.sh sway env XDG_CACHE_HOME="$cache" \
-    python3 tools/desktop/endurance.py build/desktop/yakker-gio build/go-player/tone.mp3 \
+    python3 tools/desktop/endurance.py build/desktop/yakker-gio tools/ci/tone.mp3 \
     --history disk > "$cache/disk.jsonl"
 ```
 
@@ -266,7 +278,7 @@ switches workspaces. Plasma uses a temporary KWin script in the isolated
 session to minimize and restore just the test window by PID.
 
 ```sh
-export YAKKER_MP3="$PWD/build/go-player/tone.mp3"
+export YAKKER_MP3="$PWD/tools/ci/tone.mp3"
 for desktop in sway plasma; do
     YAKKER_HIDE=1 tools/desktop/compositor.sh "$desktop" python3 \
         tools/desktop/stability.py build/desktop/yakker-gio "$YAKKER_MP3" 120 || exit 1
@@ -299,7 +311,7 @@ the repository root with a checkout visible outside /tmp and /run, which
 are private mounts inside the full shells.
 
 ```sh
-export YAKKER_MP3="$PWD/build/go-player/tone.mp3"
+export YAKKER_MP3="$PWD/tools/ci/tone.mp3"
 for desktop in hyprland gnome plasma; do
     YAKKER_FRAME_TIMING=1 tools/desktop/compositor.sh "$desktop" \
         python3 tools/desktop/compare.py "$YAKKER_MP3" gio gio || exit 1
@@ -329,7 +341,7 @@ and schedule preservation. See Phase 4D for subsequent desktop tests.
 
 ```sh
 # From the repository root, with a raw 128 kb/s MP3 fixture
-export YAKKER_MP3="$PWD/build/go-player/tone.mp3"
+export YAKKER_MP3="$PWD/tools/ci/tone.mp3"
 dbus-run-session -- env YAKKER_TEST_BUS=1 tools/desktop/build.sh gio-test
 APPIMAGE_EXTRACT_AND_RUN=1 tools/desktop/smoke.sh build/desktop/Yakker-x86_64.AppImage
 ```
@@ -357,7 +369,7 @@ ICY metadata. Use `tools/desktop/build.sh gio fyne` to build both comparison tar
 ```sh
 tools/desktop/build.sh test
 # For the loopback test and benchmark use a raw 128 kb/s MP3 without tags.
-export YAKKER_MP3="$PWD/build/go-player/tone.mp3"
+export YAKKER_MP3="$PWD/tools/ci/tone.mp3"
 YAKKER_MP3="$YAKKER_MP3" tools/desktop/build.sh test
 # Run inside a dedicated Sway session, with swaymsg available.
 LIBGL_ALWAYS_SOFTWARE=1 GSETTINGS_BACKEND=memory FYNE_SCALE=1 \

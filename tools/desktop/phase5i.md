@@ -13,13 +13,18 @@ without cancelling the other two.
 | macOS 15 Apple Silicon | macOS arm64 | Apple Silicon Yakker.app |
 
 Run it from a pull request or a push to main. The dedicated Phase 5I
-test branch also runs on push. Once the workflow is on the default
-branch, choose **Actions → Standalone desktop → Run workflow** for
+test branch also runs on push. On the default branch,
+choose **Actions → Standalone desktop → Run workflow** for
 manual runs. No signing credentials are required. Each successful
 job uploads its ZIP and SHA-256 file as a build artifact. Download the
 artifact for your architecture, extract the outer archive, verify the
 inner ZIP against the adjacent checksum and extract that ZIP. Logs are
 separate artifacts. Retention is seven days.
+
+In the extracted artifact directory, use `shasum -a 256 -c *.zip.sha256`
+on macOS. On Windows, compare the result of `Get-FileHash *.zip -Algorithm SHA256`
+in PowerShell with the digest in `Get-Content *.zip.sha256`. Extract the
+inner ZIP only if the digests match.
 
 The Windows executable is unsigned. Each macOS app is ad hoc signed
 and checked after extraction. These are development builds without
