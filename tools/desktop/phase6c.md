@@ -1,5 +1,8 @@
 # Phase 6C • Mac menu bar and background recording
 
+For the current window lifecycle and memory checks, see [Phase 6D](phase6d.md).
+The following describes the original single-process build.
+
 The **Y** menu shows the current station and the number of active
 recordings. Use it to hide or show Yakker, play or pause, change station,
 stop playback, mute, or start and stop recording the selected station.

@@ -12,7 +12,8 @@ have no Apple notarization.
 - Open the expanded player to record now or schedule one-time and
   weekly shows. **Keep Yakker running and the Mac awake for schedules.**
   From [Phase 6C](phase6c.md), closing the window during playback or with
-  recordings or schedules keeps Yakker in the menu bar. Quit finalizes
+  recordings or schedules keeps Yakker in the menu bar.
+  [Phase 6D](phase6d.md) releases the window process. Quit finalizes
   captured audio. Reopening during an unfinished scheduled
   broadcast can capture the remainder as a linked part. Time spent
   offline cannot be recovered.

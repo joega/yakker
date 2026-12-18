@@ -1,6 +1,6 @@
-# Yakker desktop • Phase 6C
+# Yakker desktop • Phase 6D
 
-See [Mac menu bar, background recording and media controls](phase6c.md).
+See [Mac background playback and memory measurements](phase6d.md).
 
 ## Choose a beta build
 
@@ -15,7 +15,7 @@ transfer automatically. Scheduling the same show in both will record it twice.
 | --- | --- |
 | Linux x86-64 | [Build the AppImage](#linux-x86-64-appimage) and choose [background behavior](phase5h.md). The [Omarchy companion](#optional-omarchy-quickshell-companion) is optional. |
 | Windows x64 | Extract the test ZIP and run `Yakker.exe`. See [tray controls](phase5f.md) and [library settings](phase5c.md). |
-| macOS Intel or Apple Silicon | Extract the matching ZIP and open `Yakker.app`. See [recordings](phase6ab.md) and [menu bar controls](phase6c.md). |
+| macOS Intel or Apple Silicon | Extract the matching ZIP and open `Yakker.app`. See [recordings](phase6ab.md) and [closing and reopening the window](phase6d.md). |
 
 Get Windows and Mac test packages from a successful [Standalone desktop run](https://github.com/joega/yakker/actions/workflows/desktop-native.yml).
 Sign in to GitHub to download artifacts. These builds are unsigned on Windows
