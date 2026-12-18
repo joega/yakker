@@ -19,6 +19,7 @@ parser.add_argument("--seconds", type=int, default=8*3600)
 parser.add_argument("--drop", type=int, default=900)
 parser.add_argument("--history", choices=("disk", "memory"),
                     help="check RC4 storage and exercise the oldest retained audio")
+parser.add_argument("--split", action="store_true", help="close and restore a disposable Linux GUI")
 parser.add_argument("--live-only", action="store_true",
                     help="measure live-only playback and exercise temporary rewind near the end")
 args = parser.parse_args()
@@ -54,8 +55,9 @@ name = "org.mpris.MediaPlayer2.Yakker"
 
 
 def command(method, *args):
+    interface = "org.mpris.MediaPlayer2." if method in ("Raise","Quit") else "org.mpris.MediaPlayer2.Player."
     sp.run(["gdbus", "call", "--session", "--dest", name, "--object-path",
-            "/org/mpris/MediaPlayer2", "--method", "org.mpris.MediaPlayer2.Player."+method,
+            "/org/mpris/MediaPlayer2", "--method", interface+method,
             "--", *args], check=True, timeout=5, stdout=sp.DEVNULL)
 
 
@@ -83,11 +85,33 @@ def history_size(pid, received):
     return size
 
 
+def child_pid(pid):
+    for task in Path(f"/proc/{pid}/task").glob("*/children"):
+        try:
+            for child in task.read_text().split():
+                if b"-gui-child" in Path(f"/proc/{child}/cmdline").read_bytes():
+                    return int(child)
+        except FileNotFoundError:
+            continue
+
+
+def wait_gui(pid, visible):
+    deadline = time.monotonic()+10
+    while time.monotonic()<deadline:
+        child = child_pid(pid)
+        if bool(child)==visible:
+            return child
+        time.sleep(.05)
+    raise RuntimeError("GUI did not change state")
+
+
 def monitor(player):
     sp.run(["gdbus", "wait", "--session", "--timeout", "12", name], check=True)
+    gui = wait_gui(player.pid, True) if args.split else None
     command("Play")
     start, cpu, _, _ = sample(player.pid)
     log(started=True, history=args.history, seconds=args.seconds, pid=player.pid, sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
+    gui_ticks = 0
     last = last_input = played = received = peak = 0
     pending = False
     checks = deep = 0
@@ -114,6 +138,12 @@ def monitor(player):
                 continue
             end, cursor, rendered = [int(n)/48000 for n in line.split()[1:]]
             now, ticks, rss, pss = sample(player.pid)
+            if gui:
+                _, child_ticks, child_rss, child_pss = sample(gui)
+                rss += child_rss
+                pss += child_pss
+                ticks += child_ticks
+            ticks += gui_ticks
             elapsed = now-start
             peak = max(peak, rss)
             assert 0 <= end-cursor <= 1800.01
@@ -127,10 +157,22 @@ def monitor(player):
             if (not paused and elapsed-last > 20) or elapsed-last_input > 20:
                 raise RuntimeError("playback or ingestion stalled")
             if elapsed >= 10 and not hidden and elapsed < next_visible:
-                sp.run(["swaymsg", "workspace", "2"], check=True, stdout=sp.DEVNULL)
+                if args.split:
+                    sp.run(["swaymsg", f"[pid={gui}] kill"], check=True, stdout=sp.DEVNULL)
+                    wait_gui(player.pid, False)
+                    gui_ticks += child_ticks
+                    gui = None
+                    log(gui_closed=True, elapsed=elapsed)
+                else:
+                    sp.run(["swaymsg", "workspace", "2"], check=True, stdout=sp.DEVNULL)
                 hidden = True
             if elapsed >= next_visible and hidden:
-                sp.run(["swaymsg", "workspace", "1"], check=True, stdout=sp.DEVNULL)
+                if args.split:
+                    command("Raise")
+                    gui = wait_gui(player.pid, True)
+                    log(gui_restored=gui, elapsed=elapsed)
+                else:
+                    sp.run(["swaymsg", "workspace", "1"], check=True, stdout=sp.DEVNULL)
                 hidden = False
             if pause_at is not None and elapsed >= pause_at:
                 command("Pause")
@@ -183,7 +225,10 @@ def monitor(player):
     assert played >= .94*listening-5 and received >= .94*elapsed-5
     assert len(connections) >= max(1, int(elapsed/(args.drop+5)))
     command("Stop")
-    sp.run(["swaymsg", f"[pid={player.pid}] kill"], check=True, stdout=sp.DEVNULL)
+    sp.run(["swaymsg", f"[pid={gui or player.pid}] kill"], check=True, stdout=sp.DEVNULL)
+    if args.split:
+        wait_gui(player.pid, False)
+        command("Quit")
     assert player.wait(timeout=12) == 0
     log(passed=True, duration=round(elapsed, 1), checks=checks, oldest_checks=deep, peak_rss=round(peak, 1),
         connections=len(connections), rendered=round(played, 1))
@@ -199,7 +244,7 @@ if args.live_only:
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with sp.Popen([args.binary.resolve(), "-null", "-diagnostics", "-expanded", "-stream",
+    with sp.Popen([args.binary.resolve(), *(["-split"] if args.split else []), "-null", "-diagnostics", "-expanded", "-stream",
                    f"http://127.0.0.1:{server.server_port}/tone.mp3"], text=True, stdout=sp.PIPE) as player:
         try:
             monitor(player)
