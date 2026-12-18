@@ -24,6 +24,14 @@ func (m *outputManager) refresh() {
 }
 func (m *outputManager) close() { m.cancel(); <-m.done }
 
+// supervisePlayback is shared by the terminal and desktop clients. Device
+// lifetime and driver callbacks stay on this side of the audio boundary.
+func supervisePlayback(ctx context.Context, render func([]byte), null bool) *outputManager {
+	return superviseOutput(ctx, render, func(cb malgo.DeviceCallbacks) (func(), error) {
+		return openOutput(null, cb)
+	}, time.Second)
+}
+
 type deviceOpen func(malgo.DeviceCallbacks) (func(), error)
 
 // The OS handles normal default-route changes. When a backend stops calling

@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gen2brain/malgo"
 	"github.com/joega/yakker/tools/go-player/engine"
 )
 
@@ -96,13 +95,11 @@ func run() (runErr error) {
 	}
 	defer p.Close()
 	var listen listener
-	output := superviseOutput(ctx, func(out []byte) {
+	output := supervisePlayback(ctx, func(out []byte) {
 		if !listen.render(out, p.Gain()) {
 			p.Render(out)
 		}
-	}, func(callbacks malgo.DeviceCallbacks) (func(), error) {
-		return openOutput(*null, callbacks)
-	}, time.Second)
+	}, *null)
 	defer output.close()
 	stopWatch := watchEnvironment(ctx, p.RefreshStream, output.refresh)
 	defer stopWatch()
