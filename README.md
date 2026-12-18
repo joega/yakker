@@ -34,7 +34,7 @@ install mpv or FFmpeg for this player.
   `Yakker.exe`. The [system tray](https://github.com/joega/yakker/blob/main/tools/desktop/phase5f.md)
   keeps playback and recordings running with the window closed.
 - **macOS** — Choose `Yakker-macos-apple-silicon` or `Yakker-macos-intel`.
-  Extract `Yakker.app` and use the [menu bar](https://github.com/joega/yakker/blob/main/tools/desktop/phase6c.md)
+  Extract `Yakker.app` and use the [menu bar](tools/desktop/phase6d.md)
   for playback, recording and window controls. Recording alerts are opt-in.
 
 **Windows and Mac downloads** are test artifacts. Sign in to GitHub, open a

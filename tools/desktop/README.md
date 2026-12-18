@@ -1,6 +1,6 @@
-# Yakker desktop • Phase 6E
+# Yakker desktop • Phase 6F
 
-See [visible window memory and performance](phase6e.md) and [Mac background playback](phase6d.md).
+[Startup, CPU and endurance checks](phase6f.md) · [Visible window memory](phase6e.md) · [Mac background playback](phase6d.md)
 
 ## Choose a beta build
 
