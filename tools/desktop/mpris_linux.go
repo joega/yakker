@@ -159,7 +159,7 @@ func (m *mediaBus) update(state mediaState) {
 }
 
 func startMedia(p *panel) mediaPublisher {
-	if *bench || os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
+	if p.remote != nil || *bench || os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
 		return nil
 	}
 	bus, err := dbus.ConnectSessionBus()
@@ -167,12 +167,16 @@ func startMedia(p *panel) mediaPublisher {
 		return nil
 	}
 	v := dbus.MakeVariant
-	m := &mediaBus{bus: bus, panel: p, queue: p.events, state: map[string]values{rootIF: {"CanQuit": v(false), "CanRaise": v(false), "HasTrackList": v(false), "Identity": v("Yakker"), "DesktopEntry": v(desktopID), "SupportedUriSchemes": v([]string{}), "SupportedMimeTypes": v([]string{})}}}
+	split := *splitPlayer || *backgroundStart
+	m := &mediaBus{bus: bus, panel: p, queue: p.events, state: map[string]values{rootIF: {"CanQuit": v(split), "CanRaise": v(split), "HasTrackList": v(false), "Identity": v("Yakker"), "DesktopEntry": v(desktopID), "SupportedUriSchemes": v([]string{}), "SupportedMimeTypes": v([]string{})}}}
 	m.update(p.mediaTrack())
 	t := transport{m}
 	node := introspect.Node{Name: string(mediaPath), Interfaces: []introspect.Interface{prop.IntrospectData}}
 	for name, props := range m.state {
 		i := introspect.Interface{Name: name}
+		if name == rootIF && split {
+			i.Methods = introspect.Methods(mediaRoot{m})
+		}
 		if name == playerIF {
 			i.Methods = introspect.Methods(t)
 			for j := range i.Methods {
@@ -197,9 +201,20 @@ func startMedia(p *panel) mediaPublisher {
 			return nil
 		}
 	}
+	if split {
+		if err := bus.Export(mediaRoot{m}, mediaPath, rootIF); err != nil {
+			bus.Close()
+			return nil
+		}
+	}
 	if reply, err := bus.RequestName(mediaName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 		bus.Close()
 		return nil
+	}
+	if split {
+		p.split = true
+		p.hidden = *backgroundStart
+		p.wake = make(chan struct{}, 1)
 	}
 	return m
 }
