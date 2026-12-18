@@ -31,7 +31,8 @@ separate library. No background service is installed.
 ## Native checks
 
 [Mac CI](../ci/desktop-macos.sh) builds, signs, extracts and verifies
-each architecture separately. It requires explicit passes for the Mac
+each architecture separately. It runs the desktop suite under the Go
+race detector and requires explicit passes for the Mac
 settings, panel, recording, scheduling and playback tests. It opens
 and cancels AppKit panels in a subprocess. The packaged app uses a
 temporary home with Unicode paths, a local MP3 stream and silent output.

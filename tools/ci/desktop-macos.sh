@@ -60,8 +60,8 @@ binary=$unpacked/Yakker.app/Contents/MacOS/Yakker
 export YAKKER_MAC_EXE="$binary" YAKKER_MAC_DIALOG_QA=1
 go test -count=1 -timeout 6m -v ./internal/recording
 (cd tools/go-player && go test -count=1 -timeout 6m -v -tags "$tags" ./engine)
-(cd "$stage" && go test -count=1 -timeout 6m -v -tags "$tags" .) | tee "$out/logs/desktop.txt"
+(cd "$stage" && go test -race -count=1 -timeout 6m -v -tags "$tags" .) | tee "$out/logs/desktop.txt"
 for test in TestDesktopRadio TestListeningRestart TestListeningInvalidFile TestListeningLegacyAndBounds TestListeningCustomStation TestMacDialogPaths TestMacDialogCancellation TestMacPackagedSession TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip; do
-    grep -F -- "--- PASS: $test " "$out/logs/desktop.txt"
+    grep -Fq -- "--- PASS: $test " "$out/logs/desktop.txt" || { echo "Required Mac test did not pass: $test" >&2; exit 1; }
 done
 python3 tools/ci/desktop-smoke.py "$binary"
