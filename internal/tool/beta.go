@@ -1,0 +1,227 @@
+package tool
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/joega/yakker/internal/updatestate"
+)
+
+const betaURL = "https://raw.githubusercontent.com/joega/yakker/main/packaging/beta-lock.json"
+const betaID = "io.github.joega.yakker-gio"
+const betaFile = "desktop-beta.json"
+
+// Never infer a beta from GitHub's latest release, or accept a download URL
+// from an update response. Keep the 1.x update pin and protocol independent.
+var betaPattern = regexp.MustCompile(`^2\.0\.0-beta\.([1-9][0-9]{0,6})$`)
+
+type betaPin struct {
+	Schema  int           `json:"schemaVersion"`
+	Version string        `json:"version"`
+	Image   UpdateArchive `json:"linuxAMD64"`
+}
+
+func betaNumber(v string) int {
+	m := betaPattern.FindStringSubmatch(v)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n
+}
+func (s updateSource) beta(ctx context.Context) (betaPin, error) {
+	var pin betaPin
+	raw, err := s.get(ctx, betaURL, 4096)
+	if err != nil {
+		return pin, errors.New("Cannot reach the Desktop beta channel. Check your connection and try again.")
+	}
+	if json.Unmarshal(raw, &pin) != nil || pin.Schema != 1 || betaNumber(pin.Version) < 2 || !digestPattern.MatchString(pin.Image.SHA256) || pin.Image.Size <= 0 || pin.Image.Size > 32<<20 {
+		return betaPin{}, errors.New("The Desktop beta listing is invalid. Nothing was installed.")
+	}
+	return pin, nil
+}
+func (s updateSource) betaImage(ctx context.Context, pin betaPin) ([]byte, error) {
+	url := updateRepository + "/releases/download/v" + pin.Version + "/Yakker-" + pin.Version + "-linux-x86_64.AppImage"
+	data, err := s.get(ctx, url, pin.Image.Size)
+	if err != nil || int64(len(data)) != pin.Image.Size || fmt.Sprintf("%x", sha256.Sum256(data)) != pin.Image.SHA256 {
+		return nil, errors.New("Could not download and verify the Desktop beta. Nothing was installed.")
+	}
+	return data, nil
+}
+
+type betaState struct {
+	Enabled         bool
+	Checked         betaPin
+	Active, Pending *betaReceipt
+}
+type betaStatus struct {
+	OK          bool   `json:"ok"`
+	Enabled     bool   `json:"enabled"`
+	Supported   bool   `json:"supported"`
+	Version     string `json:"version"`
+	Installed   string `json:"installed"`
+	Message     string `json:"message"`
+	CanRollback bool   `json:"canRollback"`
+}
+
+func Beta(ctx context.Context, root string, args []string, input io.Reader, output io.Writer) error {
+	u, err := newUpdater(root)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
+	defer cancel()
+	st := betaStatus{Supported: runtime.GOOS == "linux" && runtime.GOARCH == "amd64" && u.base().State == "idle"}
+	if st.Supported {
+		err = u.betaCommand(ctx, args, input, &st)
+	} else {
+		st.Message = "Desktop beta requires a managed Linux x86-64 widget."
+	}
+	st.OK = err == nil
+	if err != nil {
+		st.Message = err.Error()
+	}
+	if e := json.NewEncoder(output).Encode(st); e != nil {
+		return e
+	}
+	return err
+}
+func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reader, st *betaStatus) error {
+	if len(args) == 0 || len(args) != 1 && (args[0] != "install" || len(args) != 2) {
+		return errors.New("Use beta status, enable, disable, check, install VERSION, import or rollback.")
+	}
+	if args[0] != "status" {
+		lock, err := updatestate.LockIdle()
+		if err != nil {
+			return errors.New("Finish the current widget update before changing Desktop.")
+		}
+		defer lock.Close()
+	}
+	var state betaState
+	if err := u.readState(betaFile, &state); err != nil && !os.IsNotExist(err) {
+		return errors.New("Cannot read Desktop beta preferences.")
+	}
+	dest := u.target + "-gio"
+	version, err := betaVersion(dest)
+	if err != nil {
+		return err
+	}
+	if state.Pending != nil {
+		// Resolve interruption on either side of the atomic directory change.
+		if state.Pending.Version == version {
+			state.Active = state.Pending
+		}
+		state.Pending = nil
+	}
+	defer func() {
+		st.Enabled = state.Enabled
+		if state.Enabled {
+			st.Version = state.Checked.Version
+		}
+		st.Installed = version
+		st.CanRollback = state.Active != nil && version != "" && version == state.Active.Version
+	}()
+	switch args[0] {
+	case "status":
+		return nil
+	case "enable", "disable":
+		state.Enabled = args[0] == "enable"
+		if !state.Enabled {
+			state.Checked = betaPin{}
+		}
+		return u.writeState(betaFile, state)
+	case "rollback":
+		if state.Active == nil || state.Active.Version != version {
+			return errors.New("No managed Desktop beta to roll back.")
+		}
+		if err := u.rollbackBeta(ctx, dest, state.Active); err != nil {
+			return err
+		}
+		version = state.Active.PreviousVersion
+		state.Active = nil
+		state.Enabled = false
+		state.Checked = betaPin{}
+		st.Message = "Desktop beta rolled back. Your 1.x widget and both libraries are unchanged."
+		return u.writeState(betaFile, state)
+	}
+	if !state.Enabled {
+		return errors.New("Enable the Desktop beta first.")
+	}
+	switch args[0] {
+	case "import":
+		if version == "" || state.Active == nil || version != state.Active.Version {
+			return errors.New("Install the Desktop beta first.")
+		}
+		err := betaImport(u.root, input)
+		if errors.Is(err, os.ErrExist) {
+			return errors.New("Existing Desktop settings kept.")
+		}
+		if err != nil {
+			return errors.New("Could not copy listening settings. Existing settings were kept.")
+		}
+		st.Message = "Listening settings copied. Use Desktop Support to review stations and library imports."
+		return nil
+	case "check", "install":
+		if args[0] == "install" && (len(args) != 2 || args[1] != state.Checked.Version || args[1] == "") {
+			return errors.New("Check the beta version before installing.")
+		}
+		pin, err := u.source.beta(ctx)
+		if err != nil {
+			return err
+		}
+		if betaNumber(version) > betaNumber(pin.Version) || betaNumber(state.Checked.Version) > betaNumber(pin.Version) {
+			return errors.New("The channel lists an older beta. No changes made.")
+		}
+		if args[0] == "check" {
+			state.Checked = pin
+			if version == pin.Version {
+				st.Message = "Desktop beta is up to date."
+			} else {
+				st.Message = "Desktop " + pin.Version + " is available."
+			}
+			return u.writeState(betaFile, state)
+		}
+		if pin != state.Checked {
+			return errors.New("The beta listing changed. Check again before installing.")
+		}
+		if version == pin.Version {
+			return errors.New("This Desktop beta is already installed.")
+		}
+		if version != "" && betaNumber(version) == 0 && !strings.HasPrefix(version, "0.") {
+			return errors.New("Keep the newer or unrecognized Desktop installation.")
+		}
+		if err := u.installBeta(ctx, dest, version, pin, &state); err != nil {
+			return err
+		}
+		version = pin.Version
+		st.Message = "Installed Desktop " + version + ". Add Yakker Desktop in bar settings. Schedule each show only once."
+		return nil
+	}
+	return errors.New("Unknown beta action.")
+}
+
+func betaVersion(dir string) (string, error) {
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err == nil && info.IsDir() {
+		data, err := readRegular(filepath.Join(dir, "manifest.json"), 16384)
+		var m struct{ ID, Version string }
+		if err == nil && json.Unmarshal(data, &m) == nil && m.ID == betaID && m.Version != "" && len(m.Version) < 48 {
+			return m.Version, nil
+		}
+	}
+	return "", errors.New("Cannot verify the existing Desktop plugin. No files changed.")
+}

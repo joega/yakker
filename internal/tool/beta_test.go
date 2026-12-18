@@ -1,0 +1,200 @@
+package tool
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const betaTestImage = `#!/bin/sh
+set -eu
+[ "$1" = --appimage-extract ]
+d=squashfs-root/usr/share/omarchy/plugins/io.github.joega.yakker-gio
+mkdir -p "$d"
+echo '{"id":"io.github.joega.yakker-gio","version":"2.0.0-beta.2"}' > "$d/manifest.json"
+echo 'widget' > "$d/BarWidget.qml"
+printf '#!/bin/sh\necho "Yakker 2.0.0-beta.2"\n' > "$d/yakker-controller"
+chmod 700 "$d/yakker-controller"
+`
+
+type betaHarness struct {
+	u        *updater
+	desktop  *fakeUpdateDesktop
+	pin      betaPin
+	image    []byte
+	requests []string
+}
+
+func betaTest(t *testing.T) *betaHarness {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+	must := func(e error) {
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	must(os.WriteFile(filepath.Join(home, "omarchy"), []byte("#!/bin/sh\ntest \"$1 $2\" = 'plugin validate' && test -f \"$3/BarWidget.qml\"\n"), 0700))
+	root := filepath.Join(home, ".config", "omarchy", "plugins", "io.github.joega.yakker")
+	must(os.MkdirAll(root, 0700))
+	must(os.WriteFile(filepath.Join(root, "manifest.json"), []byte(`{"id":"io.github.joega.yakker","version":"1.11.1"}`), 0600))
+	u, err := newUpdater(root)
+	must(err)
+	h := &betaHarness{u: u, desktop: &fakeUpdateDesktop{}, image: []byte(betaTestImage)}
+	h.pin = betaPin{1, "2.0.0-beta.2", UpdateArchive{fmt.Sprintf("%x", sha256.Sum256(h.image)), int64(len(h.image))}}
+	u.desktop = h.desktop
+	u.source.client = &http.Client{Transport: updateTransport(func(r *http.Request) (*http.Response, error) {
+		url := r.URL.String()
+		h.requests = append(h.requests, url)
+		var data []byte
+		switch url {
+		case betaURL:
+			data = jsonBytes(t, h.pin)
+		case updateRepository + "/releases/download/v2.0.0-beta.2/Yakker-2.0.0-beta.2-linux-x86_64.AppImage":
+			data = h.image
+		default:
+			t.Fatal("unexpected request", url)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data)), ContentLength: int64(len(data))}, nil
+	})}
+	return h
+}
+func (h *betaHarness) run(t *testing.T, wantOK bool, args ...string) betaStatus {
+	t.Helper()
+	var status betaStatus
+	err := h.u.betaCommand(context.Background(), args, strings.NewReader(""), &status)
+	if (err == nil) != wantOK {
+		t.Fatalf("%v: err=%v status=%+v", args, err, status)
+	}
+	return status
+}
+
+func TestBetaOptIn(t *testing.T) {
+	h := betaTest(t)
+	if h.run(t, true, "status").Enabled {
+		t.Fatal("beta enabled by default")
+	}
+	h.run(t, false, "check")
+	h.run(t, false, "install", h.pin.Version)
+	h.run(t, true, "enable")
+	h.run(t, false, "install", h.pin.Version)
+	if len(h.requests) != 0 {
+		t.Fatal("contacted channel before explicit check")
+	}
+	if s := h.run(t, true, "check"); !s.Enabled || s.Version != h.pin.Version {
+		t.Fatal(s)
+	}
+	h.run(t, false, "install", "2.0.0-beta.8")
+	h.desktop.holdError = true
+	h.run(t, false, "install", h.pin.Version)
+	if len(h.requests) != 2 {
+		t.Fatal("downloaded during recording hold", h.requests)
+	}
+	h.desktop.holdError = false
+	h.pin.Image.Size++
+	h.run(t, false, "install", h.pin.Version)
+	h.pin.Image.Size--
+	h.image[0] = 'X'
+	h.run(t, false, "install", h.pin.Version)
+	if _, err := os.Stat(h.u.target + "-gio"); !os.IsNotExist(err) {
+		t.Fatal("modified install after verification failure")
+	}
+	if s := h.run(t, true, "disable"); s.Enabled || s.Version != "" {
+		t.Fatal(s)
+	}
+	h.run(t, false, "install", h.pin.Version)
+	if _, err := os.Stat(filepath.Join(h.u.stateDir, "status.json")); !os.IsNotExist(err) {
+		t.Fatal("stable state changed")
+	}
+}
+func TestBetaInvalidPins(t *testing.T) {
+	for _, v := range []string{"2.0.0", "2.0.0-beta.0", "2.0.0-beta.1", "2.0.0-beta.02", "2.0.0-beta.2/../a", "v2.0.0-beta.3", "2.0.0-beta.2?url=x"} {
+		h := betaTest(t)
+		h.pin.Version = v
+		h.run(t, true, "enable")
+		h.run(t, false, "check")
+	}
+	h := betaTest(t)
+	h.run(t, true, "enable")
+	h.pin.Image.Size = 33 << 20
+	h.run(t, false, "check")
+	h.pin.Image.Size = 1
+	h.pin.Image.SHA256 = "broken"
+	h.run(t, false, "check")
+}
+func TestBetaActivateRollback(t *testing.T) {
+	for _, previous := range []bool{false, true} {
+		t.Run(fmt.Sprint(previous), func(t *testing.T) {
+			h := betaTest(t)
+			dest := h.u.target + "-gio"
+			if previous {
+				if err := os.Mkdir(dest, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dest, "manifest.json"), []byte(`{"id":"io.github.joega.yakker-gio","version":"0.2.0"}`), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := betaTree(dest)
+			stable, _ := betaTree(h.u.target)
+			h.run(t, true, "enable")
+			h.run(t, true, "check")
+			if s := h.run(t, true, "install", h.pin.Version); !s.CanRollback || s.Installed != h.pin.Version {
+				t.Fatal(s)
+			}
+			h.run(t, false, "install", h.pin.Version)
+			var state betaState
+			if err := h.u.readState(betaFile, &state); err != nil {
+				t.Fatal(err)
+			}
+			// Simulate an interrupted state write after the directory exchange.
+			state.Pending, state.Active = state.Active, nil
+			if err := h.u.writeState(betaFile, state); err != nil {
+				t.Fatal(err)
+			}
+			if !h.run(t, true, "status").CanRollback {
+				t.Fatal("lost rollback receipt")
+			}
+			edited := filepath.Join(dest, "local-change")
+			if err := os.WriteFile(edited, []byte("keep me"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			h.run(t, false, "rollback")
+			if err := os.Remove(edited); err != nil {
+				t.Fatal(err)
+			}
+			h.run(t, true, "disable")
+			if s := h.run(t, true, "rollback"); s.Enabled || s.CanRollback {
+				t.Fatal(s)
+			}
+			h.run(t, false, "rollback")
+			if previous {
+				if got, err := betaTree(dest); err != nil || before != got {
+					t.Fatal("previous plugin not restored", err)
+				}
+			} else if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+				t.Fatal("beta still present")
+			}
+			if after, _ := betaTree(h.u.target); after != stable {
+				t.Fatal("changed stable widget")
+			}
+		})
+	}
+}
+func TestBetaRejectSymlink(t *testing.T) {
+	h := betaTest(t)
+	if err := os.Symlink(h.u.target, h.u.target+"-gio"); err != nil {
+		t.Fatal(err)
+	}
+	h.run(t, false, "enable")
+}

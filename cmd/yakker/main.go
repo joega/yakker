@@ -22,6 +22,7 @@ const usage = `Usage: yakker <command>
   listen [options]  Listen independently of the Omarchy widget
   install           Install the built widget locally
   update [options]  Check for or install a verified widget update
+  beta <action>     Manage the optional Desktop beta from App updates
   support [options] Generate or save a redacted diagnostics report
   background <status|disable>  Manage background recording
 
@@ -53,7 +54,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, logs io.Wr
 		}
 		return 0
 	}
-	if args[0] != "listen" && args[0] != "tui" && args[0] != "update" && args[0] != "support" && len(args) != 1 {
+	if args[0] != "listen" && args[0] != "tui" && args[0] != "update" && args[0] != "beta" && args[0] != "support" && len(args) != 1 {
 		fmt.Fprintln(logs, "yakker: unexpected arguments")
 		return 2
 	}
@@ -68,6 +69,8 @@ func run(ctx context.Context, args []string, input io.Reader, output, logs io.Wr
 			err = tool.Install(root)
 		case "update":
 			err = tool.Update(ctx, root, args[1:], output)
+		case "beta":
+			err = tool.Beta(ctx, root, args[1:], input, output)
 		case "support":
 			err = tool.Support(ctx, root, args[1:], input, output)
 		default:
