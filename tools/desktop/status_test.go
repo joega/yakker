@@ -1,4 +1,4 @@
-//go:build gio
+//go:build gio && linux && !yakker_portable
 
 package main
 

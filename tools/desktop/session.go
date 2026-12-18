@@ -8,13 +8,10 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"sync/atomic"
-	"syscall"
 	"time"
 
-	"github.com/gen2brain/malgo"
 	"github.com/joega/yakker/internal/recording"
 	"github.com/joega/yakker/tools/go-player/engine"
 )
@@ -104,7 +101,7 @@ func (s *session) start(live bool) error {
 	p.Volume(s.volume)
 	p.Mute(s.muted)
 	ctx, cancel := context.WithCancel(s.ctx)
-	output := superviseOutput(ctx, func(out []byte) {
+	output := supervisePlayback(ctx, func(out []byte) {
 		if deadline := s.sleepDeadline.Load(); deadline > 0 && time.Now().UnixNano() >= deadline {
 			clear(out)
 			return
@@ -112,7 +109,7 @@ func (s *session) start(live bool) error {
 		if !s.l.render(out, p.Gain()) {
 			p.Render(out)
 		}
-	}, func(cb malgo.DeviceCallbacks) (func(), error) { return openOutput(s.null, cb) }, time.Second)
+	}, s.null)
 	stop := watchEnvironment(ctx, p.RefreshStream, output.refresh)
 	done := make(chan struct{})
 	url := s.r.current.StreamURL
@@ -375,8 +372,11 @@ func main() {
 		log.Fatal(err)
 	}
 	*base = abs
+	if (*service != "" || *server) && !recording.BackgroundSupported() {
+		log.Fatal(recording.ErrServiceUnsupported)
+	}
 	if *service != "" {
-		sig, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		sig, stop := shutdownContext(ctx)
 		defer stop()
 		if err := managedService(sig, *service); err != nil {
 			log.Fatal(err)
@@ -384,7 +384,7 @@ func main() {
 		return
 	}
 	if *server {
-		sig, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		sig, stop := shutdownContext(ctx)
 		defer stop()
 		r, err := openRecorder(sig, *base, list, list[0], true, false)
 		if err != nil {

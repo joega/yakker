@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -40,6 +39,9 @@ func desktopRecorder(ctx context.Context, base string, list []station, current s
 	if err != nil {
 		return nil, false, err
 	}
+	if enabled && !recording.BackgroundSupported() {
+		return nil, false, recording.ErrServiceUnsupported
+	}
 	r, err := openRecorder(ctx, base, list, current, false, enabled)
 	if err == nil && enabled {
 		if _, probe := b.Client().Request(recording.Request{Action: "snapshot"}); errors.Is(probe, recording.ErrServiceUnavailable) {
@@ -61,11 +63,7 @@ func (s *session) manageService(action string) error {
 		if s.r.manager == nil || s.managed {
 			return errors.New("another recorder already owns this library")
 		}
-		if !filepath.IsAbs(os.Getenv("XDG_RUNTIME_DIR")) {
-			return errors.New("login recording needs a desktop runtime directory")
-		}
-		// Copy the actual Go executable out of the transient AppImage mount.
-		return b.Enable(ctx, s.r.manager, "/proc/self/exe")
+		return b.EnableCurrent(ctx, s.r.manager)
 	case "disable":
 		return b.Disable(ctx)
 	case "retry":

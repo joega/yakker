@@ -14,8 +14,8 @@ func (p *panel) watchOwner() {
 		p.endNotices()
 		p.endNotices = nil
 	}
-	if p.r.manager != nil && !*bench {
-		p.endNotices = recordingNotices(p.ctx, p.r.manager, p.dataDir)
+	if p.r.manager != nil && !*bench && watchNotices != nil {
+		p.endNotices = watchNotices(p.ctx, p.r.manager, p.dataDir)
 	}
 }
 
@@ -66,7 +66,7 @@ func (p *panel) reconnect() error {
 }
 
 func (p *panel) serviceControls(g C) {
-	if p.changing {
+	if !recording.BackgroundSupported() || p.changing {
 		return
 	}
 	if p.managed {

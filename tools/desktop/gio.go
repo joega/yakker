@@ -92,7 +92,7 @@ func runUI(s *session) {
 		}
 		p.w.Option(app.Title("Yakker"))
 		p.resize()
-		paths := themePaths()
+		p.skin.source = platformTheme()
 		var ops op.Ops
 		done, stopped := make(chan struct{}), make(chan struct{})
 		first := p.w.Event()
@@ -122,7 +122,7 @@ func runUI(s *session) {
 					p.reclaimAfter = p.lastFrame.Add(time.Second)
 				}
 				p.tick(s, p.expand, func() { p.w.Perform(system.ActionClose) })
-				p.skin.update(g.Now, paths)
+				p.skin.update(g.Now)
 				p.frame(g)
 				interval := time.Second
 				// Live counters use whole seconds. Input events still get an

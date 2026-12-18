@@ -207,24 +207,28 @@ func (p *panel) settingsView(g C) {
 	case "Storage":
 		title(128, "Recording folder")
 		p.field(g, &f.folder, 24, 160, w-156, "Absolute folder path")
-		p.chip(g, "pickfolder", "Browse", w-120, 162, 96, false, func() { p.browse("folder", "Recording folder", &f.folder) })
+		if nativeFiles {
+			p.chip(g, "pickfolder", "Browse", w-120, 162, 96, false, func() { p.browse("folder", "Recording folder", &f.folder) })
+		}
 		for i, field := range []*widget.Editor{&f.cap, &f.reserve, &f.slots} {
 			x := 24 + i*((w-40)/3)
 			p.label(g, x, 215, (w-40)/3, 26, 13, p.sub, false, []string{"Library cap (MiB)", "Free reserve (MiB)", "Concurrent captures"}[i])
 			p.field(g, field, x, 245, (w-40)/3-8, "")
 		}
 		p.chip(g, "saveStorage", "Save storage", 24, 300, 135, true, func() { p.check(p.change("storage", f.cap.Text(), f.reserve.Text(), f.slots.Text(), f.folder.Text())) })
-		protection := "off"
-		if p.snapshot.SleepProtectionEnabled {
-			protection = "on"
-		}
-		p.chip(g, "protect", "Sleep protection "+protection, 170, 300, 184, false, func() {
-			v := "on"
-			if protection == "on" {
-				v = "off"
+		if recording.BackgroundSupported() {
+			protection := "off"
+			if p.snapshot.SleepProtectionEnabled {
+				protection = "on"
 			}
-			p.check(p.change("sleep", v))
-		})
+			p.chip(g, "protect", "Sleep protection "+protection, 170, 300, 184, false, func() {
+				v := "on"
+				if protection == "on" {
+					v = "off"
+				}
+				p.check(p.change("sleep", v))
+			})
+		}
 		title(361, fmt.Sprintf("Library used   %.1f MiB    ·    Active recordings   %d", float64(p.snapshot.UsedBytes)/(1<<20), p.snapshot.ActiveCount))
 		owner := "Window owns the recorder. Keep it open for schedules."
 		if p.r.manager == nil {
@@ -238,9 +242,13 @@ func (p *panel) settingsView(g C) {
 		}
 		title(402, owner)
 		p.serviceControls(g)
-		title(432, p.snapshot.SleepProtection)
-		p.chip(g, "alert", "Recording alerts", 24, 464, 166, !p.Quiet, func() { p.Quiet = !p.Quiet; p.check(p.savePreferences()) })
-		p.chip(g, "alertStart", "Include starts", 202, 464, 150, !p.Quiet && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
+		if recording.BackgroundSupported() {
+			title(432, p.snapshot.SleepProtection)
+		}
+		if recordingAlerts {
+			p.chip(g, "alert", "Recording alerts", 24, 464, 166, !p.Quiet, func() { p.Quiet = !p.Quiet; p.check(p.savePreferences()) })
+			p.chip(g, "alertStart", "Include starts", 202, 464, 150, !p.Quiet && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
+		}
 	case "Stations":
 		title(128, "Custom station   ·   use a direct audio stream")
 		p.field(g, &f.name, 24, 162, w-48, "Station name")
@@ -258,8 +266,12 @@ func (p *panel) settingsView(g C) {
 	case "Backups":
 		title(128, "Recording metadata   ·   audio files are excluded")
 		p.field(g, &f.backup, 24, 162, w-258, "Absolute backup file path")
-		p.chip(g, "pickbackup", "Open…", w-224, 164, 94, false, func() { p.browse("open", "Review backup", &f.backup) })
-		p.chip(g, "savebackup", "Save as…", w-122, 164, 98, false, func() { p.browse("save", "Export backup", &f.backup) })
+		if nativeFiles {
+			p.chip(g, "pickbackup", "Open…", w-224, 164, 94, false, func() { p.browse("open", "Review backup", &f.backup) })
+		}
+		if nativeFiles {
+			p.chip(g, "savebackup", "Save as…", w-122, 164, 98, false, func() { p.browse("save", "Export backup", &f.backup) })
+		}
 		p.chip(g, "backup", "Back up", 24, 215, 100, false, func() { p.metadata("metadataBackup", "", "") })
 		p.chip(g, "export", "Export", 134, 215, 100, false, func() { p.metadata("metadataExport", f.backup.Text(), "") })
 		p.chip(g, "review", "Review file", 244, 215, 110, false, func() { p.metadata("metadataPreview", f.backup.Text(), "") })

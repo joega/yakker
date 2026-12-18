@@ -365,7 +365,7 @@ func (p *panel) recordings(g C, y int) {
 				}
 				actions = append(actions, option{caption, func() { p.check(p.play(r.ID)) }}, option{"Restart", func() { p.check(p.openSaved(func() error { return p.l.play(r.ID, true, false) })) }})
 			}
-			if r.Playable {
+			if r.Playable && nativeFiles {
 				actions = append(actions, option{"Show", func() {
 					path, err := p.l.path(r.ID, false)
 					if err != nil {
