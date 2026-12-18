@@ -9,6 +9,10 @@ across the US, Canada, the UK and Ireland, or add your own stream URL.
 
 ![Yakker playing and recording 98.5 The Sports Hub, with station favorites, a live waveform and the recording library](docs/desktop/player.png)
 
+**Testing the Beta 2 branch?** It opens in the full player and remembers your last view.
+See [Beta 2 changes and test notes](docs/desktop/beta-2.md) and the
+[optional 1.11 import guide](docs/desktop/migration.md). The public downloads below are Beta 1.
+
 ## Get the beta
 
 [Yakker 2.0 Beta 1](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.1)
@@ -40,13 +44,15 @@ for launcher integration, running without FUSE and building from source.
 
 ## Listening and recording
 
-**Keep the compact player beside your work.** Select a station and press Play.
+**Choose a station.** In Beta 1, click the four corners at the top right or
+press **Ctrl+E**. Select a row in **Stations** on the left and press **Play**.
+If you're already listening, choosing another station switches immediately.
 Drag the waveform to revisit a moment, skip 30 seconds at a time, or choose
 **Go live** to catch up. The player below is 14 seconds behind the broadcast.
 
 ![Compact player with a 29-second buffer and the playhead 14 seconds behind live](docs/desktop/compact.png)
 
-Use the expand button or **Ctrl+E** to open the station browser and library.
+Use **Ctrl+E** to switch between the full player and compact view.
 Mark favorite stations with the heart, or filter by sport, news, city or country.
 In **Settings → Listening**, choose 5, 15 or 30 minutes of rewind, or Live Only.
 The default 30-minute buffer uses a temporary file on disk.
