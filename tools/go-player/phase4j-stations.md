@@ -22,7 +22,11 @@ to live on all 37 stations. Each had one initial failure. See the
   HLS segments independently. Seconds 2–4 were entirely silent in both
   that decode and the exported RC4 clip from the identical bytes played
   through a loopback server. Other seconds peaked above 30,000 in the
-  source. This demonstrates that source silence can affect these checks.
+  source. A sports broadcast blackout is one possible explanation for
+  evening interruptions. The samples establish source silence for this
+  interval only. They cannot identify the cause or prove a blackout.
+  For future checks, preserve the initial result and retry outside game
+  hours before attributing a silent or unavailable feed to the player.
 - The additional Sportsnet checks used fresh live streams and seconds
   5–7, spanning the first disk page boundary. RC4 peaked at 16,229. RC5
   peaked at 80, then 0, then 15,837. Every station thus had at least one
