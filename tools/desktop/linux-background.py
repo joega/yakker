@@ -76,6 +76,49 @@ def click(x,y):
     time.sleep(.3)
 
 
+def shortcut(key):
+    sp.run(["wtype", "-M", "ctrl", "-s", "100", "-k", key, "-s", "100", "-m", "ctrl"],
+           check=True, timeout=5)
+
+
+def verify_view_restart():
+    # Select a real station while stopped, change volume, and leave in compact.
+    # Use a separate data root so the background-policy fixture stays fresh.
+    data = prefs.parent.parent / "view"
+    state = data / "yakker-go" / "desktop.json"
+    for first in (True, False):
+        with sp.Popen([exe, "-null", "-data", data]) as p:
+            try:
+                n = wait(window)
+                time.sleep(.6)
+                assert (n["rect"]["width"] > 800) == first
+                if first:
+                    shortcut("f")
+                    time.sleep(.4)
+                    sp.run(["wtype", "-s", "100", "-d", "80", "boston", "-s", "100",
+                            "-k", "Down", "-s", "160", "-k", "Down", "-s", "160",
+                            "-k", "Return", "-s", "100"], check=True, timeout=5)
+                    wait(lambda: state.exists() and json.loads(state.read_bytes())["Listening"]["Station"] == "weei-fm")
+                    shortcut("e")
+                    wait(lambda: window() and window()["rect"]["width"] < 800)
+                    click(108, 298)
+                    wait(lambda: json.loads(state.read_bytes())["Listening"]["Volume"] != 75)
+                else:
+                    saved = json.loads(state.read_bytes())
+                    assert saved["Compact"] and saved["Listening"]["Station"] == "weei-fm"
+                    assert saved["Listening"]["Volume"] != 75
+                    click(150, 90)
+                    wait(lambda: window() and window()["rect"]["width"] > 800)
+                sway(f'[pid={n["pid"]}] kill')
+                assert p.wait(timeout=6) == 0
+            finally:
+                if p.poll() is None:
+                    p.terminate()
+    assert not json.loads(state.read_bytes()).get("Compact")
+    print("First launch, keyboard selection, compact restart and station button passed")
+
+
+verify_view_restart()
 previous = ""
 for mode, index in [("always", 2), ("always", 2), ("busy", 1), ("busy", 1),
                     ("always", 2), ("", 0), ("always", 2)]:
