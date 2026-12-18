@@ -77,6 +77,8 @@ type panel struct {
 	pendingSeek               bool
 }
 
+var desktopMain = app.Main
+
 var prepareGraphics = func() func() { return nil }
 
 func runUI(s *session) {
@@ -118,7 +120,7 @@ func runUI(s *session) {
 		}
 		os.Exit(0)
 	}()
-	app.Main()
+	desktopMain()
 }
 
 // Delay graphics initialization until a tray session actually needs a window.

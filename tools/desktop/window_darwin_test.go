@@ -45,3 +45,25 @@ func TestMacBackgroundPolicy(t *testing.T) {
 		t.Fatal("late action after shutdown")
 	}
 }
+
+func TestMacGUITransport(t *testing.T) { testGUITransport(t) }
+
+func TestMacWindowOwnership(t *testing.T) {
+	p := &panel{session: &session{}}
+	p.menuReady = true
+	p.pendingClose = true
+	if err := p.hostCommand(guiRequest{Op: "closing", Args: []string{"true", "false"}}, 123); err != nil || !p.hidden || p.quitting || !p.expanded {
+		t.Fatal("menu close lost owner", err)
+	}
+	p.showWindow()
+	if p.hidden {
+		t.Fatal("show did not wake owner")
+	}
+	p.quitting = true
+	if err := p.hostCommand(guiRequest{Op: "cancelClose"}, 123); err != nil || p.quitting {
+		t.Fatal("cancelled edit still quit", err)
+	}
+	if err := p.hostCommand(guiRequest{Op: "closing", Args: []string{"false", "true"}}, 123); err != nil || !p.quitting {
+		t.Fatal("Command-Q left owner running", err)
+	}
+}

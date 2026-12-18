@@ -1,4 +1,4 @@
-//go:build gio && (linux || windows) && !yakker_portable
+//go:build gio && (linux || windows || (darwin && !ios)) && !yakker_portable
 
 package main
 
@@ -265,13 +265,14 @@ func (p *panel) serveGUI(in io.Reader, out io.Writer, pid uint32) error {
 	}
 }
 
-func (p *panel) launchGUI() error {
+func (p *panel) launchGUI(extra ...*os.File) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	cmd := exec.Command(exe, "-gui-child", "-data", filepath.Dir(p.dataDir))
 	configureChild(cmd)
+	cmd.ExtraFiles = extra
 	cmd.Stderr = os.Stderr
 	out, err := cmd.StdinPipe()
 	if err != nil {

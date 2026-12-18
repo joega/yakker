@@ -42,7 +42,7 @@ with (pathlib.Path(sys.argv[1]) / "Contents/Info.plist").open("wb") as f:
     plistlib.dump(dict(CFBundleExecutable="Yakker", CFBundleName="Yakker",
                        CFBundleIdentifier="io.github.joega.Yakker", CFBundlePackageType="APPL",
                        CFBundleShortVersionString=sys.argv[2].split("-")[0],
-                       CFBundleVersion="7", NSHighResolutionCapable=True), f)
+                       CFBundleVersion="8", NSHighResolutionCapable=True), f)
 PY
 plutil -lint "$app/Contents/Info.plist"
 [[ $(lipo -archs "$exe") == "$cpu" ]]
@@ -61,7 +61,7 @@ export YAKKER_MAC_EXE="$binary" YAKKER_MAC_DIALOG_QA=1
 go test -count=1 -timeout 6m -v ./internal/recording
 (cd tools/go-player && go test -count=1 -timeout 6m -v -tags "$tags" ./engine)
 (cd "$stage" && go test -race -count=1 -timeout 6m -v -tags "$tags" .) | tee "$out/logs/desktop.txt"
-for test in TestMacBackgroundPolicy TestMacRecordingAlerts TestMacMediaCommands TestMacNowPlayingUpdates TestDesktopRadio TestListeningRestart TestListeningInvalidFile TestListeningLegacyAndBounds TestListeningCustomStation TestMacDialogPaths TestMacDialogCancellation TestMacPackagedSession TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip; do
+for test in TestMacGUITransport TestMacWindowOwnership TestMacBackgroundPolicy TestMacRecordingAlerts TestMacMediaCommands TestMacNowPlayingUpdates TestDesktopRadio TestListeningRestart TestListeningInvalidFile TestListeningLegacyAndBounds TestListeningCustomStation TestMacDialogPaths TestMacDialogCancellation TestMacPackagedSession TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip; do
     grep -Fq -- "--- PASS: $test " "$out/logs/desktop.txt" || { echo "Required Mac test did not pass: $test" >&2; exit 1; }
 done
 python3 tools/ci/desktop-smoke.py "$binary"

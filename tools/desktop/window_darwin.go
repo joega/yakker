@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"strconv"
 	"sync/atomic"
 
 	"gioui.org/app"
@@ -11,12 +12,17 @@ import (
 )
 
 type hostWindow struct {
-	mac                         *macMedia
-	menuReady, hidden, quitting bool
-	qaStarted, appHidden        bool
-	alertsPending               bool
+	mac                                           *macMedia
+	menuReady, hidden, quitting                   bool
+	qaStarted, appHidden                          bool
+	alertsPending                                 bool
+	windowPipe                                    *os.File
+	wake                                          chan struct{}
+	guiPID                                        uint32
+	guiClosed, pendingClose, editingCut, watching bool
 }
 
+var macReady = make(chan bool, 1)
 var macOwner atomic.Pointer[macMedia]
 
 func macKeepOpen(s recording.Snapshot) bool {
@@ -36,28 +42,49 @@ func (p *panel) hostEvent(event any) {
 		if !e.Valid() {
 			return
 		}
-		var ready bool
-		p.w.Run(func() { ready = installMacMenu(e.View) })
+		p.w.Run(func() { bindMacWindow(e.View) })
 		p.ui.Lock()
-		p.menuReady = ready
-		if ready && *bench && os.Getenv("YAKKER_MAC_BACKGROUND_QA") == "1" && !p.qaStarted {
-			p.qaStarted = true
-			p.exercise.phase = -1
-			go p.exerciseBackground()
+		if !p.watching {
+			p.watching = true
+			go p.readOwner()
+		}
+		p.ui.Unlock()
+	case app.FrameEvent:
+		p.ui.Lock()
+		if p.guiPID == 0 {
+			p.guiPID = uint32(os.Getpid())
+			p.check(p.control("attached"))
+		}
+		if editing := p.cut != nil; editing != p.editingCut {
+			p.editingCut = editing
+			p.check(p.control("editor", strconv.FormatBool(editing)))
 		}
 		p.ui.Unlock()
 	case *app.ClosingEvent:
 		p.ui.Lock()
 		defer p.ui.Unlock()
-		if p.menuReady && !p.quitting && (!*bench || p.qaStarted) &&
-			(p.CloseToTray || p.active() || macKeepOpen(p.r.manager.Snapshot())) {
-			e.Abort()
-			p.setHidden(true)
+		if (p.cut != nil && !p.cut.saving) || p.rule != nil {
+			var discard bool
+			p.w.Run(func() { discard = confirmMacDiscard() })
+			if !discard {
+				e.Abort()
+				p.quitting = false
+				p.check(p.control("cancelClose"))
+				return
+			}
 		}
+		p.reportClose()
 	}
 }
 
 func init() {
+	desktopMain = func() {
+		if *guiChild {
+			app.Main()
+			return
+		}
+		runMacOwner()
+	}
 	if os.Getenv("YAKKER_MAC_BENCH_QUIT") == "1" {
 		benchmarkQuit = func(*app.Window) { macExercise(-1) }
 	}
@@ -81,7 +108,6 @@ func (p *panel) backgroundControls(g C) {
 		}
 	})
 }
-func (*panel) awaitWindow() bool  { return true }
-func (p *panel) inTray() bool     { return p.hidden }
-func (*panel) superviseGUI() bool { return false }
-func (*panel) engineOnly() bool   { return false }
+func (*panel) awaitWindow() bool { return true }
+func (p *panel) inTray() bool    { return p.hidden }
+func (*panel) engineOnly() bool  { return false }
