@@ -114,3 +114,68 @@ func TestStopIntentSurvivesInterruptedDrain(t *testing.T) {
 		})
 	}
 }
+
+func TestBufferedStorageLimits(t *testing.T) {
+	for _, limit := range []string{"cap", "reserve"} {
+		for _, phase := range []string{"before", "during", "draining"} {
+			t.Run(limit+"/"+phase, func(t *testing.T) {
+				dir := t.TempDir()
+				m, err := Open(Config{Backend: &testBackend{}, DataDir: filepath.Join(dir, "data"), DefaultFolder: filepath.Join(dir, "media"), PollInterval: time.Hour})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer m.Close()
+				pressure := func() {
+					var headroom int64
+					if phase == "before" {
+						headroom = 1024
+					}
+					if limit == "cap" {
+						settings := m.Snapshot().Settings
+						settings.StorageCapBytes = max(1, headroom)
+						if err := m.SetSettings(m.Snapshot().Revision, settings); err != nil {
+							t.Fatal(err)
+						}
+					} else {
+						reserve := m.Snapshot().Settings.FreeSpaceReserveBytes
+						m.freeBytes = func(string) (int64, error) { return reserve + headroom, nil }
+					}
+				}
+				if phase == "before" {
+					pressure()
+				}
+				source := &wireInput{closed: make(chan struct{})}
+				st := rule("station")
+				err = m.StartBuffered(Request{Schedule: &st, Minutes: 1, Revision: m.Snapshot().Revision}, &BufferedCapture{Frames: 30 * 60 * 48000, Source: source})
+				if phase == "before" {
+					if err == nil || len(m.Snapshot().Recordings) != 0 {
+						t.Fatal("prefix accepted with 1 KiB remaining")
+					}
+					select {
+					case <-source.closed:
+						t.Fatal("rejected capture took ownership")
+					default:
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if phase == "draining" {
+					// The first stop has already sealed the input. New storage pressure must
+					// still interrupt its drain, even though no new frames can arrive.
+					m.mu.Lock()
+					m.jobs[m.state.Recordings[0].ID].stopping = true
+					m.mu.Unlock()
+				}
+				pressure()
+				tick(m)
+				select {
+				case <-source.closed:
+				case <-time.After(time.Second):
+					t.Fatal("storage stop left backlog draining")
+				}
+			})
+		}
+	}
+}

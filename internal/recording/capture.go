@@ -14,7 +14,8 @@ var errCaptureReaderTimeout = errors.New("capture: stream reader did not stop gr
 var errCaptureEncoderFailed = errors.New("capture: encoder exited unsuccessfully")
 
 // CaptureInput reads 48 kHz stereo frames. Stop seals the live tail for
-// draining. Close releases all resources once the encoder is done.
+// draining. Close interrupts reads and discards queued audio. It must be
+// safe to call repeatedly and concurrently with Stop and ReadPCM.
 type CaptureInput interface {
 	ReadPCM([]int16) (int, error)
 	Stop()

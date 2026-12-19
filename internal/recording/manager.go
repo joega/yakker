@@ -32,6 +32,7 @@ type CaptureBackend interface {
 
 type activeJob struct {
 	capture   captureJob
+	discard   func()
 	bookmarks []Bookmark
 	reason    string
 	resume    bool
@@ -181,7 +182,7 @@ func (m *Manager) persistenceFailed(s diskState, err error) error {
 		// Capacity rejection happens before any disk replacement. Keep deletion
 		// available so the user can make room, while stopping further media growth.
 		for _, job := range m.jobs {
-			m.requestStop(job, "recording history index is full", false)
+			m.stopForStorage(job, "recording history index is full")
 		}
 		m.fail(err)
 		return err
@@ -198,6 +199,7 @@ func (m *Manager) persistenceFailed(s diskState, err error) error {
 	captures := make([]captureJob, 0, len(m.jobs))
 	for id, job := range m.jobs {
 		jobs[id] = job
+		job.discardBacklog()
 		captures = append(captures, job.capture)
 		job.stopping = true
 	}
@@ -579,6 +581,21 @@ func (m *Manager) RecordingPath(id string) (Recording, string, error) {
 	return Recording{}, "", errors.New("recording not found")
 }
 
+// Normal stops finish encoding queued history, which can mean minutes of
+// audio. On storage failure discard the backlog even when a graceful stop
+// is already draining. The encoder still finalizes its retained pages.
+func (j *activeJob) discardBacklog() {
+	if j.discard != nil {
+		go j.discard()
+		j.discard = nil
+	}
+}
+
+func (m *Manager) stopForStorage(job *activeJob, reason string) {
+	job.discardBacklog()
+	m.requestStop(job, reason, false)
+}
+
 func (m *Manager) requestStop(job *activeJob, reason string, resume bool) {
 	if job.stopping {
 		if !resume && reason != "" {
@@ -728,7 +745,7 @@ func (m *Manager) tickLocked() {
 	}
 	if m.usedLocked() >= m.state.Settings.StorageCapBytes {
 		for _, j := range m.jobs {
-			m.requestStop(j, "library storage cap reached", false)
+			m.stopForStorage(j, "library storage cap reached")
 		}
 	}
 	for id, j := range m.jobs {
@@ -740,13 +757,13 @@ func (m *Manager) tickLocked() {
 				m.requestStop(j, "", false)
 			}
 			if _, _, err := managedInfo(r); err != nil {
-				m.requestStop(j, "recording file became unavailable", false)
+				m.stopForStorage(j, "recording file became unavailable")
 			}
 			free, err := m.freeBytes(r.Folder)
 			if err != nil {
-				m.requestStop(j, "cannot inspect recording free space", false)
+				m.stopForStorage(j, "cannot inspect recording free space")
 			} else if free <= m.state.Settings.FreeSpaceReserveBytes {
-				m.requestStop(j, "free-space reserve reached", false)
+				m.stopForStorage(j, "free-space reserve reached")
 			}
 		}
 	}
@@ -871,7 +888,14 @@ func (m *Manager) startWithAudioLocked(rule Schedule, o occurrence, now time.Tim
 	if reason == "" && len(m.jobs) >= m.state.Settings.Concurrency {
 		reason = "simultaneous recording limit reached"
 	}
-	if reason == "" && m.usedLocked() >= m.state.Settings.StorageCapBytes {
+	// An entire rewind prefix may be encoded in a few scheduler ticks.
+	// Estimate the immediate cost using the same nominal VBR rate as
+	// schedule preflight. The periodic checks still guard actual usage.
+	var prefixBytes int64
+	if input != nil {
+		prefixBytes = (input.Frames*(captureBitsPerSecond/8) + 47999) / 48000
+	}
+	if reason == "" && m.usedLocked() >= m.state.Settings.StorageCapBytes-prefixBytes {
 		reason = "library storage cap reached"
 	}
 	if reason == "" {
@@ -879,7 +903,7 @@ func (m *Manager) startWithAudioLocked(rule Schedule, o occurrence, now time.Tim
 			reason = "recording folder is unavailable or unwritable"
 		} else if free, err := m.freeBytes(r.Folder); err != nil {
 			reason = "cannot inspect recording free space"
-		} else if free <= m.state.Settings.FreeSpaceReserveBytes {
+		} else if free <= m.state.Settings.FreeSpaceReserveBytes+prefixBytes {
 			reason = "free-space reserve reached"
 		}
 	}
@@ -937,6 +961,7 @@ func (m *Manager) startWithAudioLocked(rule Schedule, o occurrence, now time.Tim
 	m.jobs[r.ID] = &activeJob{capture: job}
 	if input != nil {
 		m.jobs[r.ID].bookmarks = input.Bookmarks
+		m.jobs[r.ID].discard = input.Source.Close
 	}
 	m.readinessAt = time.Time{}
 	m.syncSleepLocked()
