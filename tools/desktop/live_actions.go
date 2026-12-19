@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // The owner serializes bar and window actions. The GUI sends the generation
@@ -33,11 +36,17 @@ func (p *panel) applyLiveAction(action string, value int64) error {
 	}
 	marks := p.liveMarks()
 	switch action {
-	case "quickSave":
+	case "quickSave", "saveMark":
 		if p.changing {
 			return errors.New("Recorder is changing, try again")
 		}
-		return p.quickSave()
+		if action == "saveMark" {
+			if value <= 0 {
+				return errors.New("Choose a live bookmark")
+			}
+			return p.saveHistory(0, value)
+		}
+		return p.saveHistory(value, 0)
 	case "replay":
 		if value != 10 && value != 30 && value != 60 {
 			return errors.New("Choose 10, 30 or 60 seconds")
@@ -89,4 +98,31 @@ func (p *panel) applyLiveAction(action string, value int64) error {
 		return errors.New("Unknown live action")
 	}
 	return nil
+}
+
+func (p *panel) renameLive(id int64, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 256 || !utf8.ValidString(name) || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return errors.New("Enter a bookmark name of 1–256 bytes")
+	}
+	if p.remote != nil {
+		return p.control("liveAction", "renameLive", strconv.FormatInt(id, 10), strconv.FormatUint(p.generation, 10), name)
+	}
+	for i, m := range p.liveMarks() {
+		if m.ID == id {
+			p.marks[i].Name = name
+			p.liveNotice("Live bookmark renamed")
+			return nil
+		}
+	}
+	return errors.New("Live bookmark has expired")
+}
+
+func (p *panel) markFrame(id int64) (int64, error) {
+	for _, m := range p.liveMarks() {
+		if m.ID == id {
+			return m.Frame, nil
+		}
+	}
+	return 0, errors.New("Live bookmark has expired")
 }

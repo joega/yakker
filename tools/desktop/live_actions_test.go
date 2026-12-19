@@ -126,7 +126,7 @@ func TestLiveMarksLimitAndExpiryNotice(t *testing.T) {
 
 func TestLiveRowsReleaseExpiredButtons(t *testing.T) {
 	p := &panel{buttons: map[string]*widget.Clickable{"liveMark1:0": {}, "liveMark1:1": {}, "liveMark2:0": {}}}
-	marks := []liveMark{{1, 100}, {2, 200}}
+	marks := []liveMark{{ID: 1, Frame: 100}, {ID: 2, Frame: 200}}
 	p.syncLiveRows(marks)
 	// The owner prunes its marks in place.
 	marks[0] = marks[1]

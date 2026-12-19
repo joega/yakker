@@ -188,6 +188,9 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 		if err != nil {
 			return err
 		}
+		if arg(0) == "renameLive" {
+			return p.renameLive(value, arg(3))
+		}
 		return p.liveAction(arg(0), value)
 	case "select", "tune":
 		if n < 0 || n >= len(p.r.stations) {
@@ -262,6 +265,11 @@ func (p *panel) ownerLibrary(q recording.Request) (recording.Reply, error) {
 		return recording.Reply{}, errors.New("recorder unavailable")
 	}
 	switch q.Action {
+	case "startRetro":
+		if q.Generation != p.generation {
+			return recording.Reply{}, errors.New("Station changed, try again")
+		}
+		return p.startRetro(q, q.RetroSeconds, q.MarkID)
 	case "metadataPreview", "metadataRestore":
 		if p.active() {
 			return recording.Reply{}, errors.New("stop listening before restoring recording metadata")
