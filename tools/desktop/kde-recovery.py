@@ -134,11 +134,12 @@ def exercise(player, locked):
         close(player)
         print("Locked launch, playback and Wayland close passed")
         return
-    for name, hide, expected, restore in [
+    transitions = [
         ("minimize", "w.minimized = true;", "true-true", "w.minimized = false;"),
         ("workspace", "workspace.currentDesktop = workspace.desktops[1];", "false-false",
          "workspace.currentDesktop = workspace.desktops[0];"),
-    ]:
+    ]
+    for name, hide, expected, restore in transitions:
         change(player, hide, expected)
         time.sleep(1.5)  # Let the transition animation and final frame settle.
         hidden = commits()
@@ -152,7 +153,20 @@ def exercise(player, locked):
         advancing()
         print(f"{name}: {(played()-first)/48000:.2f}s of hidden playback, "
               "no hidden redraws, resumed frame commits", flush=True)
+
+    # The long hides above check steady state. Rapid transitions can also
+    # suspend the surface while a frame is already queued.
+    start = played()
+    for _ in range(10):
+        for _, hide, expected, restore in transitions:
+            change(player, hide, expected)
+            change(player, restore, "false-true")
+        before = commits()
+        wait_for(lambda: commits() > before, "redraw after rapid workspace switch")
+    advancing()
+    wait_for(lambda: played() > start, "audio after rapid transitions", 8)
     close(player)
+    print("Ten rapid minimize and desktop round trips passed")
 
 
 def close(player):
