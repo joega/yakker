@@ -2,6 +2,8 @@
 
 [Startup, CPU and endurance checks](phase6f.md) · [Visible window memory](phase6e.md) · [Mac background playback](phase6d.md)
 
+[Phase 8F development screenshots and Beta 3 benchmarks](../../docs/desktop/phase-8f.md)
+
 ## Choose a beta build
 
 [Beta 3](../../docs/desktop/beta-3.md) opens in full view on first launch.
@@ -66,8 +68,11 @@ tools/desktop/build.sh gio gio-test
 build/desktop/yakker-gio -expanded
 ```
 
-The first launch opens the full player. Click **Compact player** or **Full player**
-to save a view for next time. Ctrl+E does the same. Use `-compact` or `-expanded`
+The first launch opens the full player. The development build labels the
+view switch **Compact** and **Full player**. Ctrl+E also toggles the view
+and saves it for next time. In compact mode, click the station name to open
+the picker or **…** for more controls. In full mode, Settings stays below
+the station list. Use `-compact` or `-expanded`
 for a one-launch override. A cold start restores your station, volume, mute
 and theme without starting audio. Reopening a background player returns to
 the running session.
