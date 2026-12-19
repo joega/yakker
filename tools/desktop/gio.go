@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"gioui.org/app"
+	"gioui.org/gesture"
 	"gioui.org/io/key"
 	"gioui.org/io/system"
 	"gioui.org/layout"
@@ -87,6 +88,8 @@ type panel struct {
 	focusSearch               bool
 	wave                      savedWave
 	pendingSeek               bool
+	titleHover                gesture.Hover
+	sidebarTip                string
 }
 
 var desktopMain = app.Main
@@ -296,6 +299,10 @@ func (p *panel) frame(g C) {
 	box(g, 0, 54, w, 1, 0, p.line)
 	p.checkSleep()
 	v := p.read()
+	p.sidebarTip = ""
+	if p.expanded && p.cut == nil && (p.settings != nil || p.rule != nil || p.recordDetail != "") {
+		p.auxiliaryTransport(g, v)
+	}
 	if p.expanded {
 		side := min(334, w/3)
 		box(g, side, 55, 1, h-55, 0, p.line)
@@ -320,6 +327,9 @@ func (p *panel) frame(g C) {
 			p.playerView(g, v, true)
 			p.library(g, 355)
 		})
+		if p.sidebarTip != "" {
+			p.textTip(g, side+10, 65, w-side-20, p.sidebarTip)
+		}
 	} else {
 		at(g, 0, 55, w, h-55, func(g C) { p.playerView(g, v, false) })
 	}
@@ -391,8 +401,14 @@ func (p *panel) playerView(g C, v view, big bool) {
 	if !big && h.ID == "" {
 		textWidth -= 24
 	}
-	p.label(g, x, middle-29, textWidth, 34, title, p.fg, true, v.title)
-	p.label(g, x, middle+5, textWidth, 22, 14, p.sub, false, subtitle)
+	titleCut := p.label(g, x, middle-29, textWidth, 34, title, p.fg, true, v.title)
+	subCut := p.label(g, x, middle+5, textWidth, 22, 14, p.sub, false, subtitle)
+	showTip := false
+	if titleCut || subCut {
+		at(g, x, middle-29, textWidth, 56, func(g C) {
+			showTip = p.titleFocus(g, v.title, subtitle)
+		})
+	}
 	plotHeight := 42
 	if big {
 		plotHeight = 60
@@ -408,26 +424,33 @@ func (p *panel) playerView(g C, v view, big bool) {
 			}
 		}
 	}
+	if h.ID == "" && p.historyExpired() && !v.reconnecting && p.status == "" {
+		text = "Earlier audio expired · At oldest available audio"
+	}
 	p.label(g, margin, plot+plotHeight+1, w-2*margin-84, 23, 12, p.sub, false, text)
-	p.hit(g, "live", "Go live", w-margin-70, plot+plotHeight, 70, 25, 8, func() { p.check(p.live()) }, func(g C) {
-		active := false
-		if p.active() && h.ID == "" && v.play == "Pause" {
-			end, pos, _ := p.stats()
-			active = !v.reconnecting && end > 0 && (p.liveOnly || end-pos <= sampleRate)
-		}
-		c := p.sub
-		caption := "Go live"
-		if active {
-			c = p.accent
-			caption = "LIVE"
-			box(g, 20, 10, 6, 6, 3, c)
-		}
-		start := 19
-		if active {
-			start = 32
-		}
-		p.label(g, start, 0, 51, 25, 12, c, true, caption)
-	})
+	if v.reconnecting {
+		p.chip(g, "retryStream", "Retry now", w-margin-82, plot+plotHeight, 82, true, func() { p.check(p.retryStream()) })
+	} else {
+		p.hit(g, "live", "Go live", w-margin-70, plot+plotHeight, 70, 25, 8, func() { p.check(p.live()) }, func(g C) {
+			active := false
+			if p.active() && h.ID == "" && v.play == "Pause" {
+				end, pos, _ := p.stats()
+				active = !v.reconnecting && end > 0 && (p.liveOnly || end-pos <= sampleRate)
+			}
+			c := p.sub
+			caption := "Go live"
+			if active {
+				c = p.accent
+				caption = "LIVE"
+				box(g, 20, 10, 6, 6, 3, c)
+			}
+			start := 19
+			if active {
+				start = 32
+			}
+			p.label(g, start, 0, 51, 25, 12, c, true, caption)
+		})
+	}
 	if h.ID != "" {
 
 		p.chip(g, "speed", fmt.Sprintf("%g×", h.Speed), margin, ctrl+8, 61, true, func() {
@@ -444,6 +467,9 @@ func (p *panel) playerView(g C, v view, big bool) {
 	}
 	p.transport(g, v, ctrl)
 	p.levels(g, v, margin, bottom)
+	if showTip {
+		p.textTip(g, margin, plot, w-2*margin, v.title+"\n"+subtitle)
+	}
 }
 func (p *panel) transport(g C, v view, y int) {
 	center := width(g) / 2
@@ -544,9 +570,7 @@ func (p *panel) shortcuts(g C) {
 		case "G":
 			p.check(p.live())
 		case "R":
-			if !p.active() {
-				p.check(p.tune(p.index))
-			}
+			p.check(p.retryStream())
 		case "C":
 			p.action = p.beginCut
 		case "[":
@@ -554,9 +578,17 @@ func (p *panel) shortcuts(g C) {
 		case "]":
 			p.skip("forward")
 		case key.NameLeftArrow:
-			p.gain(max(0, p.volume-5))
+			if g.Focused(&p.timeline) {
+				p.skip("back")
+			} else {
+				p.gain(max(0, p.volume-5))
+			}
 		case key.NameRightArrow:
-			p.gain(min(100, p.volume+5))
+			if g.Focused(&p.timeline) {
+				p.skip("forward")
+			} else {
+				p.gain(min(100, p.volume+5))
+			}
 		}
 	}
 }

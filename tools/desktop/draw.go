@@ -40,17 +40,24 @@ func box(g C, x, y, w, h, r int, c ink) {
 	rect := image.Rect(px(g, x), px(g, y), px(g, x+w), px(g, y+h))
 	paint.FillShape(g.Ops, c, clip.UniformRRect(rect, px(g, r)).Op(g.Ops))
 }
-func (p *panel) label(g C, x, y, w, h, size int, c ink, bold bool, value string) {
+func (p *panel) label(g C, x, y, w, h, size int, c ink, bold bool, value string) bool {
+	truncated := false
 	at(g, x, y, w, h, func(g C) {
 		p.fonts.check(p.th, value)
 		l := material.Label(p.th, unit.Sp(size), value)
 		l.Color = c
-		l.MaxLines = 1
 		if bold {
 			l.Font.Weight = font.Bold
 		}
-		centerLine(g, l.Layout)
+		centerLine(g, func(g C) D {
+			m := op.Record(g.Ops)
+			paint.ColorOp{Color: l.Color}.Add(g.Ops)
+			d, info := (widget.Label{MaxLines: 1}).LayoutDetailed(g, l.Shaper, l.Font, l.TextSize, l.Text, m.Stop())
+			truncated = info.Truncated > 0
+			return d
+		})
 	})
+	return truncated
 }
 func (p *panel) icon(g C, x, y, n int, c ink, data []byte) {
 	ic := p.icons[&data[0]]

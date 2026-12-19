@@ -215,8 +215,13 @@ func (p *panel) browser(g C) {
 					textWidth -= 22
 				}
 				p.listArt(g, st.ID, 10, 10, 42)
-				p.label(g, 64, 9, textWidth, 22, 14, p.fg, true, st.Name)
-				p.label(g, 64, 32, textWidth, 20, 12, p.sub, false, p.stationSubtitle(st.ID))
+				subtitle := p.stationSubtitle(st.ID)
+				nameCut := p.label(g, 64, 9, textWidth, 22, 14, p.fg, true, st.Name)
+				subCut := p.label(g, 64, 32, textWidth, 20, 12, p.sub, false, subtitle)
+				b := p.buttons["station-"+st.ID]
+				if (nameCut || subCut) && (b.Hovered() || g.Focused(b) || g.Focused(&p.stationCursor) && j == p.stationCursor) {
+					p.sidebarTip = strings.TrimSpace(st.Name + "\n" + subtitle)
+				}
 			})
 			star := icons.ActionFavoriteBorder
 			c := p.sub
