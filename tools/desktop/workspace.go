@@ -112,9 +112,6 @@ func (p *panel) chipContent(g C, id, label string, x, y, w int, selected bool, i
 		layout.Center.Layout(g, l.Layout)
 	})
 }
-func (p *panel) rows(g C, y int, entries []entry, empty string) {
-	p.lazyRows(g, y, len(entries), empty, func(i int) entry { return entries[i] })
-}
 func (p *panel) lazyRows(g C, y, count int, empty string, row func(int) entry) {
 	if count == 0 {
 		p.label(g, 26, y, width(g)-52, 38, 14, p.sub, false, empty)
@@ -187,6 +184,31 @@ func (p *panel) syncLiveRows(marks []liveMark) {
 	p.liveRows = append(p.liveRows[:0], marks...)
 }
 
+// Each entry is the number of saved bookmarks through that recording.
+// Refresh the prefix counts from the current snapshot without retaining
+// old recordings or creating labels and callbacks for offscreen rows.
+type bookmarkIndex []int
+
+func (idx *bookmarkIndex) rebuild(recordings []recording.Recording) int {
+	ends := (*idx)[:0]
+	total := 0
+	for i := range recordings {
+		total += len(recordings[i].Bookmarks)
+		ends = append(ends, total)
+	}
+	*idx = ends
+	return total
+}
+
+// The first prefix containing the requested row skips empty recordings.
+func (idx bookmarkIndex) at(row int) (recordingIndex, markIndex int) {
+	i, _ := slices.BinarySearch(idx, row+1)
+	if i > 0 {
+		row -= idx[i-1]
+	}
+	return i, row
+}
+
 func (p *panel) bookmarks(g C, y int) {
 	h := p.head()
 	if h.ID != "" && !p.l.clip {
@@ -206,27 +228,27 @@ func (p *panel) bookmarks(g C, y int) {
 		})
 		y += 46
 	}
-	var rows []entry
 	marks := p.liveMarks()
 	p.syncLiveRows(marks)
-	if h.ID == "" && p.active() && !p.liveOnly {
-		for i := len(marks) - 1; i >= 0; i-- {
-			rows = append(rows, entry{id: fmt.Sprintf("liveMark%d:", marks[i].ID), live: &marks[i]})
-		}
-	}
-	for _, r := range p.snapshot.Recordings {
-		for _, m := range r.Bookmarks {
-			rows = append(rows, entry{id: m.ID, title: m.Name, detail: clock(frames(m.Position)) + "   ·   " + r.Label, station: r.StationID, actions: []option{
-				{"Jump", func() { p.check(p.jumpSaved(r.ID, m.Position)) }},
-				p.destructive(m.ID, "Remove", func() { p.check(p.libraryAction("unmark", m.ID)) }),
-			}})
-		}
-	}
+	recordings := p.snapshot.Recordings
+	count := p.bookmarkEnds.rebuild(recordings)
 	empty := "Play a recording to save your first bookmark."
 	if h.ID == "" && p.active() && !p.liveOnly {
 		empty = "Press Ctrl+B to bookmark live audio while it stays in rewind."
 	}
-	p.rows(g, y, rows, empty)
+	p.lazyRows(g, y, len(marks)+count, empty, func(n int) entry {
+		if n < len(marks) {
+			m := &marks[len(marks)-1-n]
+			return entry{id: fmt.Sprintf("liveMark%d:", m.ID), live: m}
+		}
+		i, j := p.bookmarkEnds.at(n - len(marks))
+		r := &recordings[i]
+		m := r.Bookmarks[j]
+		return entry{id: m.ID, title: m.Name, detail: clock(frames(m.Position)) + "   ·   " + r.Label, station: r.StationID, actions: []option{
+			{"Jump", func() { p.check(p.jumpSaved(r.ID, m.Position)) }},
+			p.destructive(m.ID, "Remove", func() { p.check(p.libraryAction("unmark", m.ID)) }),
+		}}
+	})
 }
 func (p *panel) libraryAction(args ...string) error {
 	_, err := p.l.command(args)

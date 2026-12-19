@@ -695,15 +695,19 @@ func (p *panel) clips(g C, y int) {
 	if height(g)-y < 56 {
 		return
 	}
-	var matches []int
-	for i, c := range clips {
+	const empty = "No matching clips. Choose Clip while listening."
+	if q == "" && edited < 0 {
+		p.lazyRows(g, y, len(clips), empty, func(i int) entry { return p.clipRow(clips[i]) })
+		return
+	}
+	p.clipMatches = p.clipMatches[:0]
+	for i := range clips {
+		c := &clips[i]
 		if i != edited && (q == "" || strings.Contains(strings.ToLower(c.Title+" "+c.StationName+" "+c.SourceTitle), q)) {
-			matches = append(matches, i)
+			p.clipMatches = append(p.clipMatches, i)
 		}
 	}
-	if len(matches) > 0 || edited < 0 {
-		p.lazyRows(g, y, len(matches), "No matching clips. Choose Clip while listening.", func(i int) entry {
-			return p.clipRow(clips[matches[i]])
-		})
+	if len(p.clipMatches) > 0 || edited < 0 {
+		p.lazyRows(g, y, len(p.clipMatches), empty, func(i int) entry { return p.clipRow(clips[p.clipMatches[i]]) })
 	}
 }

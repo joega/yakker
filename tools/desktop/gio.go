@@ -50,6 +50,10 @@ type panel struct {
 	renameMark                  int64
 	markDraft                   widget.Editor
 	liveRows                    []liveMark
+	bookmarkEnds                bookmarkIndex
+	clipMatches                 []int
+	stationMatches              []int
+	otherStations               []int
 	widgetClients               int
 	widgetRevision              uint64
 	fonts                       windowFonts

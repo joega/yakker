@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"image"
 	"testing"
 	"time"
@@ -81,6 +82,45 @@ func BenchmarkLiveLayout(b *testing.B) {
 			if p.buttons["live"] == nil {
 				b.Fatal("live controls missing")
 			}
+			b.ReportAllocs()
+			for b.Loop() {
+				frame()
+			}
+		})
+	}
+}
+
+// Exercise the same Gio viewport with more entries than fit on screen.
+// Rendering a handful of rows must not format every bookmark in the library.
+func BenchmarkLibraryLayout(b *testing.B) {
+	s := &recording.Snapshot{}
+	for i := range 256 {
+		r := recording.Recording{ID: fmt.Sprint(i), Label: "Morning show", StationID: "fixture"}
+		for j := range 8 {
+			r.Bookmarks = append(r.Bookmarks, recording.Bookmark{ID: fmt.Sprintf("%d-%d", i, j), Name: "Goal", Position: float64(j * 30)})
+		}
+		s.Recordings = append(s.Recordings, r)
+	}
+	for i := range 1024 {
+		s.Clips = append(s.Clips, recording.Clip{ID: fmt.Sprint(i), Title: "Final call", DurationSeconds: 30, Playable: true})
+	}
+	for _, tab := range []string{"Bookmarks", "Clips"} {
+		b.Run(tab, func(b *testing.B) {
+			p := &panel{session: &session{snapshot: s}, th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), icons: make(map[iconKey]*widget.Icon), tab: tab}
+			p.palette = night
+			p.list.Axis = layout.Vertical
+			p.filter.SingleLine = true
+			p.fonts.init(p.th)
+			var router gioinput.Router
+			var ops op.Ops
+			g := C{Ops: &ops, Source: router.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(643, 320)), Now: time.Unix(1700000000, 0)}
+			frame := func() {
+				ops.Reset()
+				g.Now = g.Now.Add(time.Second)
+				p.library(g, 0)
+				router.Frame(&ops)
+			}
+			frame()
 			b.ReportAllocs()
 			for b.Loop() {
 				frame()
