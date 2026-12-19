@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "2.0.0-rc.1",
+  "version": "2.0.0-rc.2",
   "linuxAMD64": {
-    "size": 8489464,
-    "sha256": "8d53cfa02c78d5232e5e20e48421d65afb953d6770b8f4660ffdec9ee935d543"
+    "size": 8497656,
+    "sha256": "7c8fe4d1fa9d57a99de133200c609b9e01681b335fbe0702a6502efba8704655"
   }
 }
