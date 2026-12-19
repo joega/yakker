@@ -505,6 +505,10 @@ func (m *Manager) DeleteSchedule(revision int64, id string) error {
 	return errors.New("schedule not found")
 }
 
+// This reason is already durable in the v1 recording index while a
+// stopped encoder is draining. Preserve its meaning across upgrades.
+const userStopReason = "stopped by user"
+
 func (m *Manager) StopRecording(revision int64, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -518,14 +522,14 @@ func (m *Manager) StopRecording(revision int64, id string) error {
 	s := m.state.clone()
 	for i := range s.Recordings {
 		if s.Recordings[i].ID == id {
-			s.Recordings[i].Reason = "stopped by user"
+			s.Recordings[i].Reason = userStopReason
 			s.Recordings[i].Resume = false
 		}
 	}
 	if err := m.commit(s); err != nil {
 		return err
 	}
-	m.requestStop(job, "stopped by user", false)
+	m.requestStop(job, userStopReason, false)
 	return nil
 }
 
@@ -1106,7 +1110,7 @@ func (m *Manager) recoverLocked() {
 		}
 		info, path, err := managedInfo(*r)
 		if err != nil {
-			wasRecording := r.Status == "recording"
+			wasRecording := r.Status == "recording" && r.Reason != userStopReason
 			if r.Status != "missing" {
 				r.Status = "missing"
 				r.Reason = "recorded audio file is missing or unsafe"
@@ -1126,13 +1130,15 @@ func (m *Manager) recoverLocked() {
 			}
 			cancel()
 			r.Status = "partial"
-			r.Reason = "plugin interrupted; recovered retained audio"
+			r.Resume = r.Reason != userStopReason
+			if r.Resume {
+				r.Reason = "plugin interrupted; recovered retained audio"
+			}
 			// Recovery happens after the reader died. Its restart/probe time is
 			// not the capture end. Preserve a durable end if present; otherwise
 			// leave it unknown instead of inventing audio coverage during downtime.
 			r.Bytes = info.Size()
 			r.DurationSeconds = result.DurationSeconds
-			r.Resume = true
 			if probeErr != nil || result.DurationSeconds <= 0 {
 				r.Status = "error"
 				r.Reason = "interrupted output could not be validated"

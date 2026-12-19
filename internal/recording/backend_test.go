@@ -64,3 +64,53 @@ func TestCaptureBackendStartsAndRecoversWithoutTools(t *testing.T) {
 		t.Fatal(backend.probed, recovered)
 	}
 }
+
+// A crash can occur after StopRecording commits the user's intent but
+// before the encoder has drained the rewind prefix or finalized its file.
+func TestStopIntentSurvivesInterruptedDrain(t *testing.T) {
+	for _, missing := range []bool{false, true} {
+		t.Run(map[bool]string{true: "missing", false: "retained"}[missing], func(t *testing.T) {
+			dir := t.TempDir()
+			cfg := Config{Backend: &testBackend{}, DataDir: filepath.Join(dir, "data"), DefaultFolder: filepath.Join(dir, "media"), PollInterval: time.Hour}
+			m, err := Open(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			st := rule("station")
+			if err = m.StartBuffered(Request{Schedule: &st, Minutes: 1, Revision: m.Snapshot().Revision}, &BufferedCapture{Frames: 48000, Source: &wireInput{}}); err != nil {
+				t.Fatal(err)
+			}
+			state := m.Snapshot()
+			row := state.Recordings[0]
+			if err = m.StopRecording(state.Revision, row.ID); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := loadState(m.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = m.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if missing {
+				if err = os.Remove(filepath.Join(row.Folder, row.ID+".opus")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err = persistState(m.path, snapshot); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := Open(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.Close()
+			tick(reopened)
+			got := reopened.Snapshot()
+			if got.ActiveCount != 0 || len(got.Recordings) != 1 || got.Recordings[0].Playable == missing {
+				t.Fatalf("user stop lost during restart: %+v", got.Recordings)
+			}
+		})
+	}
+}
