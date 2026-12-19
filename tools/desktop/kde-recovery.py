@@ -36,6 +36,12 @@ media = "org.mpris.MediaPlayer2"
 home = Path.home()
 
 
+def owner_pid(name):
+    bus = "org.freedesktop.DBus"
+    owner = call(bus, "/org/freedesktop/DBus", bus + ".GetConnectionUnixProcessID", name)
+    return int(re.search(r"uint32 (\d+)", owner)[1])
+
+
 def private_session():
     # A workspace change or script must never reach the login compositor.
     if (os.getenv("XDG_CURRENT_DESKTOP") != "KDE" or
@@ -43,12 +49,23 @@ def private_session():
             not (home / "compositor.log").is_file()):
         raise SystemExit("Use compositor.sh kwin or plasma")
     sp.run(["gdbus", "wait", "--session", "--timeout", "8", kwin], check=True)
-    bus = "org.freedesktop.DBus"
-    owner = call(bus, "/org/freedesktop/DBus", bus + ".GetConnectionUnixProcessID", kwin)
-    pid = re.search(r"uint32 (\d+)", owner)[1]
+    pid = owner_pid(kwin)
     cmd = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
     if b"--virtual" not in cmd or not os.path.samefile(f"/proc/{pid}/fd/1", home / "compositor.log"):
         raise SystemExit("KWin is not the virtual compositor owned by this test")
+    return pid
+
+
+def lock_virtual_display(pid):
+    # Only request a lock from this test's own virtual KWin. The disposable
+    # session exits while still locked. No credentials or unlock are needed.
+    saver = "org.freedesktop.ScreenSaver"
+    sp.run(["gdbus", "wait", "--session", "--timeout", "8", saver], check=True)
+    if owner_pid(saver) != pid:
+        raise SystemExit("Screen locker does not belong to this virtual KWin")
+    call(saver, "/ScreenSaver", saver + ".Lock")
+    wait_for(lambda: call(saver, "/ScreenSaver", saver + ".GetActive") == "(true,)",
+             "virtual lock screen")
 
 
 def media_command(action):
@@ -82,7 +99,7 @@ if (w) {{
         call(kwin, "/Scripting", api + "unloadScript", "yakker-test")
 
 
-def exercise(player):
+def exercise(player, locked):
     trace = home / "wayland.log"
     diagnostics = home / "audio.log"
 
@@ -100,10 +117,23 @@ def exercise(player):
         return int(frames[-1]) if frames else 0
 
     sp.run(["gdbus", "wait", "--session", "--timeout", "10", media + ".Yakker"], check=True)
+    wait_for(lambda: commits() >= 2, "initial surface and buffer commits")
     media_command("Play")
-    advancing()
+    if not locked:
+        advancing()
     wait_for(played, "rendered audio", 12)
     call(kwin, "/VirtualDesktopManager", kwin + ".VirtualDesktopManager.createDesktop", "1", "Test")
+    if locked:
+        # A blocked eglSwapBuffers can leave MPRIS and audio healthy. Only a
+        # window-system close proves the GUI is still dispatching events.
+        hidden = commits()
+        start = played()
+        wait_for(lambda: played() >= start + 4 * 48000, "locked playback", 8)
+        if commits() != hidden:
+            raise RuntimeError("Player continued drawing under the lock screen")
+        close(player)
+        print("Locked launch, playback and Wayland close passed")
+        return
     for name, hide, expected, restore in [
         ("minimize", "w.minimized = true;", "true-true", "w.minimized = false;"),
         ("workspace", "workspace.currentDesktop = workspace.desktops[1];", "false-false",
@@ -122,6 +152,10 @@ def exercise(player):
         advancing()
         print(f"{name}: {(played()-first)/48000:.2f}s of hidden playback, "
               "no hidden redraws, resumed frame commits", flush=True)
+    close(player)
+
+
+def close(player):
     change(player, "w.closeWindow();", "false-true")
     if player.wait(timeout=8) != 0:
         raise RuntimeError("Abnormal exit")
@@ -131,8 +165,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--compact", action="store_true")
+    parser.add_argument("--locked", action="store_true", help="start behind the private KWin lock screen")
     args = parser.parse_args()
-    private_session()
+    pid = private_session()
+    if args.locked:
+        lock_virtual_display(pid)
     compare.audio = (Path(__file__).resolve().parents[1] / "ci/tone.mp3").read_bytes()
     with (ThreadingHTTPServer(("127.0.0.1", 0), compare.Radio) as radio,
           (home / "wayland.log").open("w") as trace, (home / "audio.log").open("w") as diagnostics):
@@ -142,7 +179,7 @@ def main():
         with sp.Popen(cmd, env=dict(os.environ, WAYLAND_DEBUG="client"),
                       stdout=diagnostics, stderr=trace) as player:
             try:
-                exercise(player)
+                exercise(player, args.locked)
             finally:
                 if player.poll() is None:
                     player.kill()
