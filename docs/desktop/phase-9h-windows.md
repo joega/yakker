@@ -57,6 +57,46 @@ Run **Standalone desktop** with **measure_visible** enabled. Inspect the
 In a private Linux smoke check, the two staged UIs each submitted 36,
 38 and 36 frames across the three playback phases. Expanded live ended
 20 ms behind, followed by approximately 18.05 seconds behind after seeking.
-Those checks validate the harness. Windows behavior still needs the native
-run. Profile on physical hardware before drawing conclusions about battery
-life or changing frame cadence.
+
+## Native Windows results
+
+The [first Windows job](https://github.com/joega/yakker/actions/runs/50551634400)
+and [verification job](https://github.com/joega/yakker/actions/runs/50552226618)
+ran the same player code on separate hosted Windows x64 machines. The
+verification revision changes only a Linux test fixture. The comparison
+is tagged 2.0.0 against 2.1 development with the Phase 9H updater. It does
+not compare the 2.0.1 maintenance build against the public Beta 1 ZIP.
+
+CPU means are percentages of one logical core, owner and GUI combined.
+Each cell compares two launches per build within one runner. The normal
+package test expands and rewinds together. The diagnostic test separates
+the two actions and reverses launch order. [Per-trial data](phase-9h-windows.csv)
+includes the process split, cycle rates, working sets and playback lag.
+
+| Workload | First 2.0 → 2.1 | Repeat 2.0 → 2.1 |
+| --- | ---: | ---: |
+| Packaged compact | 3.50 → 4.06 | 2.76 → 2.28 |
+| Packaged expand and seek | 6.20 → 8.27 | 4.81 → 4.42 |
+| Diagnostic compact live | 3.84 → 4.46 | 2.73 → 2.27 |
+| Diagnostic expanded live | 7.29 → 6.95 | 4.44 → 4.84 |
+| Diagnostic expanded 18 seconds behind | 5.98 → 7.10 | 4.22 → 5.45 |
+
+The delayed phase reported **1.12 and 1.23 points more CPU**. The first
+difference came mainly from the owner and the second from the GUI. The
+extra time did not correspond to a similar rise in measured cycles.
+Owner cycles per second in delayed playback were about 1.5% lower on
+both runners. GUI cycles rose about 3.0% and 2.4%. The frame counts matched
+at 36 compact, 38 expanded live and 36 delayed across 36-second intervals.
+The expanded live CPU difference changed sign. The packaged comparison
+also changed sign, so a single predicted CPU penalty would be misleading.
+
+Warm expanded Gio layout rose from 358 to 378 µs on the first machine
+and 198 to 211 µs on the second (median of four samples each). The controls
+under the waveform took 27 and 15 µs extra per layout. At about one frame
+a second that accounts for less than 0.003 percentage points of CPU per
+core. The benchmark excludes drawing and compositing.
+
+Keep the delayed-playback observation open. The practical next check is
+a longer physical Windows trace with randomized seek order, comparing
+render work and thread scheduling. These short hosted runs don't establish
+a decoder regression or justify reducing redraw frequency.
