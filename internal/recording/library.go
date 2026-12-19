@@ -18,9 +18,9 @@ const (
 	libraryIndexVersion = 2
 	maxClips            = 1024
 	maxBookmarks        = 64
-	// Yakker exports at most two minutes of Opus. Bound verification reads
+	// Accept up to 30 minutes of stereo Opus from 2.1 Preview. Bound verification reads
 	// even if the selected file grows while it is being read.
-	maxClipAudioBytes = 8 << 20
+	maxClipAudioBytes = 48 << 20
 )
 
 var errClipMismatch = errors.New("This file doesn’t match the saved clip audio. Choose the original Opus export.")
@@ -61,7 +61,7 @@ func validClipPath(path string) bool {
 
 func validateClip(clip Clip) error {
 	if !identifier.MatchString(clip.ID) || !validClipPath(clip.Path) || !textOK(clip.Title, 256) || strings.TrimSpace(clip.Title) == "" || !textOK(clip.StationName, 256) || !textOK(clip.SourceTitle, 256) || parseTime(clip.CreatedAt).IsZero() || parseTime(clip.ModifiedAt).IsZero() || clip.Bytes <= 0 ||
-		!validPosition(clip.DurationSeconds) || clip.DurationSeconds <= 0 || clip.DurationSeconds > 120.1 || !validPosition(clip.SourceStart) ||
+		!validPosition(clip.DurationSeconds) || clip.DurationSeconds <= 0 || clip.DurationSeconds > 1800.1 || !validPosition(clip.SourceStart) ||
 		(clip.SourceRecordingID != "" && !identifier.MatchString(clip.SourceRecordingID)) {
 		return errors.New("invalid clip metadata")
 	}

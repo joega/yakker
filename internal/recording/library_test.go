@@ -298,3 +298,59 @@ func TestEditClipTitleAndRelinkAtomically(t *testing.T) {
 		t.Fatalf("unexpected persisted edit: %+v %v", got, err)
 	}
 }
+
+// Preview can quick-save the entire 30-minute buffer. A single such clip
+// must not hide the user's other clips or recording bookmarks on rollback.
+func TestPreviewClipRollback(t *testing.T) {
+	m, _, _ := metadataFixture(t)
+	if err := m.AddBookmark("saved", Bookmark{Name: "Original", Position: 15}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for name, seconds := range map[string]float64{"old": 30, "preview": 1800} {
+		path := filepath.Join(dir, name+".opus")
+		if err := os.WriteFile(path, []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if name == "preview" {
+			if err := os.Truncate(path, (8<<20)+1); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := m.AddClip(Clip{Title: name, Path: path, DurationSeconds: seconds}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(m.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	s := reopened.Snapshot()
+	if s.LibraryError != "" || len(s.Clips) != 2 || len(s.Recordings) != 1 || len(s.Recordings[0].Bookmarks) != 1 {
+		t.Fatal(s)
+	}
+	for _, row := range s.Clips {
+		c, err := reopened.ClipPath(row.ID)
+		if err != nil || !row.Playable {
+			t.Fatal(row, err)
+		}
+		if row.Title == "preview" {
+			if c.DurationSeconds != 1800 || c.Bytes != (8<<20)+1 || c.AudioSHA256 == "" {
+				t.Fatal(c)
+			}
+			oversize := c
+			oversize.Bytes = (48 << 20) + 1
+			if validateClip(oversize) == nil {
+				t.Fatal("accepted oversized clip")
+			}
+			c.DurationSeconds = 1801
+			if validateClip(c) == nil {
+				t.Fatal("accepted clip beyond the rewind limit")
+			}
+		}
+	}
+}
