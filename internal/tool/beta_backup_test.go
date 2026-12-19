@@ -23,7 +23,7 @@ func TestBetaBackupRotation(t *testing.T) {
 	h := betaTest(t)
 	parent := filepath.Dir(filepath.Dir(h.u.target))
 	for cycle := range 2 {
-		h.run(t, true, "enable")
+		h.enablePreview(t)
 		for i := 2; i <= 6; i++ {
 			installBackupVersion(t, h, i)
 			if i == 2 {
@@ -62,7 +62,7 @@ func TestBetaBackupPreservesUnknownFiles(t *testing.T) {
 	for _, kind := range []string{"edited", "extra", "symlink", "untracked", "invalid", "protected", "failed update"} {
 		t.Run(kind, func(t *testing.T) {
 			h := betaTest(t)
-			h.run(t, true, "enable")
+			h.enablePreview(t)
 			installBackupVersion(t, h, 2)
 			installBackupVersion(t, h, 3)
 			var b betaBackup
@@ -124,7 +124,7 @@ func TestBetaBackupPreservesUnknownFiles(t *testing.T) {
 
 func TestBetaBackupFailedReceiptWrite(t *testing.T) {
 	h := betaTest(t)
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	h.run(t, true, "check")
 	var state betaState
 	if err := h.u.readState(betaFile, &state); err != nil {

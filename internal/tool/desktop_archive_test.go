@@ -28,7 +28,7 @@ func TestPinnedDesktopArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	h.run(t, true, "check")
 	if s := h.run(t, true, "install", h.pin.Version); !s.InBar || !s.CanRollback || s.Installed != h.pin.Version {
 		t.Fatal(s)

@@ -18,6 +18,7 @@ import (
 	"github.com/joega/yakker/internal/updatestate"
 )
 
+const stableDesktopURL = "https://raw.githubusercontent.com/joega/yakker/main/packaging/desktop-stable.json"
 const betaURL = "https://raw.githubusercontent.com/joega/yakker/main/packaging/desktop-preview.json"
 const betaID = "io.github.joega.yakker-gio"
 const betaFile = "desktop-beta.json"
@@ -54,13 +55,17 @@ func desktopRank(v string) int {
 	}
 	return base + n
 }
-func (s updateSource) beta(ctx context.Context) (betaPin, error) {
+func (s updateSource) beta(ctx context.Context, preview bool) (betaPin, error) {
 	var pin betaPin
-	raw, err := s.get(ctx, betaURL, 4096)
+	url := stableDesktopURL
+	if preview {
+		url = betaURL
+	}
+	raw, err := s.get(ctx, url, 4096)
 	if err != nil {
 		return pin, errors.New("Cannot reach the Desktop channel. Check your connection and try again.")
 	}
-	if json.Unmarshal(raw, &pin) != nil || pin.Schema != 1 || desktopRank(pin.Version) < 2 || !digestPattern.MatchString(pin.Image.SHA256) || pin.Image.Size <= 0 || pin.Image.Size > 32<<20 {
+	if json.Unmarshal(raw, &pin) != nil || pin.Schema != 1 || desktopRank(pin.Version) < 2 || (!preview && strings.Contains(pin.Version, "-")) || !digestPattern.MatchString(pin.Image.SHA256) || pin.Image.Size <= 0 || pin.Image.Size > 32<<20 {
 		return betaPin{}, errors.New("The Desktop listing is invalid. Nothing was installed.")
 	}
 	return pin, nil
@@ -78,6 +83,7 @@ type betaState struct {
 	NextCheck       int64
 	Announced       string
 	Enabled         bool
+	Preview         bool
 	Checked         betaPin
 	Active, Pending *betaReceipt
 }
@@ -88,6 +94,7 @@ type betaStatus struct {
 	InBar          bool   `json:"inBar"`
 	OK             bool   `json:"ok"`
 	Enabled        bool   `json:"enabled"`
+	Preview        bool   `json:"preview"`
 	Supported      bool   `json:"supported"`
 	Version        string `json:"version"`
 	Installed      string `json:"installed"`
@@ -119,7 +126,7 @@ func Beta(ctx context.Context, root string, args []string, input io.Reader, outp
 }
 func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reader, st *betaStatus) error {
 	if len(args) == 0 || len(args) != 1 && (args[0] != "install" || len(args) != 2) {
-		return errors.New("Use beta status, enable, disable, check, automatic, install VERSION, import or rollback.")
+		return errors.New("Use beta status, enable, disable, stable, preview, check, automatic, install VERSION, import or rollback.")
 	}
 	if args[0] == "welcome" {
 		// Serialize monitors and shell restarts with installation, independently
@@ -141,6 +148,12 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 	if err := u.readState(betaFile, &state); err != nil && !os.IsNotExist(err) {
 		return errors.New("Cannot read Desktop preferences.")
 	}
+	// 1.11.4 stored opt-in to Desktop checks but had no explicit Preview
+	// choice. Never carry a cached prerelease offer onto Stable.
+	if !state.Preview && strings.Contains(state.Checked.Version, "-") {
+		state.Checked = betaPin{}
+		state.NextCheck = 0
+	}
 	dest := u.target + "-gio"
 	version, err := betaVersion(dest)
 	if err != nil {
@@ -155,6 +168,7 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 	}
 	defer func() {
 		st.Enabled = state.Enabled
+		st.Preview = state.Preview
 		if state.Enabled {
 			st.Version = state.Checked.Version
 			st.NextCheck = state.NextCheck
@@ -189,10 +203,30 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 	case "enable", "disable":
 		state.Enabled = args[0] == "enable"
 		if !state.Enabled {
+			state.Preview = false
 			state.Checked = betaPin{}
 			state.NextCheck = 0
 		}
 		return u.writeState(betaFile, state)
+	case "stable", "preview":
+		if !state.Enabled {
+			return errors.New("Enable Desktop updates first.")
+		}
+		if preview := args[0] == "preview"; state.Preview != preview {
+			state.Preview = preview
+			state.Checked = betaPin{}
+			state.NextCheck = 0
+			state.Announced = ""
+			if err := u.writeState(betaFile, state); err != nil {
+				return err
+			}
+		}
+		if state.Preview {
+			st.Message = "Preview selected. Check Desktop for betas and release candidates."
+		} else {
+			st.Message = "Stable selected. A newer installed preview stays until Stable catches up."
+		}
+		return nil
 	case "rollback":
 		if state.Active == nil || state.Active.Version != version {
 			return errors.New("No managed Desktop to roll back.")
@@ -204,6 +238,7 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		version = receipt.PreviousVersion
 		state.Active = nil
 		state.Enabled = false
+		state.Preview = false
 		state.Checked = betaPin{}
 		state.NextCheck = 0
 		st.Message = "Desktop rolled back. Your 1.x widget and both libraries are unchanged."
@@ -249,12 +284,18 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		if args[0] == "install" && (len(args) != 2 || args[1] != state.Checked.Version || args[1] == "") {
 			return errors.New("Check the Desktop version before installing.")
 		}
-		pin, err := u.source.beta(ctx)
+		pin, err := u.source.beta(ctx, state.Preview)
 		if err != nil {
 			return err
 		}
 		if version != "" && desktopRank(version) == 0 && !strings.HasPrefix(version, "0.") {
 			return errors.New("Keep the newer or unrecognized Desktop installation.")
+		}
+		if !state.Preview && strings.Contains(version, "-") && desktopRank(version) > desktopRank(pin.Version) && args[0] != "install" {
+			state.Checked = betaPin{}
+			state.NextCheck = u.now().Add(24 * time.Hour).Unix()
+			st.Message = "Your preview is newer than Stable. No downgrade. Checks continue for a newer stable release."
+			return u.writeState(betaFile, state)
 		}
 		if desktopRank(version) > desktopRank(pin.Version) || desktopRank(state.Checked.Version) > desktopRank(pin.Version) {
 			return errors.New("The channel lists an older Desktop release. No changes made.")

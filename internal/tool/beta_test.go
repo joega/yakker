@@ -59,7 +59,7 @@ func betaTest(t *testing.T) *betaHarness {
 		h.requests = append(h.requests, url)
 		var data []byte
 		switch url {
-		case "https://raw.githubusercontent.com/joega/yakker/main/packaging/desktop-preview.json":
+		case betaURL, stableDesktopURL:
 			data = jsonBytes(t, h.pin)
 		case updateRepository + "/releases/download/v" + h.pin.Version + "/Yakker-" + h.pin.Version + "-linux-x86_64.AppImage":
 			data = h.image
@@ -80,6 +80,12 @@ func (h *betaHarness) run(t *testing.T, wantOK bool, args ...string) betaStatus 
 	return status
 }
 
+func (h *betaHarness) enablePreview(t *testing.T) {
+	t.Helper()
+	h.run(t, true, "enable")
+	h.run(t, true, "preview")
+}
+
 func TestBetaOptIn(t *testing.T) {
 	h := betaTest(t)
 	if h.run(t, true, "status").Enabled {
@@ -87,7 +93,7 @@ func TestBetaOptIn(t *testing.T) {
 	}
 	h.run(t, false, "check")
 	h.run(t, false, "install", h.pin.Version)
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	h.run(t, false, "install", h.pin.Version)
 	if len(h.requests) != 0 {
 		t.Fatal("contacted channel before explicit check")
@@ -127,11 +133,11 @@ func TestBetaInvalidPins(t *testing.T) {
 	} {
 		h := betaTest(t)
 		h.pin.Version = v
-		h.run(t, true, "enable")
+		h.enablePreview(t)
 		h.run(t, false, "check")
 	}
 	h := betaTest(t)
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	h.pin.Image.Size = 33 << 20
 	h.run(t, false, "check")
 	h.pin.Image.Size = 1
@@ -153,7 +159,7 @@ func TestBetaActivateRollback(t *testing.T) {
 			}
 			before, _ := betaTree(dest)
 			stable, _ := betaTree(h.u.target)
-			h.run(t, true, "enable")
+			h.enablePreview(t)
 			h.run(t, true, "check")
 			if s := h.run(t, true, "install", h.pin.Version); !s.CanRollback || s.Installed != h.pin.Version {
 				t.Fatal(s)
@@ -207,7 +213,7 @@ func TestBetaRejectSymlink(t *testing.T) {
 
 func TestBetaBarOwnership(t *testing.T) {
 	h := betaTest(t)
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	if h.run(t, true, "check").InBar {
 		t.Fatal("switched before installation")
 	}
@@ -265,7 +271,7 @@ func TestBetaWelcome(t *testing.T) {
 	}
 	write("exit 1")
 	h.run(t, false, "welcome")
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	h.run(t, true, "check")
 	if !h.run(t, true, "install", h.pin.Version).WelcomePending {
 		t.Fatal("missing first welcome")
@@ -279,7 +285,7 @@ func TestBetaWelcome(t *testing.T) {
 	}
 	h.run(t, true, "welcome")
 	h.run(t, true, "rollback")
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	h.run(t, true, "check")
 	if h.run(t, true, "install", h.pin.Version).WelcomePending {
 		t.Fatal("repeated welcome on reinstall")
@@ -293,7 +299,7 @@ func TestBetaWelcome(t *testing.T) {
 
 func TestBetaUpgradeReturnsToStable(t *testing.T) {
 	h := betaTest(t)
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	h.run(t, true, "check")
 	h.run(t, true, "install", h.pin.Version)
 	if err := h.u.writeState(welcomeFile, true); err != nil {
@@ -373,7 +379,7 @@ func TestDailyBetaChecks(t *testing.T) {
 	}
 	h.run(t, true, "automatic")
 	assertCounts(0, 0)
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	if s := h.run(t, true, "automatic"); s.NextCheck != now.Add(24*time.Hour).Unix() || s.Version != h.pin.Version || s.Installed != "" {
 		t.Fatal(s)
 	}
@@ -410,7 +416,7 @@ func TestDailyBetaInstalledAndNotificationRetry(t *testing.T) {
 	h := betaTest(t)
 	now := time.Unix(1800000000, 0)
 	h.u.now = func() time.Time { return now }
-	h.run(t, true, "enable")
+	h.enablePreview(t)
 	h.run(t, true, "check")
 	h.run(t, true, "install", h.pin.Version)
 	home := os.Getenv("HOME")
@@ -445,5 +451,65 @@ func TestDailyBetaInstalledAndNotificationRetry(t *testing.T) {
 	h.run(t, true, "automatic")
 	if len(h.requests) != n {
 		t.Fatal("checked after rollback")
+	}
+}
+
+func TestDesktopChannels(t *testing.T) {
+	h := betaTest(t)
+	h.run(t, false, "preview")
+	// An older host already opted into checks, but never selected Preview.
+	if err := h.u.writeState(betaFile, map[string]any{"Enabled": true, "Checked": h.pin}); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.run(t, true, "status"); s.Preview || s.Version != "" || !s.Enabled {
+		t.Fatal(s)
+	}
+	h.run(t, false, "install", h.pin.Version)
+	h.run(t, false, "check") // Stable must reject a prerelease pin.
+	if len(h.requests) != 1 || h.requests[0] != stableDesktopURL {
+		t.Fatal(h.requests)
+	}
+	h.pin.Version = "2.0.0"
+	h.run(t, true, "check")
+	if s := h.run(t, true, "preview"); !s.Preview || s.Version != "" || s.NextCheck != 0 {
+		t.Fatal(s)
+	}
+	h.run(t, false, "install", "2.0.0")
+	h.pin.Version = "2.0.0-beta.2"
+	h.run(t, true, "check")
+	if h.requests[len(h.requests)-1] != betaURL {
+		t.Fatal(h.requests)
+	}
+	h.run(t, true, "install", h.pin.Version)
+	if s := h.run(t, true, "stable"); s.Preview || s.Version != "" || !s.InBar || !s.CanRollback {
+		t.Fatal(s)
+	}
+	h.run(t, false, "install", h.pin.Version)
+	h.run(t, true, "disable")
+	h.run(t, true, "enable")
+	if s := h.run(t, true, "status"); s.Preview || !s.CanRollback {
+		t.Fatal(s)
+	}
+}
+
+func TestDesktopStableDoesNotDowngradePreview(t *testing.T) {
+	h := betaTest(t)
+	h.enablePreview(t)
+	v := "2.1.0-beta.1"
+	h.image = bytes.ReplaceAll(h.image, []byte(h.pin.Version), []byte(v))
+	h.pin.Version = v
+	h.pin.Image.Size = int64(len(h.image))
+	h.pin.Image.SHA256 = fmt.Sprintf("%x", sha256.Sum256(h.image))
+	h.run(t, true, "check")
+	h.run(t, true, "install", v)
+	h.run(t, true, "stable")
+	h.pin.Version = "2.0.1"
+	if s := h.run(t, true, "automatic"); s.Version != "" || s.NextCheck == 0 || s.Installed != v || !s.InBar || s.Preview || !strings.Contains(s.Message, "No downgrade") {
+		t.Fatal(s)
+	}
+	h.run(t, false, "install", h.pin.Version)
+	h.pin.Version = "2.1.0"
+	if s := h.run(t, true, "check"); s.Version != "2.1.0" || s.Installed != v || !s.InBar {
+		t.Fatal(s)
 	}
 }
