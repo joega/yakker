@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,7 +21,8 @@ type widgetLibrarySession struct {
 	item               string
 	source             int64
 	save, wave, reveal map[string]any
-	previewSerial      int
+	previewCancel      context.CancelFunc
+	previewNext        func()
 	previewError       string
 	serviceRequested   bool
 }
@@ -170,13 +172,9 @@ func (p *panel) widgetMutation(action string, req, out map[string]any) error {
 		return errors.New("missing recording revision")
 	}
 	switch action {
-	case "metadataPreview", "metadataRestore":
-		if p.active() {
-			return errors.New("stop listening before restoring recording metadata")
-		}
-	case "deleteRecording", "removeClip":
-		if p.active() && p.head().ID == q.ID {
-			return errors.New("stop playback before removing this item")
+	case "editClip":
+		if q.Token == "" {
+			return errors.New("Reopen the clip with the updated widget and recorder before renaming.")
 		}
 	case "startRecording", "previewSchedule", "upsertSchedule":
 		if action == "startRecording" {
@@ -204,7 +202,7 @@ func (p *panel) widgetMutation(action string, req, out map[string]any) error {
 			return nil
 		}
 	}
-	_, err = p.r.backend.Request(q.Request)
+	_, err = p.ownerLibrary(q.Request)
 	if err != nil {
 		return err
 	}
@@ -243,6 +241,46 @@ func (p *panel) widgetResolveSchedule(s *recording.Schedule, refresh bool) error
 	return errors.New("choose an available station")
 }
 
+func (p *panel) cancelWidgetPreview() {
+	w := &p.widgetLib
+	w.previewNext = nil
+	if w.previewCancel != nil {
+		w.previewCancel()
+	}
+	w.previewError = ""
+	_ = p.setPreview(nil, false)
+}
+
+// Keep just the latest request while a cancelled decoder unwinds. The
+// desktop loop starts its replacement only after the worker has returned.
+func (p *panel) widgetPreviewWork(source int64, c *cutEditor, work func() error, finish func(error)) {
+	w := &p.widgetLib
+	start := func() {
+		if p.widgetSource() != source || p.ctx.Err() != nil {
+			return
+		}
+		ctx, cancel := context.WithCancel(p.ctx)
+		c.ctx, w.previewCancel = ctx, cancel
+		p.cutWork(work, func(err error) {
+			w.previewCancel = nil
+			if ctx.Err() == nil {
+				finish(err)
+			}
+			cancel()
+			next := w.previewNext
+			w.previewNext = nil
+			if next != nil && p.ctx.Err() == nil {
+				next()
+			}
+		})
+	}
+	if w.previewCancel != nil {
+		w.previewNext = start
+		return
+	}
+	start()
+}
+
 // Decode off the desktop loop. Live positions refer to absolute rewind frames,
 // saved positions to the current part. Check both before freezing the source.
 func (p *panel) widgetCut(action string, req, out map[string]any) {
@@ -267,9 +305,7 @@ func (p *panel) widgetCut(action string, req, out map[string]any) {
 		return
 	}
 	if action == "stopClipPreview" {
-		w.previewSerial++
-		w.previewError = ""
-		_ = p.setPreview(nil, false)
+		p.cancelWidgetPreview()
 		return
 	}
 	source := p.widgetSource()
@@ -340,11 +376,9 @@ func (p *panel) widgetCut(action string, req, out map[string]any) {
 			w.wave = map[string]any{"clipWaveform": reply}
 		}
 	default:
-		w.previewError = ""
-		w.previewSerial++
-		seq := w.previewSerial
+		p.cancelWidgetPreview()
 		finish = func(e error) {
-			if seq != w.previewSerial || p.widgetSource() != source {
+			if p.widgetSource() != source {
 				return
 			}
 			if e == nil {
@@ -362,8 +396,11 @@ func (p *panel) widgetCut(action string, req, out map[string]any) {
 	c := &cutEditor{ctx: p.ctx}
 	l := listener{backend: p.l.backend, clip: p.l.clip, items: p.l.items}
 	player, remote, name, folder := p.p, p.remote, p.r.current.Name, p.snapshot.Settings.Folder
-	p.cutWork(func() error {
+	work := func() error {
 		if err := c.freeze(c.ctx, player, remote, &l, name, h, a, b); err != nil {
+			return err
+		}
+		if err := c.ctx.Err(); err != nil {
 			return err
 		}
 		if action == "saveClip" {
@@ -382,5 +419,10 @@ func (p *panel) widgetCut(action string, req, out map[string]any) {
 			reply["first"], reply["last"], reply["peaks"] = seconds(a), seconds(b), peaks
 		}
 		return err
-	}, finish)
+	}
+	if action == "previewClip" || action == "previewClipEdge" {
+		p.widgetPreviewWork(source, c, work, finish)
+	} else {
+		p.cutWork(work, finish)
+	}
 }

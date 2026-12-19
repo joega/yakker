@@ -242,6 +242,26 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 	}
 	return nil
 }
+
+// Both transports must check the owner's current playhead under p.ui.
+// A GUI snapshot can predate a tray or widget action.
+func (p *panel) ownerLibrary(q recording.Request) (recording.Reply, error) {
+	if p.changing || p.r == nil || p.r.backend == nil {
+		return recording.Reply{}, errors.New("recorder unavailable")
+	}
+	switch q.Action {
+	case "metadataPreview", "metadataRestore":
+		if p.active() {
+			return recording.Reply{}, errors.New("stop listening before restoring recording metadata")
+		}
+	case "deleteRecording", "removeClip":
+		if p.active() && p.head().ID == q.ID {
+			return recording.Reply{}, errors.New("stop playback before removing this item")
+		}
+	}
+	return p.r.backend.Request(q)
+}
+
 func (p *panel) serveGUI(in io.Reader, out io.Writer, pid uint32) error {
 	dec, enc := gob.NewDecoder(in), gob.NewEncoder(out)
 	for {
@@ -251,16 +271,16 @@ func (p *panel) serveGUI(in io.Reader, out io.Writer, pid uint32) error {
 		}
 		var r guiReply
 		var err error
+		p.ui.Lock()
 		if q.Op == "library" && q.Library != nil {
-			r.Library, err = p.r.backend.Request(*q.Library)
+			r.Library, err = p.ownerLibrary(*q.Library)
 		} else {
-			p.ui.Lock()
 			err = p.guiCommand(q, pid, &r)
 			if err == nil && q.Op != "hello" && q.Op != "preview" && q.Op != "freeze" {
 				r.State = p.transportSnapshot()
 			}
-			p.ui.Unlock()
 		}
+		p.ui.Unlock()
 		if err != nil {
 			r.Error = err.Error()
 		}

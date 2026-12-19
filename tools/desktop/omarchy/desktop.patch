@@ -322,7 +322,7 @@
    property int clipsPage: 0
 +  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 +  property string editingClipId: ""
-+  property int editingClipRevision: 0
++  property var editingClipRevision: ({})
    property int revealSerial: 0
    property bool nowEditing: false
    readonly property string viewMode: settingsTabbed ? "storage" : editing ? "editor" : storageEditing ? "storage" : nowEditing ? "now" : tab
@@ -392,12 +392,12 @@
 +            enabled: root.available && !root.pending && (!savedClipRow.renaming || !!clipName.text.trim())
 +            onClicked: {
 +              if (savedClipRow.renaming) {
-+                root.submit(root.radio.send({action: "editClip", revision: root.editingClipRevision,
++                root.submit(root.radio.send({action: "editClip", revision: root.editingClipRevision.revision, token: root.editingClipRevision.token,
 +                  id: savedClipRow.rowData.id, clip: {title: clipName.text.trim()}}), "editClip")
 +                return
 +              }
 +              root.editingClipId = savedClipRow.rowData.id
-+              root.editingClipRevision = root.snapshot.revision
++              root.editingClipRevision = {revision: root.snapshot.revision, token: root.snapshot.clipVersion || ""}
 +              clipName.text = savedClipRow.rowData.title
 +              root.focusItem(clipName)
 +            }

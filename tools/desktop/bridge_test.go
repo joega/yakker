@@ -7,8 +7,10 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/joega/yakker/internal/recording"
 	"github.com/joega/yakker/tools/go-player/engine"
 )
 
@@ -94,6 +96,27 @@ func testGUITransport(t *testing.T) {
 	must(ui.restartSaved(clip.ID, true))
 	if ui.head().ID != clip.ID || !ui.l.clip {
 		t.Fatal("saved playback not attached")
+	}
+	// Bypass the child's cached checks as a stale window would.
+	for _, action := range []string{"removeClip", "deleteRecording", "metadataPreview", "metadataRestore"} {
+		_, err := ui.r.backend.Request(recording.Request{Action: action, ID: clip.ID, Revision: ui.snapshot.Revision})
+		if err == nil || !strings.HasPrefix(err.Error(), "stop ") {
+			t.Fatalf("%s bypassed owner safeguard: %v", action, err)
+		}
+	}
+	owner.ui.Lock()
+	owner.changing = true
+	owner.ui.Unlock()
+	_, err = ui.r.backend.Request(recording.Request{Action: "removeClip", ID: clip.ID, Revision: ui.snapshot.Revision})
+	if err == nil || err.Error() != "recorder unavailable" {
+		t.Fatal("handoff guard", err)
+	}
+	owner.ui.Lock()
+	owner.changing = false
+	owner.ui.Unlock()
+	must(ui.refresh())
+	if len(ui.snapshot.Clips) != 1 {
+		t.Fatal("lost playing clip")
 	}
 	must(ui.adjust("speed", "1.25"))
 	if ui.head().Speed != 1.25 {

@@ -131,8 +131,14 @@ func TestWidgetLibraryCut(t *testing.T) {
 	if err := p.l.stop(); err != nil {
 		t.Fatal(err)
 	}
-	if result := widgetLibraryRequest(t, p, "editClip", map[string]any{"revision": p.snapshot.Revision, "id": id, "clip": map[string]any{"title": "Renamed"}}); result["recordingMutationOK"] != true {
+	draft := p.snapshot.ClipVersion
+	if result := widgetLibraryRequest(t, p, "editClip", map[string]any{"token": draft, "revision": p.snapshot.Revision, "id": id, "clip": map[string]any{"title": "Renamed"}}); result["recordingMutationOK"] != true {
 		t.Fatal(result)
+	}
+	for _, token := range []string{"", draft} {
+		if result := widgetLibraryRequest(t, p, "editClip", map[string]any{"token": token, "revision": p.snapshot.Revision, "id": id, "clip": map[string]any{"title": "Stale"}}); result["recordingMutationOK"] != false {
+			t.Fatal("stale rename accepted", result)
+		}
 	}
 	if result := widgetLibraryRequest(t, p, "removeClip", map[string]any{"revision": p.snapshot.Revision, "id": id}); result["recordingMutationOK"] != true {
 		t.Fatal(result)
