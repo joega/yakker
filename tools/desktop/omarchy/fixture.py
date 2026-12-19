@@ -7,13 +7,13 @@ import sys
 assert sys.argv[1:] == ["-quickshell"]
 stations = json.loads(Path(__file__).with_name("stations.json").read_text())
 state = dict(stations=stations, station=stations[0], volume=42, muted=False, favorites=["wbz-fm"],
-             state="playing", wanted=True, bufferMinutes=30, dvr=True, bufferEnd=90, position=90,
+             state="paused", paused=True, wanted=True, bufferExpired=True, activeBufferMinutes=30, bufferMinutes=30, dvr=True, bufferEnd=90, position=90,
              recordingNotifications=True, recordingStartNotifications=False,
              recordings=dict(activeCount=1, available=True, revision=3, clipVersion="first", settings={}, recordings=[],
                              clips=[dict(id="clip-1", title="Old title", stationName="Radio", playable=True,
                                          createdAt="2026-10-10T16:04:00Z", durationSeconds=12)], schedules=[]))
 library = state["recordings"]
-expected = ["status", "editClip", "volume", "volume", "skip", "favorite", "recordingNotifications",
+expected = ["status", "editClip", "configure", "play", "volume", "volume", "skip", "favorite", "recordingNotifications",
             "recordingStartNotifications", "openDesktop"]
 for line in sys.stdin:
     command = json.loads(line)
@@ -28,6 +28,11 @@ for line in sys.stdin:
         library["clips"][0]["title"] = "New title"
         library["clipVersion"] = "second"
         state.update(recordings=library, recordingMutationSerial=command["serial"], recordingMutationOK=True)
+    elif action == "configure":
+        assert command["bufferMinutes"] == 5
+        state.update(bufferMinutes=5, paused=False, state="retrying", error="Unsupported audio · try MP3 or AAC")
+    elif action == "play":
+        state.update(state="playing", error="", bufferExpired=False)
     elif action == "volume":
         state["volume"] = command["value"]
     elif action == "skip":

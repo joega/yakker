@@ -64,12 +64,22 @@ install -m755 "$cache/appimagetool" "$tmp/appimagetool"
     test -s "squashfs-root/usr/share/icons/hicolor/scalable/apps/$id.svg"
     test -s "squashfs-root/usr/share/applications/$id.desktop"
     diff -r "$app/$widget" "squashfs-root/$widget"
-    export XDG_CONFIG_HOME="$tmp/test config"
+    export HOME="$tmp/test home"
+    export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state"
     desktop="$XDG_CONFIG_HOME/omarchy/plugins/io.github.joega.yakker-gio"
     old=${desktop%-gio}
     mkdir -p "$old"
     echo unchanged > "$old/legacy"
     cp -R "$src/io.github.joega.yakker-gio" "$desktop"
+    mkdir -p "$XDG_STATE_HOME/yakker/updates"
+    receipt="$XDG_STATE_HOME/yakker/updates/desktop-beta.json"
+    for state in '{"Active":{},"Pending":null}' '{"Pending":{},"Active":null}' '{'; do
+        echo "$state" > "$receipt"
+        if "../$name" --appimage-extract-and-run -omarchy-widget install >guard.log 2>&1; then exit 1; fi
+        grep -q 'Use the 1.11 widget' guard.log
+        diff -r "$src/io.github.joega.yakker-gio" "$desktop"
+    done
+    echo '{"Active":null,"Pending":null}' > "$receipt"
     "../$name" --appimage-extract-and-run -omarchy-widget install
     cmp "$desktop/yakker-controller" "$out/yakker-gio"
     "../$name" --appimage-extract-and-run -omarchy-widget rollback
