@@ -488,7 +488,7 @@ func (p *panel) clipEditView(g C, y int, c recording.Clip) {
 
 func (p *panel) clipRow(c recording.Clip) entry {
 	if p.confirm == c.ID {
-		return entry{c.ID, c.Title, "Remove from Library? Audio stays on disk.", "", []option{
+		return entry{id: c.ID, title: c.Title, detail: "Remove from Library? Audio stays on disk.", actions: []option{
 			{"Remove", func() {
 				p.confirm = ""
 				if p.head().ID == c.ID {
@@ -521,7 +521,7 @@ func (p *panel) clipRow(c recording.Clip) entry {
 		}})
 	}
 	actions = append(actions, option{"Remove", func() { p.confirm = c.ID }})
-	return entry{c.ID, c.Title, detail, "", actions}
+	return entry{id: c.ID, title: c.Title, detail: detail, actions: actions}
 }
 
 func (p *panel) clips(g C, y int) {
