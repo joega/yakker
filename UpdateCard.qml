@@ -182,7 +182,7 @@ Column {
     }
     BetaText {
       visible: !!root.beta?.enabled && !!root.beta.version && root.beta.installed !== root.beta.version
-      text: "Available · " + (root.beta?.version || "") + (root.beta?.installed ? " · Replaces the Desktop widget." : "")
+      text: "Available · " + (root.beta?.version || "") + (root.beta?.installed ? " · Stop playback, finish recordings and close the Desktop window first." : "")
     }
     BetaText {
       visible: !root.betaIdle && !!(root.beta?.version || root.beta?.installed)
@@ -192,7 +192,7 @@ Column {
       id: betaInstall
       hasCursor: root.virtualFocus && root.cursor === 62
       visible: !!root.beta?.enabled && !!root.beta.version && root.beta.installed !== root.beta.version
-      text: root.confirmation === "install" ? "Confirm beta install" : "Install Desktop beta"
+      text: root.confirmation === "install" ? "Confirm beta install" : root.beta?.installed ? "Update Desktop beta" : "Install Desktop beta"
       enabled: root.betaReady && root.betaIdle
       onClicked: root.confirmBeta("install")
     }

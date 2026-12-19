@@ -60,7 +60,7 @@ func betaTest(t *testing.T) *betaHarness {
 		switch url {
 		case betaURL:
 			data = jsonBytes(t, h.pin)
-		case updateRepository + "/releases/download/v2.0.0-beta.2/Yakker-2.0.0-beta.2-linux-x86_64.AppImage":
+		case updateRepository + "/releases/download/v" + h.pin.Version + "/Yakker-" + h.pin.Version + "-linux-x86_64.AppImage":
 			data = h.image
 		default:
 			t.Fatal("unexpected request", url)
@@ -282,5 +282,36 @@ func TestBetaWelcome(t *testing.T) {
 	data, err := os.ReadFile(log)
 	if err != nil || strings.Count(string(data), "Welcome to Yakker 2.0") != 1 || !strings.Contains(string(data), "monitor icon") || !strings.Contains(string(data), "middle-click Yakker and choose Roll back Desktop") {
 		t.Fatal(string(data), err)
+	}
+}
+
+func TestBetaUpgradeReturnsToStable(t *testing.T) {
+	h := betaTest(t)
+	h.run(t, true, "enable")
+	h.run(t, true, "check")
+	h.run(t, true, "install", h.pin.Version)
+	if err := h.u.writeState(welcomeFile, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{"2.0.0-beta.3", "2.0.0-beta.4"} {
+		previous := h.pin.Version
+		h.image = bytes.ReplaceAll(h.image, []byte(previous), []byte(next))
+		h.pin.Version = next
+		h.pin.Image.SHA256 = fmt.Sprintf("%x", sha256.Sum256(h.image))
+		if s := h.run(t, true, "check"); s.Version != next || s.Installed != previous || !s.InBar {
+			t.Fatal(s)
+		}
+		h.run(t, false, "install", previous)
+		h.desktop.holdError = true
+		if s := h.run(t, false, "install", next); !s.InBar || s.Installed != previous {
+			t.Fatal(s)
+		}
+		h.desktop.holdError = false
+		if s := h.run(t, true, "install", next); !s.InBar || !s.CanRollback || s.Installed != next || s.WelcomePending {
+			t.Fatal(s)
+		}
+	}
+	if s := h.run(t, true, "rollback"); s.InBar || s.CanRollback || s.Installed != "" || s.Enabled {
+		t.Fatal(s)
 	}
 }

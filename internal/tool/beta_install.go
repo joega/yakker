@@ -138,7 +138,8 @@ func (u *updater) installBeta(ctx context.Context, dest, old string, p betaPin, 
 	if err := u.desktop.Hold(ctx); err != nil {
 		return err
 	}
-	if betaRunning(dest) {
+	managed := state.Active != nil && state.Active.InBar && state.Active.Version == old && old != ""
+	if !managed && betaRunning(dest) {
 		return errors.New("Remove Desktop from the bar and quit the Desktop player before updating.")
 	}
 	parent := filepath.Dir(filepath.Dir(dest))
@@ -147,7 +148,7 @@ func (u *updater) installBeta(ctx context.Context, dest, old string, p betaPin, 
 		return err
 	}
 	defer lock.Close()
-	receipt := &betaReceipt{InBar: old == "" || (state.Active != nil && state.Active.InBar), Version: p.Version, PreviousVersion: old}
+	receipt := &betaReceipt{InBar: old == "" || managed, Version: p.Version, PreviousVersion: old}
 	if old != "" {
 		if receipt.PreviousTree, err = betaTree(dest); err != nil {
 			return errors.New("Cannot back up the existing Desktop widget.")
@@ -176,14 +177,38 @@ func (u *updater) installBeta(ctx context.Context, dest, old string, p betaPin, 
 	if err = u.desktop.Hold(ctx); err != nil {
 		return err
 	}
-	if betaRunning(dest) || !betaMatches(dest, old, receipt.PreviousTree) {
+	originalTree := receipt.PreviousTree
+	if !betaMatches(dest, old, originalTree) {
+		return errors.New("Desktop changed during download. Check again.")
+	}
+	if managed {
+		// A beta-to-beta update still rolls back to stable. Keep the original
+		// empty destination for rollback, and retain the outgoing build separately.
+		if !betaSlot.MatchString(state.Active.Slot) || state.Active.PreviousVersion != "" {
+			return errors.New("Cannot verify the original stable rollback slot.")
+		}
+		base := filepath.Join(parent, state.Active.Slot)
+		if info, e := os.Lstat(base); e != nil || !info.IsDir() || !betaMatches(filepath.Join(base, "widget"), "", "") {
+			return errors.New("Desktop rollback slot changed. No files were replaced.")
+		}
+		receipt.Slot = state.Active.Slot
+		receipt.PreviousTree, receipt.PreviousVersion = "", ""
+		// Only run the installed controller after checking its receipt and
+		// fully staging the replacement. Never stop an unmanaged installation.
+		if err := stopVerifiedDesktop(ctx, dest); err != nil {
+			return err
+		}
+	}
+	if betaRunning(dest) || !betaMatches(dest, old, originalTree) {
 		return errors.New("Desktop changed during download. Check again.")
 	}
 	slot, err := os.MkdirTemp(parent, ".yakker-desktop-")
 	if err != nil {
 		return err
 	}
-	receipt.Slot = filepath.Base(slot)
+	if !managed {
+		receipt.Slot = filepath.Base(slot)
+	}
 	next := filepath.Join(slot, "widget")
 	if err = os.Rename(dir, next); err != nil {
 		return err
@@ -219,13 +244,20 @@ func (u *updater) rollbackBeta(ctx context.Context, dest string, r *betaReceipt)
 	if err := u.desktop.Hold(ctx); err != nil {
 		return err
 	}
+	if err := stopVerifiedDesktop(ctx, dest); err != nil {
+		return err
+	}
+	return swapBeta(dest, prev, r.PreviousVersion != "")
+}
+
+func stopVerifiedDesktop(ctx context.Context, dest string) error {
 	if betaRunning(dest) {
 		if out, e := updateCommand(ctx, "omarchy-shell", betaID, "status"); e == nil && strings.Contains(out, "shellPid") {
-			return errors.New("Remove Yakker Desktop from the bar before rolling back.")
+			return errors.New("Desktop is still attached to the bar. Close any separate widget and retry.")
 		}
 		// The verified engine refuses to quit with a window or local capture open.
 		if _, err := updateCommand(ctx, filepath.Join(dest, "yakker-controller"), "-quit-background"); err != nil {
-			return errors.New("Finish captures, remove Desktop from the bar and close its window before rollback.")
+			return errors.New("Finish captures and close the Desktop window before continuing.")
 		}
 		for i := 0; i < 40 && betaRunning(dest); i++ {
 			if err := updateWait(ctx, 50*time.Millisecond); err != nil {
@@ -236,5 +268,5 @@ func (u *updater) rollbackBeta(ctx context.Context, dest string, r *betaReceipt)
 			return errors.New("Desktop is still running. Close it and retry.")
 		}
 	}
-	return swapBeta(dest, prev, r.PreviousVersion != "")
+	return nil
 }

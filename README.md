@@ -68,6 +68,19 @@ This automatic switch applies to new installations through this build.
 Existing separate installations and the [published 1.11.1 workflow](docs/releases/1.11.1.md)
 keep their manual placement.
 
+### Desktop beta updates in the development build
+
+The first time the managed Desktop player is ready, a one-time welcome explains
+the monitor button and middle-click rollback. The welcome is shared across
+monitors and does not repeat for each beta.
+
+Middle-click Yakker and choose **Check beta**. When a newer verified build is
+available, stop playback, finish recordings and close the full window. Choose
+**Update Desktop beta**, confirm the offered version and close the panel.
+The stable widget checks its own updates separately. Beta checks are manual.
+**Roll back Desktop** returns the managed bar slot to stable, even after
+multiple beta updates.
+
 ## What’s new in 1.11.0
 
 Create Opus clips from the live rewind buffer or a saved recording. Start with
