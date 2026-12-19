@@ -54,3 +54,18 @@ The exact CI AppImage passed a pinned installation and rollback with the
 a simulated future update opened the new settings page, dismissal persisted
 and changing channels kept manual checks selected. In nested Hyprland a
 Quickshell restart recovered the same ongoing recording after 12 seconds.
+
+## Public channel verification
+
+The five [RC1 release files](https://github.com/joega/yakker/releases/tag/v2.0.0-rc.1)
+matched the CI downloads by size and SHA-256, before and after publication.
+[Widget 1.11.4](https://github.com/joega/yakker/releases/tag/v1.11.4)
+remained GitHub Latest. Only the Desktop preview pin advanced.
+
+The first check briefly returned Beta 4 after promotion. GitHub's raw feed
+advertised a 300-second cache lifetime. Once refreshed, the released 1.11.4
+updater installed RC1 over the existing managed Beta 4 slot, confirmed the
+controller version and restored the original widget. Listening preferences
+matched their initial checksum after both transitions. A second test with
+the released archive in private Quickshell verified daily and welcome
+notifications, listening import, busy-player refusal and successful rollback.
