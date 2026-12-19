@@ -62,11 +62,14 @@ func (s updateSource) betaImage(ctx context.Context, pin betaPin) ([]byte, error
 }
 
 type betaState struct {
+	NextCheck       int64
+	Announced       string
 	Enabled         bool
 	Checked         betaPin
 	Active, Pending *betaReceipt
 }
 type betaStatus struct {
+	NextCheck      int64  `json:"nextCheck"`
 	WelcomePending bool   `json:"welcomePending,omitempty"`
 	Busy           bool   `json:"busy,omitempty"`
 	InBar          bool   `json:"inBar"`
@@ -103,7 +106,7 @@ func Beta(ctx context.Context, root string, args []string, input io.Reader, outp
 }
 func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reader, st *betaStatus) error {
 	if len(args) == 0 || len(args) != 1 && (args[0] != "install" || len(args) != 2) {
-		return errors.New("Use beta status, enable, disable, check, install VERSION, import or rollback.")
+		return errors.New("Use beta status, enable, disable, check, automatic, install VERSION, import or rollback.")
 	}
 	if args[0] == "welcome" {
 		// Serialize monitors and shell restarts with installation, independently
@@ -141,6 +144,7 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		st.Enabled = state.Enabled
 		if state.Enabled {
 			st.Version = state.Checked.Version
+			st.NextCheck = state.NextCheck
 		}
 		st.Installed = version
 		st.CanRollback = state.Active != nil && version != "" && version == state.Active.Version
@@ -173,6 +177,7 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		state.Enabled = args[0] == "enable"
 		if !state.Enabled {
 			state.Checked = betaPin{}
+			state.NextCheck = 0
 		}
 		return u.writeState(betaFile, state)
 	case "rollback":
@@ -186,8 +191,24 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		state.Active = nil
 		state.Enabled = false
 		state.Checked = betaPin{}
+		state.NextCheck = 0
 		st.Message = "Desktop beta rolled back. Your 1.x widget and both libraries are unchanged."
 		return u.writeState(betaFile, state)
+	}
+	if args[0] == "automatic" {
+		now := u.now()
+		if !state.Enabled || (state.NextCheck > now.Unix() && state.NextCheck <= now.Add(24*time.Hour).Unix()) {
+			return nil
+		}
+		// Persist a retry deadline before the request so a restart or outage
+		// cannot cause a new network request on every shell timer tick.
+		state.NextCheck = now.Add(time.Hour).Unix()
+		if err := u.writeState(betaFile, state); err != nil {
+			return err
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
 	}
 	if !state.Enabled {
 		return errors.New("Enable the Desktop beta first.")
@@ -206,7 +227,7 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		}
 		st.Message = "Listening settings copied. Use Desktop Support to review stations and library imports."
 		return nil
-	case "check", "install":
+	case "check", "automatic", "install":
 		if args[0] == "install" && (len(args) != 2 || args[1] != state.Checked.Version || args[1] == "") {
 			return errors.New("Check the beta version before installing.")
 		}
@@ -217,14 +238,36 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		if betaNumber(version) > betaNumber(pin.Version) || betaNumber(state.Checked.Version) > betaNumber(pin.Version) {
 			return errors.New("The channel lists an older beta. No changes made.")
 		}
-		if args[0] == "check" {
+		if args[0] != "install" {
 			state.Checked = pin
+			state.NextCheck = u.now().Add(24 * time.Hour).Unix()
+			// Manual checks already display the offer in the panel.
+			notify := args[0] == "automatic" && version != pin.Version && state.Announced != pin.Version
+			if !notify {
+				state.Announced = pin.Version
+			}
+			if err := u.writeState(betaFile, state); err != nil {
+				return err
+			}
+			if notify {
+				detail := "Open Yakker → Settings → Listening → App updates to review and confirm installation."
+				if state.Active != nil && state.Active.InBar && state.Active.Version == version {
+					detail = "Middle-click Yakker in the bar to review and confirm the update."
+				}
+				if _, err := updateCommand(ctx, "notify-send", "--app-name=Yakker", "--icon=audio-radio", "--",
+					"Yakker Desktop "+pin.Version+" is available", detail); err == nil {
+					state.Announced = pin.Version
+					if err := u.writeState(betaFile, state); err != nil {
+						return err
+					}
+				}
+			}
 			if version == pin.Version {
 				st.Message = "Desktop beta is up to date."
 			} else {
 				st.Message = "Desktop " + pin.Version + " is available."
 			}
-			return u.writeState(betaFile, state)
+			return nil
 		}
 		if pin != state.Checked {
 			return errors.New("The beta listing changed. Check again before installing.")

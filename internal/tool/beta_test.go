@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const betaTestImage = `#!/bin/sh
@@ -313,5 +314,103 @@ func TestBetaUpgradeReturnsToStable(t *testing.T) {
 	}
 	if s := h.run(t, true, "rollback"); s.InBar || s.CanRollback || s.Installed != "" || s.Enabled {
 		t.Fatal(s)
+	}
+}
+
+func TestDailyBetaChecks(t *testing.T) {
+	h := betaTest(t)
+	now := time.Unix(1800000000, 0)
+	h.u.now = func() time.Time { return now }
+	home := os.Getenv("HOME")
+	stub := filepath.Join(home, "notify-send")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho \"$@\" >> \"$HOME/notices\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	assertCounts := func(requests, notices int) {
+		t.Helper()
+		data, _ := os.ReadFile(filepath.Join(home, "notices"))
+		if len(h.requests) != requests || strings.Count(string(data), "is available") != notices {
+			t.Fatalf("requests=%v notices=%s", h.requests, data)
+		}
+		for _, url := range h.requests {
+			if url != betaURL {
+				t.Fatal("automatic download", url)
+			}
+		}
+	}
+	h.run(t, true, "automatic")
+	assertCounts(0, 0)
+	h.run(t, true, "enable")
+	if s := h.run(t, true, "automatic"); s.NextCheck != now.Add(24*time.Hour).Unix() || s.Version != h.pin.Version || s.Installed != "" {
+		t.Fatal(s)
+	}
+	now = now.Add(24*time.Hour - time.Second)
+	h.run(t, true, "automatic")
+	assertCounts(1, 1)
+	now = now.Add(time.Second)
+	h.run(t, true, "automatic")
+	assertCounts(2, 1)
+	h.pin.Version = "2.0.0-beta.3"
+	h.run(t, true, "check")
+	now = now.Add(24 * time.Hour)
+	h.run(t, true, "automatic")
+	assertCounts(4, 1)
+	now = now.Add(24 * time.Hour)
+	h.pin.Version = "invalid"
+	if s := h.run(t, false, "automatic"); s.Version != "2.0.0-beta.3" || s.NextCheck != now.Add(time.Hour).Unix() {
+		t.Fatal(s)
+	}
+	h.run(t, true, "automatic")
+	assertCounts(5, 1)
+	now = now.Add(time.Hour)
+	h.pin.Version = "2.0.0-beta.4"
+	h.run(t, true, "automatic")
+	assertCounts(6, 2)
+	h.run(t, false, "install", "2.0.0-beta.3")
+	h.run(t, true, "disable")
+	now = now.Add(48 * time.Hour)
+	h.run(t, true, "automatic")
+	assertCounts(6, 2)
+}
+
+func TestDailyBetaInstalledAndNotificationRetry(t *testing.T) {
+	h := betaTest(t)
+	now := time.Unix(1800000000, 0)
+	h.u.now = func() time.Time { return now }
+	h.run(t, true, "enable")
+	h.run(t, true, "check")
+	h.run(t, true, "install", h.pin.Version)
+	home := os.Getenv("HOME")
+	stub := filepath.Join(home, "notify-send")
+	write := func(body string) {
+		if err := os.WriteFile(stub, []byte("#!/bin/sh\n"+body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`echo "$@" >> "$HOME/notices"`)
+	now = now.Add(25 * time.Hour)
+	h.run(t, true, "automatic")
+	if _, err := os.Stat(filepath.Join(home, "notices")); !os.IsNotExist(err) {
+		t.Fatal("announced installed version")
+	}
+	h.pin.Version = "2.0.0-beta.3"
+	write("exit 1")
+	now = now.Add(25 * time.Hour)
+	if s := h.run(t, true, "automatic"); !s.InBar || s.Version != h.pin.Version || s.Installed != "2.0.0-beta.2" {
+		t.Fatal(s)
+	}
+	write(`echo "$@" >> "$HOME/notices"`)
+	now = now.Add(25 * time.Hour)
+	h.run(t, true, "automatic")
+	data, _ := os.ReadFile(filepath.Join(home, "notices"))
+	if !strings.Contains(string(data), "Middle-click") || !strings.Contains(string(data), h.pin.Version) {
+		t.Fatal(string(data))
+	}
+	h.run(t, true, "rollback")
+	n := len(h.requests)
+	now = now.Add(25 * time.Hour)
+	h.run(t, true, "automatic")
+	if len(h.requests) != n {
+		t.Fatal("checked after rollback")
 	}
 }
