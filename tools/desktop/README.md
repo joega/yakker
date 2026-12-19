@@ -6,6 +6,27 @@
 
 [Phase 8F development screenshots and Beta 3 benchmarks](../../docs/desktop/phase-8f.md)
 
+## Desktop update checks in development builds
+
+**Manual** is the default. Choose **Check now** or enable **Daily** for a
+check on the next visible frame when 24 hours have passed since the last
+attempt. The tray and background recorder do not wake up to check. Preview
+builds initially follow **Preview** (betas, RCs and stable). Final builds
+default to **Stable**. Explicit choices persist. Switching to Stable while on
+a beta waits for a newer stable version.
+
+The player requests a small channel file from GitHub. It sends no library,
+station list or user identifier. The full player shows **Update available**.
+A dot beside **Full player** indicates an update in compact mode. Dismiss
+hides that version. Choose **Releases** to download a build yourself.
+Finish recordings, quit all background processes and keep the previous
+package before replacing it. To revert, close the app and restore that copy.
+Check login recorder paths, schedules and playback after either change.
+
+The Omarchy controller leaves managed checks and rollback to the original
+widget. A directly installed companion must be replaced manually. See the
+[channel and release guide](../../packaging/README.md#desktop-release-process).
+
 ## Choose a beta build
 
 [Beta 4](../../docs/desktop/beta-4.md) opens in full view on first launch.
@@ -47,7 +68,7 @@ and [Phase 8C checks](../../docs/desktop/phase-8c.md) for release readiness.
 - Tab to the timeline. Left and Right move 30 seconds, Home seeks to the beginning of retained audio and End goes to its end. Outside the timeline the arrows still adjust volume. Focus or hover over truncated station and program names for more text.
 - During playback, the Settings, Schedule and recording detail views keep controls for pause, skipping and mute in the header. The clip editor keeps its dedicated preview controls.
 - On the **Recordings** tab, cycle **All statuses** to find live, saved, partial, failed, missing or missed recordings. A match keeps all parts of a recovered show together.
-- Open **Settings → Releases** for official downloads. Standalone installs update manually. If the Linux login recorder differs from the player, **Settings → Storage** in either client offers **Update recorder** when safe. It installs the current executable, including after a rollback. Check scheduled captures first.
+- Beta 4 has **Settings → Releases**. In Phase 8H builds choose **Settings → Updates** at the top to check GitHub or open Releases. Standalone installs update manually. If the Linux login recorder differs from the player, **Settings → Storage** in either client offers **Update recorder** when safe. It installs the current executable, including after a rollback. Check scheduled captures first.
 
 ## Engine and platform notes
 
