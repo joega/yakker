@@ -106,7 +106,7 @@ window and keep listening from the bar.
 Finish recordings, stop playback and close the full player. Use **Check now →
 Update and restart** to get the original widget to **1.11.4** first. Reopen
 **App updates**, choose **Check Desktop → Update Desktop** and confirm RC1.
-Your existing opt-in carries over. Widgets through 1.11.3 only see RC1.
+Your existing opt-in carries over. The last Desktop release available through 1.11.3 is Beta 4.
 
 **Starting with the original widget?** Open **Settings → Listening → App updates**.
 Update the widget to 1.11.4, then choose **Enable checks → Check Desktop →
