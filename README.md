@@ -18,7 +18,7 @@ playback and rewind with the desktop window.
 
 [Yakker 2.0 Beta 2](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.2)
 includes its own audio engine. You don't need to install mpv or FFmpeg.
-The [Omarchy widget 1.11.2](https://github.com/joega/yakker/releases/tag/v1.11.2)
+The [Omarchy widget 1.11.3](https://github.com/joega/yakker/releases/tag/v1.11.3)
 remains the stable release.
 
 | Platform | Download | Start listening |
@@ -88,13 +88,19 @@ with the familiar 1.11 popup, station artwork, library and schedules. The
 widget and the full desktop window share one Go player. You can close the
 window and keep listening from the bar.
 
+**Already using Beta 2 in the original bar slot?** Middle-click Yakker, then
+choose **Check now → Update and restart** to get 1.11.3. Your beta selection
+carries forward. The widget checks for new betas daily while opted in and
+notifies you once per new release. Review the offer and confirm installation
+before the AppImage downloads. **Disable beta** stops beta checks.
+
 **Already using the stable widget?** Open **Settings → Listening → App updates**.
-Choose **Check now** and **Update and restart** to get 1.11.2. Return to
+Choose **Check now** and **Update and restart** to get 1.11.3. Return to
 **App updates** and choose **Enable beta → Check beta → Install Desktop beta**.
 Confirm and optionally copy your listening settings. Close the panel to switch
 the same icon to Desktop. **Middle-click Yakker** to reopen stable settings
 and roll back. Existing separate installs keep their manual placement.
-See [migration and rollback](docs/releases/1.11.2.md). The beta stays off by default.
+See [migration and rollback](docs/releases/1.11.3.md). The beta stays off by default.
 
 **Install directly from the AppImage.** Finish recordings and quit any older Desktop
 build. From the download folder, run the following commands.

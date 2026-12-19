@@ -45,13 +45,19 @@ and its Linux terminal tools.
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## Desktop beta channel in 1.11.2
+## Desktop beta channel in 1.11.3
+
+**Already using Beta 2 in the original bar slot?** Middle-click Yakker, then
+choose **Check now → Update and restart** to get 1.11.3. Your beta selection
+carries forward. The widget checks for new betas daily while opted in and
+notifies you once per new release. Review the offer and confirm installation
+before the AppImage downloads. **Disable beta** stops beta checks.
 
 On Linux x86-64, open **Settings → Listening → App updates**. Update to
-1.11.2, then choose **Enable beta → Check beta → Install Desktop beta**.
+1.11.3, then choose **Enable beta → Check beta → Install Desktop beta**.
 Confirm and optionally copy your listening settings. Close the panel to
 switch the current icon to Desktop. Middle-click for stable settings and
-rollback. See the [installation, migration and rollback guide](releases/1.11.2.md)
+rollback. See the [installation, migration and rollback guide](releases/1.11.3.md)
 for existing separate installations and recording safeguards.
 
 ## Widget highlights in 1.11.0
@@ -146,8 +152,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.11.2-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.11.2-linux-amd64.tar.gz
+sha256sum -c yakker-1.11.3-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.11.3-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -158,7 +164,7 @@ ARM64 is cross-built; playback on physical ARM64 hardware remains unverified.
 ### From source
 
 ```sh
-git clone --branch v1.11.2 https://github.com/joega/yakker.git
+git clone --branch v1.11.3 https://github.com/joega/yakker.git
 cd yakker
 make build
 ./yakker install
