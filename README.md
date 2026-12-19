@@ -61,7 +61,7 @@ If you're already listening, choosing another station switches immediately.
 Drag the waveform to revisit a moment, skip 30 seconds at a time, or choose
 **Go live** to catch up. The player below is 9 seconds behind the broadcast.
 
-![Compact player with a 29-second buffer and the playhead 9 seconds behind live](docs/desktop/compact.png)
+![Compact player with a 55-second buffer and the playhead 9 seconds behind live](docs/desktop/compact.png)
 
 Use **Ctrl+E** to switch between the full player and compact view.
 Mark favorite stations with the heart, or filter by sport, news, city or country.

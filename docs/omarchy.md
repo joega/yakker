@@ -47,9 +47,10 @@ Sports and News stations; Yakker follows your active Omarchy theme._
 
 ## Desktop beta channel in 1.11.3
 
-**Already using Beta 2 in the original bar slot?** Middle-click Yakker, then
-choose **Check now → Update and restart** to get 1.11.3. Your beta selection
-carries forward. The widget checks for new betas daily while opted in and
+**Already using Beta 2 in the original bar slot?** Middle-click Yakker.
+If you still have 1.11.2, choose **Check now → Update and restart** to get
+1.11.3. Finish recordings, stop playback and close the full player. Choose
+**Check beta → Update Desktop beta** and confirm Beta 3. The widget checks for new betas daily while opted in and
 notifies you once per new release. Review the offer and confirm installation
 before the AppImage downloads. **Disable beta** stops beta checks.
 
