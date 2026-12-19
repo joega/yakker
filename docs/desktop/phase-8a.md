@@ -51,6 +51,8 @@ The first three deserve immediate attention because users can lose metadata or u
 
 ## Verification
 
+The merge commit passed [Linux checks](https://github.com/joega/yakker/actions/runs/50420221861) on Go 1.26 and 1.27, [full and compact native UI checks](https://github.com/joega/yakker/actions/runs/50420222051), and [Windows x64, Intel Mac and Apple Silicon builds and tests](https://github.com/joega/yakker/actions/runs/50420221835). Linux included legacy upgrade and rollback, recording recovery, and background capture across restarts. The later documentation and opt-in audit fixtures did not change shipping code or rerun CI.
+
 - The shipped 1.11.3 AMD64 widget and public Beta 2 passed the opt-in check, manual confirmation, listening preference copy, bar switch, simulated playback hold and rollback in a disposable Quickshell session. The test used a temporary notification receiver and simulated shell eligibility responses.
 - The root `make check`, staged engine build and race tests, staged Gio vet and race tests, and [platform checks](../../tools/desktop/check-platforms.sh) passed. Staging matters because the engine CLI embeds generated credits and station data. Cross-compilation checks alone do not exercise native devices.
 - Both Omarchy staging tests passed. A fresh AppImage build passed extraction, direct install, rollback, reinstall and launcher checks. A private Quickshell smoke test loaded 37 stations through the real controller. The published AMD64 and ARM64 archives and Beta 2 AppImage matched the size and SHA-256 in both preserved pins using local release copies.
