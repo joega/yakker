@@ -129,7 +129,12 @@ func (p *panel) field(g C, e *widget.Editor, x, y, w int, hint string) {
 	if g.Focused(e) {
 		box(g, x+6, y+36, w-12, 2, 1, p.accent)
 	}
-	at(g, x+11, y, w-22, 38, func(g C) {
+	inset := 11
+	if e == &p.search {
+		p.icon(g, x+10, y+9, 20, p.sub, icons.ActionSearch)
+		inset = 37
+	}
+	at(g, x+inset, y, w-inset-11, 38, func(g C) {
 		if p.fonts.faces != nil {
 			// Consume pending IME edits before choosing a shaper for this frame.
 			for {
