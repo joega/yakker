@@ -276,8 +276,21 @@ func (p *panel) settingsView(g C) {
 	w := width(g)
 	p.icon(g, 24, 23, 24, p.accent, icons.ActionSettings)
 	p.label(g, 58, 14, 110, 42, 23, p.fg, true, "Settings")
-	p.hit(g, "releases", "Yakker "+desktopVersion+" updates", 170, 18, min(264, w-294), 34, 8, p.showUpdates, func(g C) {
-		p.label(g, 10, 0, width(g)-20, 34, 13, p.sub, false, "Yakker "+desktopVersion+"  ·  Updates")
+	p.hit(g, "releases", "Yakker "+desktopVersion+" updates", 170, 18, 144, 34, 9, p.showUpdates, func(g C) {
+		c := p.fg
+		if f.page == "Updates" {
+			c = p.accent
+			box(g, 0, 0, width(g), 34, 9, blend(p.bg, p.accent, 14))
+		} else if !p.buttons["releases"].Hovered() {
+			box(g, 0, 0, width(g), 34, 9, p.surface)
+		}
+		p.icon(g, 12, 8, 18, p.accent, icons.ActionUpdate)
+		p.label(g, 38, 0, 80, 34, 14, c, true, "Updates")
+		if p.releases.alert() {
+			box(g, 121, 13, 8, 8, 4, p.accent)
+		} else {
+			p.icon(g, 116, 8, 18, c, icons.NavigationChevronRight)
+		}
 	})
 	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = ""; p.confirm = "" })
 	type tab struct {
@@ -322,7 +335,7 @@ func (p *panel) settingsView(g C) {
 	}
 	switch f.page {
 	case "Updates":
-		p.updateView(g)
+		p.updateView(g, section)
 	case "Support":
 		p.supportView(g)
 	case "Listening":
