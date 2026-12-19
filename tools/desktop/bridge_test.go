@@ -68,6 +68,7 @@ func testGUITransport(t *testing.T) {
 	// Store a live mark in the owner, then replace the entire window.
 	must(ui.seek(.75))
 	must(ui.liveAction("markLive", 0))
+	must(ui.renameLive(1, "First play"))
 	if len(ui.liveMarks()) != 1 || ui.liveMarks()[0].Frame != 9*sampleRate {
 		t.Fatal("missing live mark")
 	}
@@ -88,6 +89,9 @@ func testGUITransport(t *testing.T) {
 	defer detach()
 	if _, after, _ := ui.stats(); after != pos || !ui.paused || !ui.muted || ui.volume != 32 {
 		t.Fatal("lost transport state")
+	}
+	if len(ui.liveMarks()) != 1 || ui.liveMarks()[0].Name != "First play" {
+		t.Fatal("lost live bookmark name")
 	}
 	must(ui.liveAction("jumpLive", 0))
 	if _, at, _ := ui.stats(); at != 9*sampleRate || ui.paused {

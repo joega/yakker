@@ -6,7 +6,8 @@ log=${1:?expected verbose desktop test log}
 for test in TestLiveReplayAtHeardPosition TestLiveMarksExpireOutOfOrder \
     TestLiveMarksLimitAndExpiryNotice TestLiveRowsReleaseExpiredButtons \
     TestLiveKeyboardActions TestLiveControlsAtMinimumSize \
-    TestQuickSaveHeardAudio TestQuickSaveTemporaryHistoryAndFailures; do
+    TestQuickSaveHeardAudio TestQuickSaveTemporaryHistoryAndFailures \
+    TestRetroFromBookmark TestQuickSaveRangeAndAll; do
     grep -q "^--- PASS: $test " "$log" || {
         echo "Missing live control test pass: $test" >&2
         exit 1
