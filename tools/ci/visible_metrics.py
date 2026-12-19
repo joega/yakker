@@ -13,6 +13,8 @@ class Counters(NamedTuple):
     rss: int
     cpu: float
     private: int
+    cycles: int = 0
+    kernel: float = 0
 
 
 if sys.platform == "win32":
@@ -63,7 +65,13 @@ if sys.platform == "win32":
                 raise c.WinError(c.get_last_error())
             if not kernel.GetProcessTimes(handle, *(c.byref(t) for t in times)):
                 raise c.WinError(c.get_last_error())
-            return Counters(mem.working_set, (times[2].value + times[3].value) / 1e7, mem.private)
+            # Process times on Windows are quantized. Compare cycle rates
+            # on the same VM as a second signal, never as elapsed seconds.
+            cycles = c.c_uint64()
+            if not kernel.QueryProcessCycleTime(handle, c.byref(cycles)):
+                raise c.WinError(c.get_last_error())
+            return Counters(mem.working_set, (times[2].value + times[3].value) / 1e7,
+                            mem.private, cycles.value, times[2].value / 1e7)
         finally:
             kernel.CloseHandle(handle)
 
@@ -121,6 +129,12 @@ def summarize(rows):
         cpu = sum(rows[-1][i].cpu - rows[0][i].cpu for i in indices)
         result[name] = {"rss_mib": round(rss / 2**20, 2),
                         "cpu_pct_one_core": round(100 * cpu / duration, 2)}
+        if rows[0][1].cycles:
+            cycles = sum(rows[-1][i].cycles - rows[0][i].cycles for i in indices)
+            kernel_cpu = sum(rows[-1][i].kernel - rows[0][i].kernel for i in indices)
+            result[name].update(mcycles_per_second=round(cycles / duration / 1e6, 3),
+                                kernel_pct=round(100 * kernel_cpu / duration, 3),
+                                user_pct=round(100 * (cpu - kernel_cpu) / duration, 3))
         if sys.platform in ("win32", "darwin"):
             key = "private_mib" if sys.platform == "win32" else "phys_footprint_mib"
             private = median(sum(row[i].private for i in indices) for row in rows)

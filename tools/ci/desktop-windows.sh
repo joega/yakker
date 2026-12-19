@@ -121,6 +121,30 @@ if [[ $graphics == ready ]]; then
     python tools/ci/desktop-smoke.py build/native-ci/unpacked/Yakker.exe "${baseline[@]}" | tee "$out/logs/playback.txt"
     if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
         python tools/ci/compare-visible.py "$out/logs/playback.txt"
+
+        # Keep the distributable and its staged tree pristine. These sibling
+        # directories preserve each module's own relative replacements.
+        for role in baseline candidate; do
+            src=$stage
+            if [[ $role == baseline ]]; then src=$root/build/baseline-2.0/build/native-desktop; fi
+            probe=$(mktemp -d "$(dirname "$src")/cpu.XXXXXX")
+            cp -R "$src/." "$probe/"
+            cp tools/ci/testdata/benchmark_windows.go "$probe/benchmark.go"
+            cp tools/desktop/live_performance_test.go "$probe/"
+            mkdir -p "$out/cpu/$role"
+            (
+                cd "$probe"
+                go build -trimpath -buildvcs=false -tags "$tags" \
+                    -ldflags="-s -w -H=windowsgui -X gioui.org/app.ID=io.github.joega.Yakker" \
+                    -o "$out/cpu/$role/Yakker.exe" .
+                go test -tags "$tags" -run '^$' -bench '^BenchmarkLiveLayout$' \
+                    -cpu 1 -count 4 -benchtime 350ms . | tee "$out/logs/layout-$role.txt"
+                grep -q '^BenchmarkLiveLayout/ExpandedCaption' "$out/logs/layout-$role.txt"
+            )
+        done
+        python tools/ci/desktop-smoke.py --windows-profile "$out/cpu/candidate/Yakker.exe" \
+            "$out/cpu/baseline/Yakker.exe" | tee "$out/logs/windows-profile.txt"
+        python tools/ci/compare-visible.py "$out/logs/windows-profile.txt" --windows-profile
     fi
 else
     if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then

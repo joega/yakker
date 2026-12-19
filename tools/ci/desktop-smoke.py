@@ -16,7 +16,8 @@ import time
 if os.getenv("YAKKER_MEASURE_VISIBLE") == "1":
     os.environ["YAKKER_BENCH_LONG"] = "1"
 long_run = os.getenv("YAKKER_BENCH_LONG") == "1"
-timeout = 150 if long_run else 75
+profile = sys.argv[1:2] == ["--windows-profile"]
+timeout = 190 if profile else 150 if long_run else 75
 audio = (Path(__file__).parent / "tone.mp3").read_bytes()
 
 
@@ -57,6 +58,8 @@ def run(exe, url, data, build, trial):
     rows = []
     metrics = {"build": build, "trial": trial}
     names = ("idle", "compact", "expanded")
+    if profile:
+        names += ("rewound",)
     gui = None
     next_sample = deadline
     try:
@@ -94,6 +97,13 @@ def run(exe, url, data, build, trial):
                     summary = summarize(rows)
                     if long_run and summary["seconds"] < (16 if index == 0 else 26):
                         raise RuntimeError("incomplete steady CPU measurement")
+                    if profile:
+                        ui, elapsed, lag = map(int, re.search(
+                            r"ui=(\d+) elapsed_ms=(\d+) lag_ms=(-?\d+)", line).groups())
+                        if ui < 1 or elapsed <= 0 or (index in (1, 2) and abs(lag) > 2000) or (
+                                index == 3 and not 14000 <= lag <= 22000):
+                            raise RuntimeError(f"invalid presentation or delay: {line}")
+                        summary.update(ui_frames=ui, ui_fps=round(ui * 1000 / elapsed, 3), lag_ms=lag)
                     metrics[names[index]] = dict(summary, rendered=rendered[-1])
             else:
                 continue
@@ -112,7 +122,9 @@ def run(exe, url, data, build, trial):
         raise subprocess.CalledProcessError(process.returncode, process.args)
     if len(rendered) != len(names):
         raise SystemExit("Gio did not complete the idle, playback and expanded phases")
-    _, live, expanded = rendered
+    _, live, expanded = rendered[:3]
+    if profile and rendered[3] - expanded < 30*48000:
+        raise RuntimeError("delayed playback stalled")
     if long_run and ("submitted_ms" not in metrics or min(live, expanded-live) < 30*48000):
         raise SystemExit("missing first frame or stalled long playback")
     if live < 4*48000 or expanded <= live:
@@ -121,6 +133,10 @@ def run(exe, url, data, build, trial):
         print("VISIBLE", json.dumps(metrics), flush=True)
 
 
+if profile:
+    if not long_run or len(sys.argv) != 4:
+        raise SystemExit("Windows profiling requires a long run and two diagnostic builds")
+    del sys.argv[1]
 if len(sys.argv) not in (2, 3):
     raise SystemExit("usage: desktop-smoke.py CANDIDATE [BASELINE]")
 candidate = Path(sys.argv[1]).resolve()
@@ -130,6 +146,8 @@ runs = [("candidate" if long_run else None, candidate)]
 if len(sys.argv) == 3:
     # ABBA balances drift during the run. Start each process with fresh settings.
     pair = [("baseline", Path(sys.argv[2]).resolve()), ("candidate", candidate)]
+    if profile:
+        pair.reverse()  # BAAB balances the packaged ABBA run.
     runs = pair + pair[::-1]
     if not long_run:
         runs += pair[::-1] + pair
