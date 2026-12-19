@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/joega/yakker/internal/recording"
 )
 
 const packageRoot = "https://github.com/joega/yakker/releases/download/v"
@@ -28,8 +30,8 @@ type updatePackage struct {
 	size                  int64
 }
 type updateResult struct {
-	path      string
-	installed bool
+	path, current, oldDigest string
+	installed                bool
 }
 
 func packageName(version, platform, arch string) string {
@@ -247,15 +249,28 @@ func obtainUpdate(ctx context.Context, version string, preview, install bool) (u
 	if !install {
 		return updateResult{path: path}, nil
 	}
-	defer os.RemoveAll(filepath.Dir(path))
 	digest, err := publishedDigest(ctx, packageRoot, desktopVersion, packageName(desktopVersion, "linux", "amd64"))
-	if err != nil {
-		return updateResult{}, err
-	}
-	if ctx.Err() != nil {
+	if err != nil || ctx.Err() != nil {
+		os.Remove(path)
+		os.Remove(filepath.Dir(path))
 		return updateResult{}, errFetchUpdate
 	}
-	backup, err := replaceImage(current, path, digest)
+	return updateResult{path: path, current: current, oldDigest: digest}, nil
+}
+
+// Run on the UI thread after all network work. A manual, scheduled or
+// recovery recording may have started while the package was in transit.
+func (r updateResult) install(backend recording.Backend) (updateResult, error) {
+	defer os.Remove(filepath.Dir(r.path))
+	defer os.Remove(r.path)
+	if backend == nil {
+		return updateResult{}, errors.New("Recorder unavailable. Try again later.")
+	}
+	if _, err := backend.Request(recording.Request{Action: "reserveHandoff"}); err != nil {
+		return updateResult{}, err
+	}
+	defer backend.Request(recording.Request{Action: "releaseHandoff"})
+	backup, err := replaceImage(r.current, r.path, r.oldDigest)
 	if err != nil {
 		return updateResult{}, errors.New("Cannot replace this AppImage. Use Download.")
 	}
