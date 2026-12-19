@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import selectors
+from statistics import median
 import subprocess as sp
 import threading
 import time
@@ -20,9 +21,15 @@ parser.add_argument("--drop", type=int, default=900)
 parser.add_argument("--history", choices=("disk", "memory"),
                     help="check RC4 storage and exercise the oldest retained audio")
 parser.add_argument("--split", action="store_true", help="close and restore a disposable Linux GUI")
+parser.add_argument("--owner-window", nargs=2, type=int, metavar=("START", "END"),
+                    help="sample the owner alone between elapsed seconds while the split GUI is closed")
 parser.add_argument("--live-only", action="store_true",
                     help="measure live-only playback and exercise temporary rewind near the end")
 args = parser.parse_args()
+if args.owner_window:
+    first, stop = args.owner_window
+    if not args.split or first < 16 or stop - first < 20 or stop > args.seconds - 12:
+        parser.error("--owner-window needs --split and at least 20 seconds from 16 to duration minus 12")
 if args.history:
     assert not args.live_only
     os.environ["YAKKER_REWIND"] = args.history
@@ -126,6 +133,7 @@ def monitor(player):
         pause_at = args.seconds-55
         next_check = args.seconds-35
     hidden = False
+    owner_samples = []
     with selectors.DefaultSelector() as ready:
         ready.register(player.stdout, selectors.EVENT_READ)
         while True:
@@ -143,8 +151,13 @@ def monitor(player):
                 rss += child_rss
                 pss += child_pss
                 ticks += child_ticks
-            ticks += gui_ticks
             elapsed = now-start
+            # Exclude both GUI lifetimes, including the first GUI's exit cost.
+            if args.owner_window and first <= elapsed < stop:
+                if not hidden or gui is not None or child_pid(player.pid):
+                    raise RuntimeError("GUI active inside the owner-only measurement window")
+                owner_samples.append((now, ticks, rss, pss, rendered))
+            ticks += gui_ticks
             peak = max(peak, rss)
             assert 0 <= end-cursor <= 1800.01
             assert player.poll() is None
@@ -220,6 +233,16 @@ def monitor(player):
                     cpu=round(100*(ticks-cpu)/max(elapsed, .01), 2), connections=len(connections))
             if elapsed >= args.seconds:
                 break
+    if args.owner_window:
+        if len(owner_samples) < 2:
+            raise RuntimeError("insufficient owner-only samples")
+        ts, cs, rs, ps, fs = zip(*owner_samples)
+        duration = ts[-1] - ts[0]
+        if duration < stop - first - 12:
+            raise RuntimeError("owner-only samples did not cover the requested window")
+        log(hidden_samples=len(ts), duration=round(duration, 3),
+            cpu=round(100 * (cs[-1] - cs[0]) / duration, 2), rss=round(median(rs), 2),
+            pss=round(median(ps), 2), rendered=round(fs[-1] - fs[0], 3))
     assert checks and not pending and not hidden and not verify_live
     listening = elapsed - (20 if args.live_only else 0)
     assert played >= .94*listening-5 and received >= .94*elapsed-5
