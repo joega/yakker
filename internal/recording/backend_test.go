@@ -183,7 +183,7 @@ func TestBufferedStorageLimits(t *testing.T) {
 // Reopen copies of both on-disk indexes taken before the encoder finishes.
 // The recovered file covers only the first three seconds of the prefix.
 func TestRewindBookmarksSurviveOwnerCrash(t *testing.T) {
-	cfg := Config{Backend: &testBackend{}, DataDir: t.TempDir(), DefaultFolder: t.TempDir(), PollInterval: time.Hour}
+	cfg := Config{Backend: &testBackend{}, DataDir: filepath.Join(t.TempDir(), "data"), DefaultFolder: t.TempDir(), PollInterval: time.Hour}
 	m, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +205,16 @@ func TestRewindBookmarksSurviveOwnerCrash(t *testing.T) {
 	if err = m.AddClip(Clip{Title: "Other", Path: path, DurationSeconds: 1}); err != nil {
 		t.Fatal(err)
 	}
-	cfg.DataDir = t.TempDir()
+	// Create the recovery directory through the recorder so it has a
+	// private ACL even if the Windows runner's temp directory does not.
+	cfg.DataDir = filepath.Join(t.TempDir(), "recovered")
+	lock, err := lockFile(cfg.DataDir, "recordings.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = lock.Close(); err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"recordings.json", libraryFilename} {
 		data, e := os.ReadFile(m.libraryPath(name))
 		if e != nil {
@@ -235,7 +244,7 @@ func TestRewindBookmarksSurviveOwnerCrash(t *testing.T) {
 }
 
 func TestRewindBookmarkWriteFailureDoesNotStartCapture(t *testing.T) {
-	m, err := Open(Config{Backend: &testBackend{}, DataDir: t.TempDir(), DefaultFolder: t.TempDir(), PollInterval: time.Hour})
+	m, err := Open(Config{Backend: &testBackend{}, DataDir: filepath.Join(t.TempDir(), "data"), DefaultFolder: t.TempDir(), PollInterval: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
