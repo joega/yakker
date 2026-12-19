@@ -133,3 +133,54 @@ func TestWidgetPreferences(t *testing.T) {
 		t.Fatal("stale catalog")
 	}
 }
+
+func TestWidgetLiveActions(t *testing.T) {
+	p := testPanel(t)
+	e, err := engine.New(90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.p, p.halt, p.bufferMinutes = e, e.Close, 5
+	if err = e.Append(make([]int16, 70*sampleRate*2)); err != nil {
+		t.Fatal(err)
+	}
+	source := float64(p.widgetSource())
+	send := func(action string, value any, fail bool) map[string]any {
+		t.Helper()
+		out := map[string]any{}
+		err := p.widgetAction(map[string]any{"action": action, "value": value, "source": source}, out)
+		if err != nil || (out["liveError"] != nil) != fail {
+			t.Fatalf("%s: %v %v", action, out, err)
+		}
+		p.widgetState(out)
+		return out
+	}
+	send("seek", float64(67), false)
+	send("markLive", nil, false)
+	m := p.liveMarks()
+	if len(m) != 1 || m[0].Frame != 67*sampleRate {
+		t.Fatal(m)
+	}
+	id := float64(m[0].ID)
+	send("jumpLive", nil, true)
+	send("removeLive", id+.5, true)
+	send("replay", float64(15), true)
+	for _, n := range []float64{10, 30, 60} {
+		send("jumpLive", float64(0), false)
+		if got := send("replay", n, false)["position"]; got != 67-n {
+			t.Fatalf("replay %v: %v", n, got)
+		}
+	}
+	if got := send("jumpLive", id, false)["position"]; got != float64(67) {
+		t.Fatal(got)
+	}
+	p.generation++
+	for _, a := range []string{"replay", "quickSave", "markLive", "jumpLive", "removeLive"} {
+		send(a, id, true)
+	}
+	source = float64(p.widgetSource())
+	if got := send("removeLive", id, false)["liveMarks"]; got != nil {
+		t.Fatal(got)
+	}
+	send("jumpLive", id, true)
+}

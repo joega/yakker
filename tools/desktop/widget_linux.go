@@ -30,6 +30,10 @@ var widgetCatalog = func() map[string]map[string]any {
 
 func (p *panel) widgetState(out map[string]any) {
 	out["version"] = desktopVersion
+	out["quickBusy"], out["quickSerial"] = p.quick.Busy, p.quick.Serial
+	if p.quick.Serial != 0 {
+		out["quickMessage"], out["quickFailed"] = p.quick.Message, p.quick.Failed
+	}
 	stations := make([]map[string]any, 0, len(p.r.stations))
 	favorites := []string{}
 	for _, s := range p.r.stations {
@@ -60,6 +64,17 @@ func (p *panel) widgetState(out map[string]any) {
 	} else if p.active() {
 		end, pos, _ := p.stats()
 		size := p.available(end)
+		if marks := p.liveMarks(); len(marks) > 0 {
+			type marker struct {
+				ID       int64   `json:"id"`
+				Position float64 `json:"position"`
+			}
+			list := make([]marker, len(marks))
+			for i, mark := range marks {
+				list[i] = marker{mark.ID, seconds(mark.Frame)}
+			}
+			out["liveMarks"] = list
+		}
 		out["activeBufferMinutes"], out["bufferExpired"] = max(0, p.bufferMinutes), p.historyExpired()
 		out["position"], out["bufferStart"], out["bufferEnd"] = seconds(pos), seconds(end-size), seconds(end)
 		out["temporaryBuffer"], out["dvr"] = p.bufferMinutes < 0 && !p.liveOnly, !p.liveOnly && size > 0
@@ -104,6 +119,25 @@ func (p *panel) widgetAction(req, out map[string]any) error {
 	switch action {
 	case "status":
 		return nil
+	case "replay", "quickSave", "markLive", "jumpLive", "removeLive":
+		// Bind all live actions to the same source token as the clip editor.
+		// A stale popup must never save or seek the next station.
+		if source := p.widgetSource(); source == 0 || float64(source) != widgetNumber(req, "source") || h.ID != "" {
+			out["liveError"] = "Live audio changed. Try again."
+			return nil
+		}
+		if action == "jumpLive" || action == "removeLive" || action == "replay" {
+			n, ok := req["value"].(float64)
+			if !ok || n < 0 || n > 1<<53-1 || math.Trunc(n) != n || (n == 0 && action == "removeLive") {
+				out["liveError"] = "Invalid live playback request"
+				return nil
+			}
+		}
+		if err := p.liveAction(action, int64(value)); err != nil {
+			out["liveError"] = err.Error()
+		} else if action != "quickSave" {
+			out["liveMessage"] = p.status
+		}
 	case "openDesktop":
 		if p.hidden && !p.quitting {
 			p.hidden = false
