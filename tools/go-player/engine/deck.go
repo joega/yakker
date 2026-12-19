@@ -53,6 +53,12 @@ type Deck struct {
 
 // Play prepares the initial file before replacing the previous queue.
 func (d *Deck) Play(parts []Part, start int64, speed float64, paused bool) error {
+	return d.PlayChecked(parts, start, speed, paused, nil)
+}
+
+// PlayChecked runs check after opening and seeking the first file, before
+// making any audio available to Render. Failure leaves the old queue intact.
+func (d *Deck) PlayChecked(parts []Part, start int64, speed float64, paused bool, check func(Playhead) error) error {
 	if len(parts) == 0 {
 		return errors.New("no playable parts")
 	}
@@ -60,13 +66,20 @@ func (d *Deck) Play(parts []Part, start int64, speed float64, paused bool) error
 	if err != nil {
 		return err
 	}
+	head := Playhead{ID: parts[0].ID, Frame: start, Length: parts[0].Frames, Speed: speed, Paused: paused}
+	if check != nil {
+		if err := check(head); err != nil {
+			file.Close()
+			return err
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	q := &queue{cancel: cancel, done: make(chan struct{}), blocks: make(chan audioBlock, 50)}
 	go q.fill(ctx, parts, file, tempo, speed)
 	d.mu.Lock()
 	old := d.queue
 	d.queue = q
-	d.head = Playhead{ID: parts[0].ID, Frame: start, Length: parts[0].Frames, Speed: speed, Paused: paused}
+	d.head = head
 	d.mu.Unlock()
 	old.close()
 	return nil

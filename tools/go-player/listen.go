@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/joega/yakker/internal/recording"
@@ -18,6 +19,7 @@ import (
 type listener struct {
 	preview       previewLoop
 	deck          engine.Deck
+	pathMu        sync.RWMutex
 	backend       recording.Backend
 	items         []recording.Recording
 	clip          bool
@@ -95,7 +97,10 @@ func (l *listener) progressDue(h engine.Playhead, force bool) bool {
 }
 func (l *listener) flushProgress(backend recording.Backend, h engine.Playhead, force bool) error {
 	for len(l.pending) > 0 {
-		if err := saveProgress(backend, l.pending[0], 0, true); err != nil {
+		// The recorder protocol returns plain error text. Only the exact
+		// missing-recording response is permanent. Keep all other failures
+		// queued, including a temporarily unavailable or closing manager.
+		if err := saveProgress(backend, l.pending[0], 0, true); err != nil && err.Error() != "recording not found" {
 			return err
 		}
 		l.pending = l.pending[1:]
@@ -192,7 +197,17 @@ func selectedParts(rows []recording.Recording, id string, restart bool) ([]recor
 	return append([]recording.Recording{target}, recording.PlayablePartsAfter(rows, target.ID)...), start, nil
 }
 
+// replaceBackend waits for in-flight read-ahead lookups. Later parts
+// resolve against the new owner, even if the queue predates the handoff.
+func (l *listener) replaceBackend(next recording.Backend) {
+	l.pathMu.Lock()
+	defer l.pathMu.Unlock()
+	l.backend = next
+}
+
 func (l *listener) path(id string, clip bool) (string, error) {
+	l.pathMu.RLock()
+	defer l.pathMu.RUnlock()
 	if clip {
 		reply, err := l.backend.Request(recording.Request{Action: "clipPath", ID: id})
 		return reply.Clip.Path, err
@@ -206,11 +221,25 @@ func (l *listener) load(items []recording.Recording, start int64, speed float64,
 	for i, r := range items {
 		parts[i] = engine.Part{ID: r.ID, Frames: frames(r.DurationSeconds), Path: func() (string, error) { return l.path(r.ID, clip) }}
 	}
-	if err := l.deck.Play(parts, start, speed, paused); err != nil {
+	// A rejected initial checkpoint must not replace a running queue or
+	// leave a read-ahead worker behind when the output hasn't started.
+	check := func(h engine.Playhead) error {
+		if clip {
+			return nil
+		}
+		if err := saveProgress(l.backend, h.ID, h.Frame, false); err != nil {
+			return err
+		}
+		l.last, l.saved = h, time.Now()
+		return nil
+	}
+	if err := l.deck.PlayChecked(parts, start, speed, paused, check); err != nil {
 		return err
 	}
 	l.items, l.clip = items, clip
-	l.last = engine.Playhead{}
+	if clip {
+		l.last = engine.Playhead{}
+	}
 	return nil
 }
 
@@ -230,7 +259,7 @@ func (l *listener) change(fn func(engine.Playhead) error) error {
 		l.deck.Pause(before.Paused)
 		return err
 	}
-	return l.checkpoint(true)
+	return nil
 }
 
 func (l *listener) play(id string, restart, clip bool) error {
