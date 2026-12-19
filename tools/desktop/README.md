@@ -8,10 +8,10 @@
 
 ## Choose a beta build
 
-[Beta 3](../../docs/desktop/beta-3.md) opens in full view on first launch.
+[Beta 4](../../docs/desktop/beta-4.md) opens in full view on first launch.
 Subsequent launches remember your last view.
 
-[Download Beta 3 for your platform](../../README.md#get-the-beta) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.3).
+[Download Beta 4 for your platform](../../README.md#get-the-beta) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.4).
 
 The standalone Gio player uses Yakker’s Go engine without external mpv,
 FFmpeg or a WebView. The [original Omarchy widget](../../docs/omarchy.md) keeps
@@ -30,7 +30,14 @@ The Windows build is unsigned. Mac builds are ad hoc signed without
 notarization. The [native build guide](phase5i.md) also covers temporary
 GitHub Actions artifacts for testing development versions.
 
-## New in Beta 3
+## New in Beta 4
+
+The redesigned player adds local skyline artwork, seek previews, draggable
+clip handles and a compact station picker. Recording details show remaining
+time and resume progress. Weekly schedules include weekday, weekend and daily
+presets. [See the settings and scheduling screenshots](../../docs/desktop/beta-4.md).
+
+## Also available since Beta 3
 
 See the [regression fixes](../../docs/desktop/phase-8b.md)
 and [Phase 8C checks](../../docs/desktop/phase-8c.md) for release readiness.
@@ -70,8 +77,7 @@ tools/desktop/build.sh gio gio-test
 build/desktop/yakker-gio -expanded
 ```
 
-The first launch opens the full player. The development build labels the
-view switch **Compact** and **Full player**. Ctrl+E also toggles the view
+The first launch opens the full player. The view switch is labeled **Compact** and **Full player**. Ctrl+E also toggles the view
 and saves it for next time. In compact mode, click the station name to open
 the picker or **…** for more controls. In full mode, Settings stays below
 the station list. Use `-compact` or `-expanded`
@@ -204,8 +210,8 @@ reveal a recording or clip over `org.freedesktop.FileManager1`.
 and quit any older Desktop build before switching. From your download folder, make the AppImage executable and install the widget.
 
 ```sh
-chmod +x Yakker-2.0.0-beta.3-linux-x86_64.AppImage
-./Yakker-2.0.0-beta.3-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
+chmod +x Yakker-2.0.0-beta.4-linux-x86_64.AppImage
+./Yakker-2.0.0-beta.4-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
 ```
 
 Add **Yakker Desktop** to the bar in Omarchy settings. The installer leaves
@@ -230,7 +236,7 @@ owner, remove the widget from the bar, finish captures, close the window,
 then run the command below. A separate login recorder stays independent.
 
 ```sh
-./Yakker-2.0.0-beta.3-linux-x86_64.AppImage --appimage-extract-and-run -quit-background
+./Yakker-2.0.0-beta.4-linux-x86_64.AppImage --appimage-extract-and-run -quit-background
 ```
 
 Use `-omarchy-widget rollback` in place of `-omarchy-widget install` to
