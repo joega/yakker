@@ -1,4 +1,4 @@
-# Yakker 2.0 · Desktop RC1
+# Yakker 2.0 · Desktop RC2
 
 [Phase 8J notification previews and player polish after RC1](../../docs/desktop/phase-8j.md)
 
@@ -8,7 +8,7 @@
 
 [Phase 8F development screenshots and Beta 3 benchmarks](../../docs/desktop/phase-8f.md)
 
-## Desktop update checks in RC1
+## Desktop update checks in RC2
 
 **Manual** is the default. Choose **Check now** or enable **Daily** for a
 check on the next visible frame when 24 hours have passed since the last
@@ -31,10 +31,10 @@ widget. A directly installed companion must be replaced manually. See the
 
 ## Choose a release candidate
 
-[RC1](../../docs/desktop/rc-1.md) opens in full view on first launch.
+[RC2](../../docs/desktop/rc-2.md) opens in full view on first launch.
 Subsequent launches remember your last view.
 
-[Download RC1 for your platform](../../README.md#get-rc1) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-rc.1).
+[Download RC2 for your platform](../../README.md#get-rc2) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-rc.2).
 
 The standalone Gio player uses Yakker’s Go engine without external mpv,
 FFmpeg or a WebView. The [original Omarchy widget](../../docs/omarchy.md) keeps
@@ -70,7 +70,7 @@ and [Phase 8C checks](../../docs/desktop/phase-8c.md) for release readiness.
 - Tab to the timeline. Left and Right move 30 seconds, Home seeks to the beginning of retained audio and End goes to its end. Outside the timeline the arrows still adjust volume. Focus or hover over truncated station and program names for more text.
 - During playback, the Settings, Schedule and recording detail views keep controls for pause, skipping and mute in the header. The clip editor keeps its dedicated preview controls.
 - On the **Recordings** tab, cycle **All statuses** to find live, saved, partial, failed, missing or missed recordings. A match keeps all parts of a recovered show together.
-- Beta 4 has **Settings → Releases**. In RC1 choose **Settings → Updates** at the top to check GitHub or open Releases. Standalone installs update manually. If the Linux login recorder differs from the player, **Settings → Storage** in either client offers **Update recorder** when safe. It installs the current executable, including after a rollback. Check scheduled captures first.
+- Beta 4 has **Settings → Releases**. In RC2 choose **Settings → Updates** at the top to check GitHub or open Releases. Standalone installs update manually. If the Linux login recorder differs from the player, **Settings → Storage** in either client offers **Update recorder** when safe. It installs the current executable, including after a rollback. Check scheduled captures first.
 
 ## Engine and platform notes
 
@@ -233,8 +233,8 @@ reveal a recording or clip over `org.freedesktop.FileManager1`.
 and quit any older Desktop build before switching. From your download folder, make the AppImage executable and install the widget.
 
 ```sh
-chmod +x Yakker-2.0.0-rc.1-linux-x86_64.AppImage
-./Yakker-2.0.0-rc.1-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
+chmod +x Yakker-2.0.0-rc.2-linux-x86_64.AppImage
+./Yakker-2.0.0-rc.2-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
 ```
 
 Add **Yakker Desktop** to the bar in Omarchy settings. The installer leaves
@@ -259,7 +259,7 @@ owner, remove the widget from the bar, finish captures, close the window,
 then run the command below. A separate login recorder stays independent.
 
 ```sh
-./Yakker-2.0.0-rc.1-linux-x86_64.AppImage --appimage-extract-and-run -quit-background
+./Yakker-2.0.0-rc.2-linux-x86_64.AppImage --appimage-extract-and-run -quit-background
 ```
 
 Use `-omarchy-widget rollback` in place of `-omarchy-widget install` to
