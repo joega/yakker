@@ -52,6 +52,15 @@ func TestSettingsNavigationAndDuration(t *testing.T) {
 			frame()
 		}
 	}
+	p.releases.load(p.dataDir, "Yakker")
+	activate("releases")
+	activate("channelStable")
+	activate("frequencyDaily")
+	if p.settings.page != "Updates" || p.releases.Preview || !p.releases.Daily {
+		t.Fatal("updates navigation")
+	}
+	activate("frequencyManual")
+	activate("pageListening")
 	p.settings.minutes.SetText("125")
 	for _, page := range []string{"Storage", "Stations", "Backups", "Support", "Listening"} {
 		p.confirm = "previous action"

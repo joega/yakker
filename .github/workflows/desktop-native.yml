@@ -24,6 +24,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+            arch: amd64
           - target: windows-x64
             runner: windows-2025
             arch: amd64
@@ -38,7 +41,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check out Phase 6D for paired window measurements
-        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/phase-5i-native-ci'
+        if: runner.os != 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/codex/phase-5i-native-ci'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -52,6 +55,19 @@ jobs:
             go.sum
             tools/desktop/go.sum
             tools/go-player/go.sum
+      - name: Prepare Linux graphics and packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # FFmpeg creates the legacy 1.11 Opus test fixture only.
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config patch jq ffmpeg desktop-file-utils librsvg2-bin \
+            dbus-daemon dbus-bin fonts-dejavu-core libegl-dev libgles-dev \
+            libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
+            libxkbcommon-x11-dev libx11-xcb-dev libxcursor-dev libxfixes-dev
+      - name: Build and test Linux AppImage and Omarchy widget
+        if: runner.os == 'Linux'
+        run: bash tools/ci/desktop-linux.sh
       - name: Prepare native Windows compiler
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
@@ -84,4 +100,36 @@ jobs:
         with:
           name: logs-${{ matrix.target }}
           path: build/native-ci/logs/
+          retention-days: 7
+
+  distribution:
+    name: Verify four-platform distribution
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rehearse channel promotion and tamper checks
+        run: python3 -B tools/ci/test_desktop_release.py
+      - name: Fetch only this run's tested packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --pattern 'Yakker-*' --dir build/verified
+      - name: Assemble downloads and checksums
+        run: |
+          python3 -B tools/ci/desktop_release.py assemble build/verified --output build/distribution
+          cd build/distribution
+          sha256sum --check SHA256SUMS
+      - name: Upload release candidate files for manual review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-distribution
+          path: build/distribution/
+          compression-level: 0
+          if-no-files-found: error
           retention-days: 7

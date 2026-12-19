@@ -39,6 +39,7 @@ func (p *panel) post(fn func()) {
 var startWidget = func(*panel) func() { return func() {} }
 
 type panel struct {
+	releases                    releaseChecks
 	glow                        paint.ImageOp
 	glowColor                   ink
 	skyline                     cityCache
@@ -233,6 +234,7 @@ func (p *panel) expand() {
 	p.resize()
 }
 func (p *panel) frame(g C) {
+	p.updateTick(g.Now)
 	for {
 		ev, ok := g.Event(key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "C", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
 		if !ok {
@@ -332,6 +334,9 @@ func (p *panel) playerView(g C, v view, big bool) {
 		cityWidth = min(220, w*40/100)
 		p.cityscape(g, id, w-cityWidth, 29, cityWidth, 65)
 		p.modeButton(g, w-121, 3, false)
+		if p.releases.alert() {
+			box(g, w-18, 5, 7, 7, 4, p.accent)
+		}
 		p.symbol(g, "compactTools", "More player controls", w-155, 4, 32, 22, p.sub, icons.NavigationMoreHoriz, func() { p.compactTools = !p.compactTools })
 		if h.ID == "" {
 			p.hit(g, "chooseStation", "Change station", margin-5, top-4, w-2*margin-144, size+8, 10, p.openBrowser, func(g C) {
