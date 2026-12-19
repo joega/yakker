@@ -144,10 +144,34 @@ func TestLiveControlsAtMinimumSize(t *testing.T) {
 	if p.tab != "Bookmarks" || p.buttons["liveMark1:1"] == nil {
 		t.Fatal("missing bookmark row")
 	}
+	click := func(id string) {
+		t.Helper()
+		if p.buttons[id] == nil {
+			t.Fatal("no control", id)
+		}
+		p.buttons[id].Click()
+		frame(643, 260)
+		frame(643, 260)
+	}
+	click("liveMark1:4")
+	p.markDraft.SetText("Opening")
+	click("liveMark1:apply")
+	if p.renameMark != 0 || p.liveMarks()[0].Name != "Opening" {
+		t.Fatal("rename failed", p.status)
+	}
+	click("liveMark1:3")
+	if p.rule == nil || p.rule.retroMark != 1 || p.rule.retroSeconds != 0 {
+		t.Fatal("record from bookmark lost its start")
+	}
+	p.rule = nil
 	p.buttons["liveMark1:1"].Click()
 	frame(643, 260)
 	if len(p.liveMarks()) != 0 {
 		t.Fatal("remove failed")
+	}
+	frame(643, 260)
+	if p.buttons["liveMark1:apply"] != nil || p.buttons["liveMark1:4"] != nil {
+		t.Fatal("stale bookmark controls")
 	}
 }
 

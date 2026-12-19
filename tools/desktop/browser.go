@@ -87,6 +87,9 @@ func (p *panel) chooseStation(index int) {
 		if p.rule.label.Text() == p.rule.station.Name {
 			p.rule.label.SetText(st.Name)
 		}
+		if p.rule.station.ID != st.ID {
+			p.rule.retroMark, p.rule.retroSeconds = 0, 0
+		}
 		p.rule.station = st
 		return
 	}

@@ -71,6 +71,7 @@ type option struct {
 	run   func()
 }
 type entry struct {
+	live                       *liveMark
 	id, title, detail, station string
 	actions                    []option
 	recording, active          bool
@@ -80,6 +81,7 @@ type entry struct {
 func (p *panel) switchTab(tab string) {
 	p.locate = ""
 	p.tab = tab
+	p.renameMark = 0
 	p.confirm = ""
 	p.parts = ""
 	p.filter.SetText("")
@@ -121,6 +123,9 @@ func (p *panel) lazyRows(g C, y, count int, empty string, row func(int) entry) {
 	at(g, 22, y, width(g)-39, height(g)-y-6, func(g C) {
 		material.List(p.th, &p.list).Layout(g, count, func(g C, i int) D {
 			r := row(i)
+			if r.live != nil {
+				return p.liveBookmarkLine(g, *r.live, r.id)
+			}
 			if r.recording {
 				return p.recordingLine(g, r)
 			}
@@ -162,17 +167,21 @@ func (p *panel) stopAudio() {
 	p.setTimer(0)
 }
 
-// Keep click targets stable across list reordering, and release both buttons
+// Keep click targets stable across list reordering, and release the buttons
 // when a temporary bookmark leaves the rolling history.
 func (p *panel) syncLiveRows(marks []liveMark) {
 	if slices.Equal(p.liveRows, marks) {
 		return
 	}
 	for _, old := range p.liveRows {
-		if !slices.Contains(marks, old) {
+		if !slices.ContainsFunc(marks, func(m liveMark) bool { return old.ID == m.ID }) {
 			id := fmt.Sprintf("liveMark%d:", old.ID)
-			delete(p.buttons, id+"0")
-			delete(p.buttons, id+"1")
+			for _, suffix := range []string{"0", "1", "2", "3", "4", "apply", "cancel"} {
+				delete(p.buttons, id+suffix)
+			}
+			if p.renameMark == old.ID {
+				p.renameMark = 0
+			}
 		}
 	}
 	p.liveRows = append(p.liveRows[:0], marks...)
@@ -201,14 +210,8 @@ func (p *panel) bookmarks(g C, y int) {
 	marks := p.liveMarks()
 	p.syncLiveRows(marks)
 	if h.ID == "" && p.active() && !p.liveOnly {
-		end, _, _ := p.stats()
 		for i := len(marks) - 1; i >= 0; i-- {
-			m := marks[i]
-			id := fmt.Sprintf("liveMark%d:", m.ID)
-			rows = append(rows, entry{id: id, title: "Live · " + p.r.current.Name, detail: clock(max(0, end-m.Frame)) + " behind · Expires with rewind", station: p.r.current.ID, actions: []option{
-				{"Jump", func() { p.runLiveAction("jumpLive", m.ID) }},
-				{"Remove", func() { p.runLiveAction("removeLive", m.ID) }},
-			}})
+			rows = append(rows, entry{id: fmt.Sprintf("liveMark%d:", marks[i].ID), live: &marks[i]})
 		}
 	}
 	for _, r := range p.snapshot.Recordings {
@@ -528,4 +531,44 @@ func (p *panel) restartSaved(id string, clip bool) error {
 		return p.control("restart", id, fmt.Sprint(clip))
 	}
 	return p.openSaved(func() error { return p.l.play(id, true, clip) })
+}
+
+func (p *panel) liveBookmarkLine(g C, m liveMark, id string) D {
+	w := width(g) - 12
+	end, _, _ := p.stats()
+	left := p.markRemaining(m)
+	tint := p.sub
+	if left <= 60*sampleRate {
+		tint = p.red
+	}
+	name := m.Name
+	if name == "" {
+		name = "Live · " + p.r.current.Name
+	}
+	p.icon(g, 4, 6, 17, p.bookmarkColor(), icons.ActionBookmark)
+	p.label(g, 27, 0, w-274, 28, 14, p.fg, true, name)
+	p.label(g, w-240, 0, 240, 28, 12, tint, false, clock(max(0, end-m.Frame))+" behind · Expires in ~"+clock(left))
+	if p.renameMark == m.ID {
+		p.field(g, &p.markDraft, 4, 30, w-174, "Bookmark name")
+		p.chip(g, id+"apply", "Apply", w-162, 32, 76, true, func() {
+			if err := p.renameLive(m.ID, p.markDraft.Text()); err != nil {
+				p.liveNotice(err.Error())
+				return
+			}
+			p.renameMark = 0
+		})
+		p.chip(g, id+"cancel", "Cancel", w-80, 32, 80, false, func() { p.renameMark = 0 })
+	} else {
+		p.chip(g, id+"0", "Jump", 4, 32, 68, true, func() { p.runLiveAction("jumpLive", m.ID) })
+		p.chip(g, id+"2", "Save clip", 79, 32, 86, false, func() { p.runLiveAction("saveMark", m.ID) })
+		p.chip(g, id+"3", "Record from here", 172, 32, 136, false, func() {
+			if p.rule == nil && p.cut == nil && p.settings == nil {
+				p.openCapture()
+				p.rule.retroMark = m.ID
+			}
+		})
+		p.chip(g, id+"4", "Rename", 315, 32, 82, false, func() { p.renameMark = m.ID; p.markDraft = input(m.Name) })
+		p.chip(g, id+"1", "Remove", 404, 32, 82, false, func() { p.runLiveAction("removeLive", m.ID) })
+	}
+	return D{Size: image.Pt(g.Constraints.Max.X, px(g, 78))}
 }
