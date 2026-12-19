@@ -2,39 +2,42 @@
 
 | Renderer and playback state | 2.0 RSS MiB | 9F RSS MiB | 2.0 CPU | 9F CPU |
 | --- | ---: | ---: | ---: | ---: |
-| AMD idle | 93.0 | 93.7 | 0.25% | 0.25% |
-| AMD compact | 99.1 | 99.4 | 2.38% | 2.20% |
-| AMD expanded | 105.1 | 105.5 | 2.98% | 2.74% |
-| llvmpipe idle | 156.6 | 161.5 | 0.62% | 0.57% |
-| llvmpipe compact | 163.2 | 167.4 | 2.66% | 2.80% |
-| llvmpipe expanded | 181.4 | 186.2 | 4.90% | 5.04% |
-| GUI closed | 26.0 | 28.9 | 2.21% | 2.16% |
+| AMD idle | 93.0 | 91.6 | 0.25% | 0.25% |
+| AMD compact | 98.9 | 97.8 | 2.21% | 2.20% |
+| AMD expanded | 105.0 | 103.9 | 2.74% | 2.70% |
+| llvmpipe idle | 156.2 | 160.8 | 0.59% | 0.62% |
+| llvmpipe compact | 162.9 | 167.7 | 2.64% | 2.72% |
+| llvmpipe expanded | 180.9 | 186.8 | 4.76% | 4.83% |
+| GUI closed | 25.7 | 26.5 | 2.08% | 2.08% |
 
-On the GPU, the 0.4 MiB expanded RSS difference was smaller than the
-3.9 MiB spread between the two 2.0 trials. With software rendering the
-candidate used about 5 MiB more in expanded mode. The closed player
-consistently used about 3 MiB more. Both increases also appeared in the
-initial trials. Expanded CPU differences changed direction between the
-initial and paired comparisons on both renderers. Two launches per build
-give little evidence for a repeatable CPU change.
+On the GPU, expanded playback used 1.1 MiB less in the final series and
+0.4 MiB more in the earlier paired series. Software rendering consistently
+cost more, by 5.9 MiB and 4.8 MiB respectively. Closing the window left
+0.8 MiB more resident in the final series and 2.9 MiB more in the earlier
+one. CPU moved by at most 0.08 percentage points in the final table.
+Two launches per build are too few to establish small changes.
 
-All ten background trials restored the GUI and rendered audio after two
+All fourteen background trials restored the GUI and rendered audio after two
 forced stream drops and a ten-second rewind. These were short recovery
 checks with less than two minutes of buffered audio. They cannot establish
 long-term stability.
 
 ## How to read the measurements
 
+The table uses the **final** series at `9abffcd`. The earlier **paired**
+series at `38550a7` used the same order and preceded the crash recovery
+fix. The earlier series is retained for comparison and excluded from the
+table.
+
 [Individual trials](phase-9f-linux.csv) include the executable SHA-256,
 memory, CPU and playback counters. All runs used a Ryzen 9 5900HX, private
 headless Sway displays, the same paced local 128 kb/s MP3 and timed silent
 output. This isolates the player from internet stalls and output hardware.
 The [published 2.0 executable](phase-9a.md) used Go 1.26.12. The local
-9E and 9F executables used Go 1.27.4. The 9F build was taken at
-`38550a7` before later recorder persistence changes. Differences can include toolchain
-and packaging effects.
+9E and 9F executables used Go 1.27.4. Differences can include
+toolchain and packaging effects.
 
-For the visible comparison, the **paired** series ran 2.0, 9F, 9F, 2.0 on
+For the visible comparison, the **final** series ran 2.0, 9F, 9F, 2.0 on
 the AMD Renoir GPU. A separate display ran 9F, 2.0, 2.0, 9F on llvmpipe.
 Both series ran concurrently with each other. The table uses the mean of
 two launches per build per renderer. The [player benchmark](../../tools/desktop/compare.py)
@@ -56,7 +59,7 @@ reconnected after two forced stream drops, then restored the GUI. The
 [owner-only sampler](../../tools/desktop/endurance.py) checks for the absence
 of a GUI child on every observation in the 48–84 second window. It uses
 the first and last observation for elapsed time and CPU, so the measured
-interval is shorter than the window. The table averages the **paired**
+interval is shorter than the window. The table averages the **final**
 owner trials in 2.0, 9F, 9F, 2.0 order. These overlapped with the visible
 runs on separate displays. The initial trials ran in 9E, 2.0, 2.0, 9E
 order and two additional 9F trials overlapped the later initial trials.
