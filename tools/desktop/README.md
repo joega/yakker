@@ -1,5 +1,7 @@
 # Yakker 2.0 · Desktop
 
+[Phase 9C expanded CPU and native testing](../../docs/desktop/phase-9c.md)
+
 [Phase 9A stable performance, live stations and 2.1 rollout](../../docs/desktop/phase-9a.md)
 
 [Phase 8J notification previews and player polish after RC1](../../docs/desktop/phase-8j.md)
