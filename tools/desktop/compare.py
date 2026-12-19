@@ -75,7 +75,14 @@ def measure(name):
                         if time.monotonic()-start > 6:
                             raise TimeoutError("window not mapped")
                         time.sleep(.005)
-                for phase, offset, duration in (("idle", 1.5, 3.5), ("live", 9, 4), ("expanded", 16.5, 3)):
+                # Keep sampling within the matching phases of benchmark.go.
+                # Leave four seconds after transitions for the long runs.
+                long_run = os.getenv("YAKKER_BENCH_LONG") == "1"
+                phases = (("idle", 1.5, 3.5), ("live", 9, 4), ("expanded", 16.5, 3))
+                if long_run:
+                    phases = (("idle", 4, 20), ("live", 30, 30), ("expanded", 66, 30))
+                    result["long"] = True
+                for phase, offset, duration in phases:
                     time.sleep(max(0, start + offset - time.monotonic()))
                     if p.poll() is not None:
                         raise RuntimeError(p.stderr.read())
@@ -88,7 +95,9 @@ def measure(name):
                                          cpu=round(100*(cpu[-1]-cpu[0])/(t[-1]-t[0]), 2))
                 _, log = p.communicate(timeout=6)
                 frames = [int(n) for n in re.findall(r"rendered=(\d+)", log)]
-                if p.returncode or len(frames)!=3 or frames[1]<4*48000 or frames[2]<=frames[1]:
+                minimum = (30 if long_run else 4) * 48000
+                if (p.returncode or len(frames) != 3 or frames[1] < minimum
+                        or frames[2] - frames[1] < (minimum if long_run else 1)):
                     raise RuntimeError(log)
                 result["frames"] = frames
                 print(json.dumps(result), flush=True)
