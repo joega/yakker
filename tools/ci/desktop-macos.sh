@@ -34,12 +34,16 @@ exe=$app/Contents/MacOS/Yakker
         -ldflags="-s -w -X gioui.org/app.ID=io.github.joega.Yakker" -o "$exe" .
     bash "$root/tools/desktop/notices.sh" "$prefix" > "$app/Contents/Resources/THIRD-PARTY.txt"
 )
+# Native alerts use the bundle icon, including when the GUI is closed.
+iconwork=$(mktemp -d "$out/icon.XXXXXX")
+(cd tools/desktop && go test -count=1 ./appicon && go run ./appicon "$stage/yakker.svg" "$iconwork/Yakker.iconset")
+iconutil -c icns -o "$app/Contents/Resources/Yakker.icns" "$iconwork/Yakker.iconset"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 cp assets/README.md "$app/Contents/Resources/station-artwork.md"
 python3 - "$app" "$version" <<'PY'
 import pathlib, plistlib, sys
 with (pathlib.Path(sys.argv[1]) / "Contents/Info.plist").open("wb") as f:
-    plistlib.dump(dict(CFBundleExecutable="Yakker", CFBundleName="Yakker",
+    plistlib.dump(dict(CFBundleExecutable="Yakker", CFBundleName="Yakker", CFBundleIconFile="Yakker.icns",
                        CFBundleIdentifier="io.github.joega.Yakker", CFBundlePackageType="APPL",
                        CFBundleShortVersionString=sys.argv[2].split("-")[0],
                        CFBundleVersion="15", NSHighResolutionCapable=True), f)
@@ -55,7 +59,16 @@ ditto -c -k --keepParent "$app" "$out/artifacts/$name"
 unpacked=$(mktemp -d "$out/verify.XXXXXX")
 ditto -x -k "$out/artifacts/$name" "$unpacked"
 codesign --verify --strict --verbose "$unpacked/Yakker.app"
-binary=$unpacked/Yakker.app/Contents/MacOS/Yakker
+contents=$unpacked/Yakker.app/Contents
+[[ $(plutil -extract CFBundleIconFile raw -o - "$contents/Info.plist") == Yakker.icns ]]
+cmp "$app/Contents/Resources/Yakker.icns" "$contents/Resources/Yakker.icns"
+iconutil -c iconset -o "$unpacked/Yakker.iconset" "$contents/Resources/Yakker.icns"
+for size in 16 32 128 256 512; do
+    for scale in '' '@2x'; do
+        test -s "$unpacked/Yakker.iconset/icon_${size}x${size}${scale}.png"
+    done
+done
+binary=$contents/MacOS/Yakker
 [[ $("$binary" -version) == "Yakker $version" ]]
 export YAKKER_MAC_EXE="$binary" YAKKER_MAC_DIALOG_QA=1
 go test -count=1 -timeout 6m -v ./internal/recording
