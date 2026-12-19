@@ -76,6 +76,91 @@ def click(x,y):
     time.sleep(.3)
 
 
+def shortcut(key):
+    sp.run(["wtype", "-M", "ctrl", "-s", "100", "-k", key, "-s", "100", "-m", "ctrl"],
+           check=True, timeout=5)
+
+
+def verify_view_restart():
+    # Select a real station while stopped, change volume, and leave in compact.
+    # Use a separate data root so the background-policy fixture stays fresh.
+    data = prefs.parent.parent / "view"
+    state = data / "yakker-go" / "desktop.json"
+    for first in (True, False):
+        with sp.Popen([exe, "-null", "-data", data]) as p:
+            try:
+                n = wait(window)
+                time.sleep(.6)
+                assert (n["rect"]["width"] > 800) == first
+                if first:
+                    shortcut("f")
+                    time.sleep(.4)
+                    sp.run(["wtype", "-s", "100", "-d", "80", "boston", "-s", "100",
+                            "-k", "Down", "-s", "160", "-k", "Down", "-s", "160",
+                            "-k", "Return", "-s", "100"], check=True, timeout=5)
+                    wait(lambda: state.exists() and json.loads(state.read_bytes())["Listening"]["Station"] == "weei-fm")
+                    shortcut("e")
+                    wait(lambda: window() and window()["rect"]["width"] < 800)
+                    click(108, 298)
+                    wait(lambda: json.loads(state.read_bytes())["Listening"]["Volume"] != 75)
+                else:
+                    saved = json.loads(state.read_bytes())
+                    assert saved["Compact"] and saved["Listening"]["Station"] == "weei-fm"
+                    assert saved["Listening"]["Volume"] != 75
+                    click(150, 90)
+                    wait(lambda: window() and window()["rect"]["width"] > 800)
+                sway(f'[pid={n["pid"]}] kill')
+                assert p.wait(timeout=6) == 0
+            finally:
+                if p.poll() is None:
+                    p.terminate()
+    assert not json.loads(state.read_bytes()).get("Compact")
+    print("First launch, keyboard selection, compact restart and station button passed")
+
+
+def verify_clip_actions(url):
+    data = prefs.parent.parent / "clip-edit"
+    index = data / "yakker-go" / "library.json"
+
+    def clips():
+        return json.loads(index.read_bytes()).get("clips", []) if index.exists() else []
+
+    with sp.Popen([exe, "-null", "-data", data, "-stream", url]) as player:
+        try:
+            n = wait(window)
+            time.sleep(.6)
+            click(660, 320)
+            time.sleep(3)
+            click(928, 319)
+            time.sleep(.6)
+            click(408, 580)
+            original, = wait(clips)
+            audio = Path(original["path"])
+            assert audio.is_relative_to(Path.home())
+            contents = audio.read_bytes()
+            assert contents
+            time.sleep(.8)
+            click(766, 539)
+            click(514, 511)
+            shortcut("a")
+            sp.run(["wtype", "-s", "100", "-d", "80", "late show"], check=True, timeout=5)
+            click(839, 507)
+            wait(lambda: clips()[0]["title"] == "late show")
+            assert clips()[0]["path"] == original["path"]
+            click(913, 539)
+            assert len(clips()) == 1
+            click(846, 539)
+            wait(lambda: index.exists() and not clips())
+            assert audio.read_bytes() == contents
+            sway(f'[pid={n["pid"]}] kill')
+            assert player.wait(timeout=6) == 0
+        finally:
+            if player.poll() is None:
+                player.terminate()
+    print("Live clip export, rename and confirmed removal kept the original audio")
+
+
+verify_view_restart()
 previous = ""
 for mode, index in [("always", 2), ("always", 2), ("busy", 1), ("busy", 1),
                     ("always", 2), ("", 0), ("always", 2)]:
@@ -106,6 +191,7 @@ compare.audio = Path("build/go-player/tone.mp3").read_bytes()
 with ThreadingHTTPServer(("127.0.0.1", 0), compare.Radio) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/station.mp3"
+    verify_clip_actions(url)
     with sp.Popen([exe, "-null", "-expanded", "-stream", url]) as p:
         try:
             n = wait(window)

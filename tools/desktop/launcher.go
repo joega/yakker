@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -21,6 +22,34 @@ var launcherIcon string
 var launcherTemplate string
 
 func init() {
+	flag.Func("omarchy-widget", "install or roll back the bundled Omarchy widget without editing the bar", func(mode string) error {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		dir := filepath.Join(filepath.Dir(exe), "..", "share", "omarchy")
+		script := filepath.Join(dir, "install.sh")
+		if _, err = os.Stat(script); err != nil {
+			return errors.New("use a Yakker AppImage that includes the Omarchy widget")
+		}
+		args := []string{script}
+		switch mode {
+		case "install":
+			args = append(args, "--source", filepath.Join(dir, "plugins", "io.github.joega.yakker-gio"))
+		case "rollback":
+			args = append(args, "--rollback")
+		default:
+			return errors.New("use install or rollback")
+		}
+		cmd := exec.Command("/usr/bin/bash", args...)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err = cmd.Run(); err != nil {
+			return err
+		}
+		os.Exit(0)
+		return nil
+	})
+
 	flag.Func("launcher", "install or remove the user menu entry", func(mode string) error {
 		exe := os.Getenv("APPIMAGE")
 		if exe == "" {

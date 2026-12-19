@@ -24,6 +24,8 @@ import (
 
 var expanded = flag.Bool("expanded", false, "open station browser and recording workspace")
 
+var compact = flag.Bool("compact", false, "open the compact player")
+
 var benchmarkQuit = func(w *app.Window) { w.Perform(system.ActionClose) }
 
 func (p *panel) post(fn func()) {
@@ -33,8 +35,12 @@ func (p *panel) post(fn func()) {
 	}
 }
 
+var startWidget = func(*panel) func() { return func() {} }
+
 type panel struct {
-	fonts windowFonts
+	widgetClients  int
+	widgetRevision uint64
+	fonts          windowFonts
 	hostWindow
 	surfaceSize  image.Point
 	reclaimAfter time.Time
@@ -64,7 +70,8 @@ type panel struct {
 	rule                      *scheduleForm
 	cut                       *cutEditor
 	locate                    string
-	clipPath                  widget.Editor
+	clipPath, clipTitle       widget.Editor
+	recordDetail              string
 	volumeSlider, timeline    widget.Float
 	list, stations            widget.List
 	expanded                  bool
@@ -74,6 +81,8 @@ type panel struct {
 	sub, surface, hover, line ink
 	action                    func()
 	query                     string
+	stationCursor             int
+	focusSearch               bool
 	wave                      savedWave
 	pendingSeek               bool
 }
@@ -88,8 +97,9 @@ func runUI(s *session) {
 	s.desktopPolling = true
 	s.l.asyncProgress = true
 	go func() {
-		p := &panel{events: make(chan func(), 32), session: s, buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: *expanded}
+		p := &panel{events: make(chan func(), 32), session: s, buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: true}
 		p.check(p.loadPreferences())
+		p.expanded = initialView(p.Compact, p.remote != nil, *expanded, *compact, *bench)
 		p.watchOwner()
 		p.list.Axis = layout.Vertical
 		p.stations.Axis = layout.Vertical
@@ -99,11 +109,13 @@ func runUI(s *session) {
 		p.skin.source = platformTheme()
 		done, stopped := make(chan struct{}), make(chan struct{})
 		media := startMedia(p)
+		stopWidget := startWidget(p)
 		go func() { defer close(stopped); p.desktopLoop(done, media) }()
 		var err error
 		if !p.superviseGUI() && p.awaitWindow() {
 			err = p.runWindow(restoreGraphics)
 		}
+		stopWidget()
 		p.handoff.Wait()
 		close(done)
 		<-stopped
@@ -155,7 +167,7 @@ func (p *panel) runWindow(restoreGraphics func()) error {
 			interval := time.Second
 			// Live counters use whole seconds. Input events still get an
 			// immediate frame. Keep fine timing for saved playback and cuts.
-			if p.cut != nil || p.head().ID != "" {
+			if (p.expanded && p.cut != nil) || p.head().ID != "" {
 				interval = 250 * time.Millisecond
 			}
 			if !p.inTray() {
@@ -186,21 +198,39 @@ func (p *panel) resize() {
 		p.w.Option(app.MinSize(450, 322), app.Size(464, 330))
 	}
 }
+
+// A GUI child inherits the engine's view on reopen. CLI overrides and
+// benchmarks never change the saved view until the user toggles it.
+func initialView(savedCompact, child, full, mini, benchmark bool) bool {
+	if child {
+		return full
+	}
+	return !benchmark && (full || (!mini && !savedCompact))
+}
+
 func (p *panel) expand() {
-	if p.cut != nil {
-		p.closeCut()
+	if p.expanded && p.cut != nil && p.cut.previewActive {
+		p.check(p.setPreview(nil, false))
+		p.cut.previewID++
+		p.cut.loop, p.cut.previewActive = false, false
 	}
 	p.expanded = !p.expanded
+	if !*bench && p.Listening != nil {
+		p.Compact = !p.expanded
+		p.check(p.savePreferences())
+	}
 	p.resize()
 }
 func (p *panel) frame(g C) {
 	for {
-		ev, ok := g.Event(key.Filter{Name: "C", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
+		ev, ok := g.Event(key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "C", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
 		if !ok {
 			break
 		}
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
 			switch k.Name {
+			case "F":
+				p.action = p.openBrowser
 			case "C":
 				if p.rule == nil && p.cut == nil && p.settings == nil {
 					p.action = p.beginCut
@@ -234,35 +264,33 @@ func (p *panel) frame(g C) {
 	}
 	p.label(g, 61, 6, 93, 42, 19, p.fg, true, "Yakker")
 	if !p.sleepUntil.IsZero() {
-		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 144, 10, 78, true, func() { p.setTimer(0) })
+		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 132, 10, 68, true, func() { p.setTimer(0) })
 	}
 	if n := p.snapshot.ActiveCount; n > 0 {
-		x := 141
+		x := 130
 		if !p.sleepUntil.IsZero() {
-			x = 225
+			x = 201
 		}
 		p.icon(g, x, 19, 16, p.red, icons.AVFiberManualRecord)
 		p.label(g, x+17, 10, 36, 34, 12, p.red, true, fmt.Sprint(n))
 	}
 	if p.active() {
-		p.symbol(g, "stop", "Stop playback", w-196, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
+		p.symbol(g, "stop", "Stop playback", w-207, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
 	}
-	p.hit(g, "theme", "Cycle theme", w-164, 10, 104, 34, 9, func() {
+	p.hit(g, "theme", "Cycle theme", w-168, 10, 40, 34, 9, func() {
 		p.cycle()
 		if p.remote != nil {
 			p.check(p.savePreferences())
 		}
 	}, func(g C) {
 		p.icon(g, 9, 8, 18, p.sub, icons.ImagePalette)
-		p.label(g, 33, 0, 70, 34, 13, p.sub, false, p.name())
+
 	})
-	mode := icons.NavigationFullscreen
-	title := "Expand"
+	title := "Full player"
 	if p.expanded {
-		mode = icons.NavigationFullscreenExit
-		title = "Mini player"
+		title = "Compact player"
 	}
-	p.symbol(g, "mode", title, w-51, 9, 36, 23, p.fg, mode, p.expand)
+	p.chip(g, "mode", title, w-130, 10, 118, true, p.expand)
 	box(g, 0, 54, w, 1, 0, p.line)
 	p.checkSleep()
 	v := p.read()
@@ -281,6 +309,10 @@ func (p *panel) frame(g C) {
 			}
 			if p.rule != nil {
 				p.scheduleEditor(g)
+				return
+			}
+			if p.recordDetail != "" {
+				p.recordingDetails(g)
 				return
 			}
 			p.playerView(g, v, true)
@@ -305,11 +337,16 @@ func (p *panel) playerView(g C, v view, big bool) {
 			}
 		}
 	}
+	if !big && h.ID == "" {
+		p.hit(g, "chooseStation", "Change station", margin-5, top-4, w-2*margin-28, size+8, 10, p.openBrowser, func(g C) {
+			p.icon(g, width(g)-24, size/2-6, 20, p.accent, icons.NavigationArrowDropDown)
+		})
+	}
 	p.art(g, id, margin, top, size)
 	x := margin + size + 16
 	subtitle := "Custom station"
-	if a := p.ids[id]; a != nil {
-		subtitle = a.Subtitle
+	if detail := p.stationSubtitle(id); detail != "" {
+		subtitle = detail
 	}
 	if title := p.program.Load(); title != nil && *title != "" && p.active() {
 		subtitle = *title
@@ -340,8 +377,20 @@ func (p *panel) playerView(g C, v view, big bool) {
 	if big {
 		middle += 8
 	}
-	p.label(g, x, middle-29, w-x-margin, 34, title, p.fg, true, v.title)
-	p.label(g, x, middle+5, w-x-margin, 22, 14, p.sub, false, subtitle)
+	textWidth := w - x - margin
+	if h.ID == "" && !p.playbackOnly() {
+		star, c := icons.ActionFavoriteBorder, p.sub
+		if p.Favorites[id] {
+			star, c = icons.ActionFavorite, p.accent
+		}
+		p.symbol(g, "playerFavorite", "Favorite "+v.title, w-margin-32, middle-18, 36, 20, c, star, func() { p.toggleFavorite(id) })
+		textWidth -= 38
+	}
+	if !big && h.ID == "" {
+		textWidth -= 24
+	}
+	p.label(g, x, middle-29, textWidth, 34, title, p.fg, true, v.title)
+	p.label(g, x, middle+5, textWidth, 22, 14, p.sub, false, subtitle)
 	plotHeight := 42
 	if big {
 		plotHeight = 60
@@ -437,7 +486,10 @@ func (p *panel) levels(g C, v view, m, y int) {
 	if p.playbackOnly() {
 		return
 	}
-	p.hit(g, "record", v.rec+" · "+p.r.current.Name, w-m-115, y, 115, 34, 10, func() { p.check(p.record()) }, func(g C) {
+	if v.rec != "Stop rec" {
+		v.rec = "Record…"
+	}
+	p.hit(g, "record", v.rec+" · "+p.r.current.Name, w-m-115, y, 115, 34, 10, p.recordNow, func(g C) {
 		c := p.red
 		box(g, 0, 0, 115, 34, 10, blend(p.bg, c, 12))
 		dot := icons.AVFiberManualRecord
@@ -470,7 +522,7 @@ func (p *panel) skip(direction string) {
 }
 
 func (p *panel) shortcuts(g C) {
-	if p.settings != nil || p.rule != nil || p.cut != nil || g.Focused(&p.search) || g.Focused(&p.filter) || g.Focused(&p.markName) || g.Focused(&p.clipPath) {
+	if p.settings != nil || p.rule != nil || p.cut != nil || g.Focused(&p.search) || g.Focused(&p.filter) || g.Focused(&p.markName) || g.Focused(&p.clipPath) || g.Focused(&p.clipTitle) {
 		return
 	}
 	for {
@@ -526,15 +578,7 @@ func (p *panel) checkSleep() {
 		return
 	}
 	if !p.sleepUntil.IsZero() && !time.Now().Before(p.sleepUntil) {
-		p.setTimer(0)
-		if p.active() && p.read().play == "Pause" {
-			p.check(p.toggle())
-		}
-		p.l.preview.set(nil)
-		if p.cut != nil {
-			p.cut.previewID++
-			p.cut.loop = false
-		}
+		p.stopAudio()
 	}
 }
 
@@ -545,6 +589,9 @@ func (p *panel) syncTransport() {
 	if err := p.control("state"); err != nil {
 		p.check(err)
 		return
+	}
+	if p.widgetRevision != p.state.WidgetRevision {
+		p.check(p.reloadWidgetPreferences())
 	}
 	p.sleepUntil = time.Time{}
 	if deadline := p.sleepDeadline.Load(); deadline != 0 {

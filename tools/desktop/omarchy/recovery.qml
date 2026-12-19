@@ -1,0 +1,57 @@
+import QtQuick
+import Quickshell
+import qs.Commons
+import "plugin" as Widget
+
+ShellRoot {
+  PanelWindow {
+    anchors { top: true; left: true; right: true }
+    implicitHeight: Style.bar.sizeHorizontal
+    Widget.BarWidget {
+      id: widget
+      anchors.centerIn: parent
+      height: Style.bar.sizeHorizontal
+    }
+  }
+  Timer {
+    property int phase: 0
+    running: true
+    repeat: true
+    interval: 200
+    onTriggered: {
+      const r = widget.radio
+      if (!r.ready || r.stationId !== "fixture" || !r.recordings.metadata) return
+      const items = r.recordings.recordings || []
+      const active = items.find(x => x.status === "recording")
+      if (!Quickshell.env("REATTACH")) {
+        if (phase === 0) {
+          r.play()
+          phase++
+        } else if (phase === 1 && r.bufferEnd > 1) {
+          r.startRecording(r.recordings.revision, "fixture", 5)
+          phase++
+        } else if (phase === 2 && active && r.bufferEnd > 4) {
+          r.send({action: "openDesktop"})
+          console.log("CAPTURING", active.id, r.bufferEnd)
+          phase++
+        }
+        return
+      }
+      if (phase === 0 && active && active.id === Quickshell.env("REATTACH") &&
+          r.playbackState === "playing" && r.bufferEnd > Number(Quickshell.env("END")) + 1) {
+        console.log("RECOVERED", active.id, r.bufferEnd)
+        r.togglePause()
+        r.skip(-2)
+        phase++
+      } else if (phase === 1 && active && r.paused && r.bufferEnd-r.position >= 1.8) {
+        r.goLive()
+        r.stopRecording(r.recordings.revision, active.id)
+        phase++
+      } else if (phase === 2 && !active && !r.paused && items.some(x => x.playable)) {
+        r.stop()
+        console.log("RECORDING_PASS")
+        Qt.quit()
+      }
+    }
+  }
+}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -33,11 +34,14 @@ var toggleAlerts = func(p *panel) {
 	}
 }
 
+type stationDetails struct{ City, Country, Website string }
 type preferences struct {
 	platformPreferences
 	Quiet, AnnounceStarts bool
+	Compact               bool `json:",omitempty"`
 	Favorites             map[string]bool
 	Custom                []station
+	Details               map[string]stationDetails `json:",omitempty"`
 	Buffer, Minutes       int
 }
 
@@ -88,7 +92,7 @@ func (p *panel) savePreferences() error {
 		return errors.New("desktop settings exceed the size limit")
 	}
 	if p.remote != nil {
-		if err = p.control("preferences", string(data)); err != nil {
+		if err = p.control("preferences", string(data), strconv.FormatUint(p.widgetRevision, 10)); err != nil {
 			return err
 		}
 	} else if err = recording.ReplacePrivateFile(filepath.Join(p.dataDir, "desktop.json"), append(data, '\n')); err != nil {
@@ -122,6 +126,8 @@ func (p *panel) selectStation(i int) {
 }
 
 type settingsForm struct {
+	support                                                 supportForm
+	city, country, website, sleep                           widget.Editor
 	page, editing                                           string
 	folder, cap, reserve, slots, minutes, name, url, backup widget.Editor
 	list                                                    widget.List
@@ -130,7 +136,7 @@ type settingsForm struct {
 
 func (p *panel) openSettings() {
 	s := p.snapshot.Settings
-	p.settings = &settingsForm{page: "Listening", folder: input(s.Folder), cap: input(fmt.Sprint(s.StorageCapBytes >> 20)), reserve: input(fmt.Sprint(s.FreeSpaceReserveBytes >> 20)), slots: input(fmt.Sprint(s.Concurrency)), minutes: input(fmt.Sprint(p.Minutes)), name: input(""), url: input(""), backup: input("")}
+	p.settings = &settingsForm{page: "Listening", city: input(""), country: input(""), website: input(""), sleep: input(""), folder: input(s.Folder), cap: input(fmt.Sprint(s.StorageCapBytes >> 20)), reserve: input(fmt.Sprint(s.FreeSpaceReserveBytes >> 20)), slots: input(fmt.Sprint(s.Concurrency)), minutes: input(fmt.Sprint(p.Minutes)), name: input(""), url: input(""), backup: input("")}
 	p.settings.list.Axis = layout.Vertical
 	p.status = ""
 }
@@ -167,9 +173,32 @@ func (p *panel) customStation(remove bool) error {
 	} else {
 		next = append(next, st)
 	}
+	oldDetails, oldFavorites := p.Details, p.Favorites
+	details := maps.Clone(oldDetails)
+	if remove {
+		delete(details, id)
+		p.Favorites = maps.Clone(oldFavorites)
+		delete(p.Favorites, id)
+	} else {
+		d := stationDetails{strings.TrimSpace(f.city.Text()), strings.TrimSpace(f.country.Text()), strings.TrimSpace(f.website.Text())}
+		if len(d.City) > 128 || len(d.Country) > 128 {
+			return errors.New("use up to 128 bytes for city and country")
+		}
+		if d.Website != "" {
+			u, err := url.Parse(d.Website)
+			if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || len(d.Website) > 4096 {
+				return errors.New("enter an HTTP(S) website without credentials")
+			}
+		}
+		if details == nil {
+			details = make(map[string]stationDetails)
+		}
+		details[id] = d
+	}
+	p.Details = details
 	p.Custom = next
 	if err := p.savePreferences(); err != nil {
-		p.Custom = old
+		p.Custom, p.Details, p.Favorites = old, oldDetails, oldFavorites
 		return err
 	}
 	if p.r.current.ID == id {
@@ -178,11 +207,28 @@ func (p *panel) customStation(remove bool) error {
 	p.r.stations = append(p.r.stations[:len(p.r.stations)-len(old)], next...)
 	p.index = max(0, slices.IndexFunc(p.r.stations, func(s station) bool { return s.ID == p.r.current.ID }))
 	p.r.current = p.r.stations[p.index]
-	f.editing = ""
-	f.name.SetText("")
-	f.url.SetText("")
+	f.loadStation(station{}, stationDetails{})
 	p.stations.Position = layout.Position{}
 	return nil
+}
+
+func (f *settingsForm) loadStation(s station, d stationDetails) {
+	f.editing = s.ID
+	f.name.SetText(s.Name)
+	f.url.SetText(s.StreamURL)
+	f.city.SetText(d.City)
+	f.country.SetText(d.Country)
+	f.website.SetText(d.Website)
+}
+
+func (p *panel) customSleep(raw string) {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n < 1 || n > 240 {
+		p.status = "Enter 1–240 whole minutes"
+		return
+	}
+	p.status = ""
+	p.setTimer(n)
 }
 
 var listeningControls func(*panel, C)
@@ -193,13 +239,15 @@ func (p *panel) settingsView(g C) {
 	p.label(g, 24, 14, 240, 42, 23, p.fg, true, "Settings")
 	p.label(g, 145, 16, w-270, 40, 13, p.sub, false, "Yakker "+desktopVersion)
 	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = "" })
-	pages := []string{"Listening", "Storage", "Stations", "Backups"}
+	pages := []string{"Listening", "Storage", "Stations", "Backups", "Support"}
 	if p.playbackOnly() {
 		pages = []string{"Listening", "Stations"}
 	}
 	for i, label := range pages {
-		p.chip(g, "page"+label, label, 24+i*124, 74, 118, f.page == label, func() {
+		span := (w - 40) / len(pages)
+		p.chip(g, "page"+label, label, 24+i*span, 74, span-6, f.page == label, func() {
 			f.list.Position = layout.Position{}
+			f.support = supportForm{}
 			f.preview = nil
 			f.page = label
 			p.status = ""
@@ -208,6 +256,8 @@ func (p *panel) settingsView(g C) {
 	}
 	title := func(y int, s string) { p.label(g, 24, y, w-48, 28, 14, p.fg, true, s) }
 	switch f.page {
+	case "Support":
+		p.supportView(g)
 	case "Listening":
 		title(128, "Replay buffer   ·   applies on next tune")
 		for i, n := range []int{-1, 5, 15, 30} {
@@ -221,21 +271,23 @@ func (p *panel) settingsView(g C) {
 				p.check(p.savePreferences())
 			})
 		}
-		title(216, "Sleep timer   ·   pause listening without stopping recordings")
+		title(216, "Sleep timer   ·   stop listening, keep recording")
 		for i, n := range []int{15, 30, 45, 60, 0} {
 			label := fmt.Sprintf("%d min", n)
 			if n == 0 {
 				label = "Off"
 			}
-			p.chip(g, "sleep"+label, label, 24+i*91, 252, 82, false, func() {
+			p.chip(g, "sleep"+label, label, 24+i*76, 252, 71, false, func() {
 				p.setTimer(n)
 			})
 		}
+		p.field(g, &f.sleep, 406, 250, w-496, "1–240")
+		p.chip(g, "sleepCustom", "Set", w-82, 252, 58, false, func() { p.customSleep(f.sleep.Text()) })
 		if p.playbackOnly() {
 			title(308, "Changes last until you close the player.")
 			break
 		}
-		title(308, "Record button duration in minutes   ·   1–720")
+		title(308, "Default recording duration in minutes   ·   1–720")
 		p.field(g, &f.minutes, 24, 344, 112, "Minutes")
 		p.chip(g, "saveMinutes", "Apply", 150, 346, 90, true, func() {
 			n, err := strconv.Atoi(f.minutes.Text())
@@ -247,8 +299,9 @@ func (p *panel) settingsView(g C) {
 			p.recordMinutes = n
 			p.check(p.savePreferences())
 		})
-		title(412, "Ctrl+P   Play / pause      Ctrl+M   Mute      Ctrl+E   Switch player")
-		title(448, "Ctrl+Shift+C   Clip      I / O   Set cuts      ← / →   Trim 50 ms")
+		title(387, "Ctrl+E   Switch player     Ctrl+F   Stations     P   Play / pause     M   Mute")
+		title(416, "Search   ↓ results     ↑ / ↓ browse     Enter choose     F favorite")
+		title(445, "[ / ]   Skip 30s     G   Live     R   Retry     Ctrl+Shift+C   Clip     I / O   Cuts")
 		if listeningControls != nil {
 			listeningControls(p, g)
 		}
@@ -302,15 +355,18 @@ func (p *panel) settingsView(g C) {
 		title(128, "Custom station   ·   use a direct audio stream")
 		p.field(g, &f.name, 24, 162, w-48, "Station name")
 		p.field(g, &f.url, 24, 210, w-48, "https://…")
-		p.chip(g, "customSave", "Save station", 24, 266, 140, true, func() { p.check(p.customStation(false)) })
+		p.field(g, &f.city, 24, 258, (w-56)/2, "City (optional)")
+		p.field(g, &f.country, 28+(w-48)/2, 258, (w-56)/2, "Country (optional)")
+		p.field(g, &f.website, 24, 306, w-48, "Website (optional)")
+		p.chip(g, "customSave", "Save station", 24, 354, 140, true, func() { p.check(p.customStation(false)) })
 		if f.editing != "" {
 			opt := p.destructive(f.editing, "Delete", func() { p.check(p.customStation(true)) })
-			p.chip(g, "customDelete", opt.label, 178, 266, 110, false, opt.run)
-			p.chip(g, "cancelCustom", "Cancel", 300, 266, 96, false, func() { f.name.SetText(""); f.url.SetText(""); f.editing = "" })
+			p.chip(g, "customDelete", opt.label, 178, 354, 110, false, opt.run)
+			p.chip(g, "cancelCustom", "Cancel", 300, 354, 96, false, func() { f.loadStation(station{}, stationDetails{}) })
 		}
 		p.settingsList(g, len(p.Custom), func(i int) (string, func()) {
 			s := p.Custom[i]
-			return s.Name, func() { f.editing = s.ID; f.name.SetText(s.Name); f.url.SetText(s.StreamURL) }
+			return s.Name, func() { f.loadStation(s, p.Details[s.ID]) }
 		})
 	case "Backups":
 		title(128, "Recording metadata   ·   audio files are excluded")
@@ -337,7 +393,11 @@ func (p *panel) settingsView(g C) {
 	p.label(g, 24, height(g)-45, w-48, 32, 13, p.accent, false, p.status)
 }
 func (p *panel) settingsList(g C, n int, item func(int) (string, func())) {
-	at(g, 24, 320, width(g)-48, height(g)-380, func(g C) {
+	y := 320
+	if p.settings.page == "Stations" {
+		y = 403
+	}
+	at(g, 24, y, width(g)-48, height(g)-y-60, func(g C) {
 		p.settings.list.Layout(g, n, func(g C, i int) D {
 			label, fn := item(i)
 			p.chip(g, fmt.Sprint("settings", i)+label, label, 0, 0, width(g), false, fn)
@@ -368,4 +428,27 @@ func (p *panel) metadata(action, path, id string) {
 			p.status = "Review the metadata above before confirming"
 		}
 	}
+}
+
+// A split window may stay open while the shell edits the owner's catalog.
+func (p *panel) reloadWidgetPreferences() error {
+	data, err := recording.ReadPrivateFile(filepath.Join(p.dataDir, "desktop.json"), maxPreferencesBytes)
+	if err != nil {
+		return err
+	}
+	var next preferences
+	if err = json.Unmarshal(data, &next); err != nil {
+		return err
+	}
+	if next.Favorites == nil {
+		next.Favorites = map[string]bool{}
+	}
+	p.r.stations = append(p.r.stations[:len(p.r.stations)-len(p.Custom)], next.Custom...)
+	p.preferences = next
+	p.nextBuffer, p.recordMinutes = next.Buffer, next.Minutes
+	if p.index >= 0 && p.index < len(p.r.stations) {
+		p.r.current = p.r.stations[p.index]
+	}
+	p.widgetRevision = p.state.WidgetRevision
+	return nil
 }

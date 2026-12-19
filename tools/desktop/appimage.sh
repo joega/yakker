@@ -36,7 +36,10 @@ ln -s "../../../$id.desktop" "$app/usr/share/applications/$id.desktop"
 ln -s "../../../../../../$id.svg" "$app/usr/share/icons/hicolor/scalable/apps/$id.svg"
 # Optional Omarchy companion. Installing the launcher never edits shell settings.
 mkdir -p "$app/usr/share/omarchy/plugins"
-cp -R "$src/io.github.joega.yakker-gio" "$app/usr/share/omarchy/plugins/"
+widget=usr/share/omarchy/plugins/io.github.joega.yakker-gio
+python3 "$src/omarchy/stage.py" "$repo" "$app/$widget" io.github.joega.yakker-gio "$(cat "$src/VERSION")"
+ln "$app/usr/bin/yakker-gio" "$app/$widget/yakker-controller"
+install -m755 "$src/omarchy/install.sh" "$app/usr/share/omarchy/install.sh"
 cp "$repo/assets/README.md" "$licenses/station-artwork.md"
 cp "$repo/LICENSE" "$licenses/LICENSE"
 bash "$src/notices.sh" > "$licenses/THIRD-PARTY.txt"
@@ -60,7 +63,20 @@ install -m755 "$cache/appimagetool" "$tmp/appimagetool"
     test -s squashfs-root/.DirIcon
     test -s "squashfs-root/usr/share/icons/hicolor/scalable/apps/$id.svg"
     test -s "squashfs-root/usr/share/applications/$id.desktop"
-    diff -r "$src/io.github.joega.yakker-gio" squashfs-root/usr/share/omarchy/plugins/io.github.joega.yakker-gio
+    diff -r "$app/$widget" "squashfs-root/$widget"
+    export XDG_CONFIG_HOME="$tmp/test config"
+    desktop="$XDG_CONFIG_HOME/omarchy/plugins/io.github.joega.yakker-gio"
+    old=${desktop%-gio}
+    mkdir -p "$old"
+    echo unchanged > "$old/legacy"
+    cp -R "$src/io.github.joega.yakker-gio" "$desktop"
+    "../$name" --appimage-extract-and-run -omarchy-widget install
+    cmp "$desktop/yakker-controller" "$out/yakker-gio"
+    "../$name" --appimage-extract-and-run -omarchy-widget rollback
+    diff -r "$src/io.github.joega.yakker-gio" "$desktop"
+    "../$name" --appimage-extract-and-run -omarchy-widget install
+    grep -qx unchanged "$old/legacy"
+    cmp "$XDG_CONFIG_HOME/omarchy/plugins/io.github.joega.yakker-gio/yakker-controller" "$out/yakker-gio"
     export XDG_DATA_HOME="$tmp/test data"
     "../$name" --appimage-extract-and-run -launcher install
     grep -F "$tmp/$name" "$XDG_DATA_HOME/applications/$id.desktop"

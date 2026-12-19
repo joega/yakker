@@ -4,7 +4,10 @@
 
 ## Choose a beta build
 
-[Download Beta 1 for your platform](../../README.md#get-the-beta) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.1).
+[Beta 2](../../docs/desktop/beta-2.md) opens in full view on first launch.
+Subsequent launches remember your last view.
+
+[Download Beta 2 for your platform](../../README.md#get-the-beta) or [open the GitHub prerelease](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.2).
 
 The standalone Gio player uses Yakker’s Go engine without external mpv,
 FFmpeg or a WebView. The [original Omarchy widget](../../docs/omarchy.md) keeps
@@ -51,7 +54,11 @@ tools/desktop/build.sh gio gio-test
 build/desktop/yakker-gio -expanded
 ```
 
-Omit `-expanded` to start compact. Ctrl+E switches views during playback.
+The first launch opens the full player. Click **Compact player** or **Full player**
+to save a view for next time. Ctrl+E does the same. Use `-compact` or `-expanded`
+for a one-launch override. A cold start restores your station, volume, mute
+and theme without starting audio. Reopening a background player returns to
+the running session.
 Use `-data "$(mktemp -d)"` for a fresh test library. By default Gio shares
 the standalone CLI library under `$XDG_DATA_HOME/yakker-go` (normally
 `~/.local/share/yakker-go`).
@@ -60,7 +67,10 @@ the standalone CLI library under `$XDG_DATA_HOME/yakker-go` (normally
 
 For the downloaded beta, substitute its versioned filename for `Yakker-x86_64.AppImage` in the launch commands below.
 
-The package build also uses curl, binutils and rsvg-convert. It checks hashes
+For Linux builds, install wayland-scanner and wayland-protocols with xdg-shell v6
+or newer. These are build dependencies. The packaged player negotiates the
+protocol supported by the compositor. The package build also uses curl,
+binutils, Python 3, GNU patch and rsvg-convert. It checks hashes
 for appimagetool and the Type 2 runtime, builds and tests Gio, packages the
 executable and notices, extracts the result and tests launcher installation
 in an isolated data directory. Set `YAKKER_APPIMAGE_TOOLS` to a directory
@@ -169,41 +179,48 @@ reveal a recording or clip over `org.freedesktop.FileManager1`.
 
 ## Optional Omarchy Quickshell companion
 
-The **Yakker Desktop** bar widget controls only the standalone Gio player.
-It can coexist with the original Yakker widget. Left-click to launch via
-the installed menu entry or toggle playback, middle-click to rewind 30
-seconds, right-click for the next station and scroll for 5% volume steps.
-Hover for the title. The recording indicator stays on while a standalone
-background recorder is capturing, even with Gio closed. Each recording owner
-publishes a private expiry timestamp in `$XDG_RUNTIME_DIR` every three seconds
-during capture. The widget watches those files and also reads MPRIS while
-Gio is open. It needs no polling command. An abandoned timestamp expires
-after 15 seconds. No paths, station names or stream URLs go into the files.
-
-For a Phase 4D installation, update the companion files from version 0.2.0
-and use **Settings → Storage → Update recorder** when idle. The existing
-login service runs its own copy until updated.
-
-From the repository root, install the launcher at a stable path first.
-The following commands add a new widget and leave existing copies alone.
+**Beta 2 on Linux x86-64** includes the full Quickshell widget. Finish recordings
+and quit any older Desktop build before switching. From your download folder, make the AppImage executable and install the widget.
 
 ```sh
-./build/desktop/Yakker-x86_64.AppImage -launcher install
-id=io.github.joega.yakker-gio
-dest="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/$id"
-mkdir -p "$(dirname "$dest")"
-test ! -e "$dest" && cp -R "tools/desktop/$id" "$dest" &&
-    omarchy plugin enable "$id" --section right
+chmod +x Yakker-2.0.0-beta.2-linux-x86_64.AppImage
+./Yakker-2.0.0-beta.2-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
 ```
 
-The extracted AppImage also includes the widget under
-`squashfs-root/usr/share/omarchy/plugins/io.github.joega.yakker-gio`.
-Use that directory as the copy source without a checkout. To hide the
-widget, run `omarchy plugin disable io.github.joega.yakker-gio`.
+Add **Yakker Desktop** to the bar in Omarchy settings. The installer leaves
+the bar layout and original 1.11 plugin alone. It copies the engine into
+the separate Desktop widget, so a launcher entry and a mounted AppImage
+are optional. Repeat the install after updating the AppImage. Reload the
+shell after replacing a widget already on the bar.
+
+| Gesture | Action |
+| --- | --- |
+| Left-click | Open or close the player popup |
+| Right-click | Search and select a station |
+| Middle-click | Go back 30 seconds when rewind is available |
+| Wheel | Change volume in 5% steps |
+| Hover | See playback, program and recording details |
+| Monitor button inside the popup | Open the full Gio window on the same player |
+
+The widget starts a background engine if needed. A shell reload disconnects
+the controls and leaves playback, rewind and local captures running. Stop
+playback explicitly before removing the bar entry. To shut down a hidden
+owner, remove the widget from the bar, finish captures, close the window,
+then run the command below. A separate login recorder stays independent.
+
+```sh
+./Yakker-2.0.0-beta.2-linux-x86_64.AppImage --appimage-extract-and-run -quit-background
+```
+
+Use `-omarchy-widget rollback` in place of `-omarchy-widget install` to
+restore the previous **Desktop** widget if there was one. The stable
+1.11 widget has its own bar entry and needs no file rollback. Review any
+active schedules before switching. Read the [migration steps](omarchy/migration.md),
+[1.11 updater rehearsal](omarchy/bridge/README.md) and [Phase 7 test notes](omarchy/README.md).
 
 ## Recording after closing the window
 
-**Closing the window stops locally owned recordings and schedule checks.**
+**Quitting the engine stops local recordings and schedule checks.** The widget-started owner stays up when you close its window.
 Choose Settings → Storage → Run at login to opt into a systemd user service.
 Yakker copies the executable to the library's private background directory,
 enables a separate unit for that library and switches the window to the
@@ -224,6 +241,18 @@ build/desktop/yakker-gio -recorder
 ```
 
 ## Listening and recording
+
+- Click the compact station name or artwork, or press Ctrl+F in either view.
+  Search by multiple words, then use Down to enter results. Use Up/Down to
+  browse, F to favorite, Enter to choose and Escape to leave the list.
+  In Record now and Schedule, the list changes the capture target only.
+- Choose **Record…** to pick a station, show title and duration (1–720 minutes).
+  A second capture can start from **Recordings → Record now**. Open **Details**
+  for timing, gaps, recovery notes and file actions. Check **Schedule** for
+  upcoming capture windows, missed attempts and suggested fixes.
+- Set a custom 1–240 minute sleep timer in **Settings → Listening**. Expiry
+  stops listening and leaves captures running. **Settings → Support** provides
+  [widget migration and local diagnostics](../../docs/desktop/migration.md).
 
 - Search or filter the station list, mark favorites or add a stream by name
   and URL. Selecting a station while stopped queues it for Play. During live
@@ -253,8 +282,12 @@ boundary with the arrow keys in 50 ms steps. Preview the start or end, or
 press Ctrl+P to loop. Export to a new absolute `.opus` path in an existing
 directory. Existing files are protected.
 
-The clip library can open the source recording when linked, locate a moved
-file by fingerprint or remove a listing while leaving the file on disk.
+Under **Clips**, **Play** opens the export. **Edit** changes the library title,
+leaving the filename alone. **Find moved file** reconnects the same audio by
+fingerprint and **Play original** opens a linked source recording. **Show**
+reveals the export in the file manager. **Remove** requires confirmation and
+keeps the exported file. If a separate Beta 1 recorder is still running,
+use **Settings → Storage → Update recorder** when idle before editing clips.
 
 ## Artwork, waveform and theme
 
@@ -350,8 +383,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 tools/desktop/smoke.sh build/desktop/Yakker-x86_64.Ap
 ```
 
 The smoke test needs Sway, swaymsg, Python 3, dbus-run-session and gdbus.
-Only set YAKKER_TEST_BUS inside a disposable bus. The portal test temporarily
-claims the desktop portal name there.
+Only set YAKKER_TEST_BUS inside a disposable bus. Tests temporarily claim the desktop portal and file manager names there.
 
 ## Phase 4B checks and limits
 

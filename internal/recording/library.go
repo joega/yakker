@@ -184,34 +184,56 @@ func (m *Manager) AddClip(clip Clip) error {
 }
 
 func (m *Manager) LocateClip(revision int64, id, path string) error {
+	if path == "" {
+		return errors.New("Choose a local Opus file for the clip.")
+	}
+	return m.editClip(revision, id, nil, path)
+}
+
+// A title belongs to the Library, independent of the export filename.
+// Apply an optional relink in the same commit so a mismatched file never
+// leaves behind a partial edit. A missing export can still be renamed.
+func (m *Manager) editClip(revision int64, id string, title *string, path string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.writable(revision); err != nil {
 		return err
-	}
-	if !validClipPath(path) {
-		return errors.New("Choose a local Opus file for the clip.")
 	}
 	i := slices.IndexFunc(m.state.Clips, func(c Clip) bool { return c.ID == id })
 	if i < 0 {
 		return errors.New("Clip not found.")
 	}
 	clip := m.state.Clips[i]
-	if clip.AudioSHA256 == "" {
-		return errors.New("Yakker has no fingerprint to verify this clip. Return the original file to its previous location.")
+	if title != nil {
+		name := strings.TrimSpace(*title)
+		if name == "" || !textOK(name, 256) {
+			return errors.New("Enter a clip title of up to 256 bytes.")
+		}
+		clip.Title = name
 	}
-	if slices.ContainsFunc(m.state.Clips, func(c Clip) bool { return c.Path == path && c.ID != id }) {
-		return errors.New("This file already belongs to another clip in Library.")
+	if path != "" {
+		if !validClipPath(path) {
+			return errors.New("Choose a local Opus file for the clip.")
+		}
+		if clip.AudioSHA256 == "" {
+			return errors.New("Yakker has no fingerprint to verify this clip. Return the original file to its previous location.")
+		}
+		if slices.ContainsFunc(m.state.Clips, func(c Clip) bool { return c.Path == path && c.ID != id }) {
+			return errors.New("This file already belongs to another clip in Library.")
+		}
+		info, digest, err := readClipFingerprint(path, clip.Bytes)
+		if err != nil {
+			return err
+		}
+		if digest != clip.AudioSHA256 {
+			return errClipMismatch
+		}
+		clip.Path = path
+		clip.ModifiedAt = info.ModTime().UTC().Format(time.RFC3339Nano)
 	}
-	info, digest, err := readClipFingerprint(path, clip.Bytes)
-	if err != nil {
-		return err
+	if clip == m.state.Clips[i] {
+		return nil
 	}
-	if digest != clip.AudioSHA256 {
-		return errClipMismatch
-	}
-	clip.Path = path
-	clip.ModifiedAt = info.ModTime().UTC().Format(time.RFC3339Nano)
 	s := m.state.clone()
 	s.Clips[i] = clip
 	return m.commitLibrary(s)

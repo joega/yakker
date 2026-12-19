@@ -44,7 +44,7 @@ def capture(pid):
 
 sp.run(["swaymsg", "seat seat0 cursor set 5 5"], check=True, stdout=sp.DEVNULL)
 start = time.monotonic()
-with sp.Popen([exe, "-null"]) as p:
+with sp.Popen([exe, "-compact", "-null"]) as p:
     try:
         rect = wait_for(p.pid, False)
         mapped = round(1000*(time.monotonic()-start))

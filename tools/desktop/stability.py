@@ -99,6 +99,17 @@ def minimize_kde(pid, minimized):
 
 
 def workspace(number, pid):
+    if os.environ["XDG_CURRENT_DESKTOP"] == "Hyprland":
+        runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+        assert runtime == Path.home() and (runtime / "test.lua").is_file()
+        socket, = (runtime / "hypr").glob("*/.socket.sock")
+        ctl = ["hyprctl", "-i", socket.parent.name]
+        def query(name):
+            return json.loads(sp.check_output([*ctl, "-j", name], timeout=4))
+        assert any(c["pid"] == pid and c["workspace"]["id"] == 1 for c in query("clients"))
+        sp.run([*ctl, "dispatch", f'hl.dsp.focus({{ workspace = "{number}" }})'], check=True, timeout=4)
+        assert query("activeworkspace")["id"] == number
+        return
     if os.environ["XDG_CURRENT_DESKTOP"] == "KDE":
         return minimize_kde(pid, number == 2)
     sp.run(["swaymsg", "workspace", str(number)], check=True, stdout=sp.DEVNULL)
@@ -140,6 +151,19 @@ def run(proc):
     if hidden:
         print(json.dumps(dict(compact=compact, stay_live=live_only, visible=window(samples[6:28]), hidden=window(samples[48:-31]),
                               restored=window(samples[-20:]))), flush=True)
+    if hidden and os.environ["XDG_CURRENT_DESKTOP"] in ("Hyprland", "sway"):
+        # A responsive MPRIS service alone doesn't prove the restored window
+        # processes input. Drive the real shortcut on the private compositor.
+        assert Path.home() == Path(os.environ["XDG_RUNTIME_DIR"])
+        for state in ("Paused", "Playing"):
+            sp.run(["wtype", "-M", "ctrl", "-s", "100", "-k", "p", "-s", "100", "-m", "ctrl"], check=True, timeout=4)
+            for _ in range(30):
+                if state in call("org.freedesktop.DBus.Properties.Get", iface, "PlaybackStatus"):
+                    break
+                time.sleep(.1)
+            else:
+                raise AssertionError("restored player did not enter " + state)
+        print("Restored window accepted pause and resume", flush=True)
     call(iface+".Stop")
     assert len(attempts) == 4, attempts
     assert positions[-1] > seconds-15, positions[-1]
@@ -154,7 +178,7 @@ def run(proc):
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Radio) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with sp.Popen([exe.resolve(), "-data", os.environ["XDG_DATA_HOME"], "-null", *([] if compact else ["-expanded"]),
+    with sp.Popen([exe.resolve(), "-data", os.environ["XDG_DATA_HOME"], "-null", *(["-compact"] if compact else ["-expanded"]),
                    "-stream", f"http://127.0.0.1:{server.server_port}/test.mp3"]) as process:
         try:
             run(process)

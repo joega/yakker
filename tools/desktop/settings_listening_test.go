@@ -1,4 +1,4 @@
-//go:build gio && (windows || darwin) && !yakker_portable
+//go:build gio && !yakker_portable
 
 package main
 
@@ -155,5 +155,26 @@ func TestListeningCustomStation(t *testing.T) {
 	}
 	if after.index != 0 || after.r.current.ID == added.ID || after.active() {
 		t.Fatal("deleted station restored")
+	}
+}
+
+func TestViewRestart(t *testing.T) {
+	if !initialView(false, false, false, false, false) || initialView(true, false, false, false, false) ||
+		!initialView(true, false, true, false, false) || initialView(false, false, false, true, false) ||
+		initialView(false, true, false, false, false) || !initialView(true, true, true, false, false) ||
+		initialView(false, false, false, false, true) {
+		t.Fatal("unexpected startup view")
+	}
+	dir := t.TempDir()
+	for _, want := range []bool{false, true, false} {
+		p := testPanel(t)
+		p.dataDir = dir
+		if err := p.loadPreferences(); err != nil || p.Compact != want {
+			t.Fatal(err, p.Compact, want)
+		}
+		p.Compact = !want
+		if err := p.savePreferences(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

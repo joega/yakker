@@ -1,0 +1,127 @@
+// Compiled inside an isolated export of v1.11.0 by package.py.
+package tool
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+type bridgeDesktop struct {
+	*fakeUpdateDesktop
+	fail bool
+}
+
+func (d bridgeDesktop) Ready(ctx context.Context, version string, background bool) error {
+	if d.fail && version != "1.11.0" {
+		return errors.New("simulated failed shell restart")
+	}
+	return d.fakeUpdateDesktop.Ready(ctx, version, background)
+}
+
+func TestLegacyDesktopBridge(t *testing.T) {
+	root := os.Getenv("BRIDGE_TEST_ROOT")
+	if root == "" || updateArchitecture() != "amd64" {
+		t.Fatal("run the bridge rehearsal on Linux amd64")
+	}
+	read := func(path string) []byte {
+		raw, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	src := filepath.Join(root, "original", "yakker")
+	if err := extractUpdate(read("original.tar.gz"), filepath.Dir(src)); err != nil {
+		t.Fatal(err)
+	}
+	pinRaw, err := GenerateReleasePin(root, root, os.Getenv("BRIDGE_TEST_COMMIT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pin ReleasePin
+	if err := json.Unmarshal(pinRaw, &pin); err != nil {
+		t.Fatal(err)
+	}
+	name := archiveName(pin.Tag, updateArchitecture())
+	base := updateRepository + "/releases/download/" + pin.Tag + "/" + name
+	for _, scenario := range []string{"install", "rollback", "tamper", "prerelease"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newUpdateFixture(t)
+			target := filepath.Join(t.TempDir(), "omarchy", "plugins", "io.github.joega.yakker")
+			if _, err := stageInstall(src, target, noValidation); err != nil {
+				t.Fatal(err)
+			}
+			f.u.root, f.u.target, f.desktop.root = target, target, target
+			f.u.desktop = bridgeDesktop{f.desktop, scenario == "rollback"}
+			f.routes[updatePinURL] = pinRaw
+			f.routes[updateReleaseURL] = jsonBytes(t, map[string]any{"tag_name": pin.Tag, "prerelease": scenario == "prerelease"})
+			f.routes[base], f.routes[base+".sha256"] = read(name), read(name+".sha256")
+			ctx := context.Background()
+			if scenario == "prerelease" {
+				if s, err := f.u.check(ctx, true); err != nil || s.State != "failed" || s.Pin != nil {
+					t.Fatal("accepted prerelease")
+				}
+				return
+			}
+			f.check(t)
+			// Exercise the deployed compatibility guard with background recording enabled.
+			prefs := filepath.Join(f.u.background.DataDir, "background", "preferences.json")
+			acceptanceWrite(t, prefs, []byte(`{"enabled":true,"protocol":1}`), 0600)
+			prefHash, err := digest(prefs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "tamper" {
+				f.routes[base][100] ^= 1
+			}
+			before, err := digest(filepath.Join(target, ".local-source.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = f.u.apply(ctx)
+			if after, e := digest(prefs); e != nil || after != prefHash {
+				t.Fatal("recorder preferences changed", e)
+			}
+			if scenario == "install" {
+				if err != nil || f.u.status().State != "updated" {
+					t.Fatal(f.u.status(), err)
+				}
+				if err := verifyUpdateBundle(target, pin, "amd64"); err != nil {
+					t.Fatal(err)
+				}
+				for _, path := range []string{"desktop.AppImage", "install-desktop.sh"} {
+					info, err := os.Stat(filepath.Join(target, path))
+					if err != nil || info.Mode().Perm() != 0600 {
+						t.Fatal("unsafe payload permissions", path, err)
+					}
+				}
+				if err := os.Rename(target, filepath.Join(root, "installed")); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("unexpected success")
+			}
+			if scenario == "rollback" && (f.u.status().State != "rolled_back" || f.desktop.restarted != 2) {
+				t.Fatal("rollback did not restart original", f.u.status(), err)
+			}
+			if scenario == "tamper" && f.desktop.restarted != 0 {
+				t.Fatal("activated modified archive")
+			}
+			if after, err := digest(filepath.Join(target, ".local-source.json")); err != nil || before != after {
+				t.Fatal("original installation not restored", err)
+			}
+			if err := validateCompleteOwned(target, src); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if err := os.WriteFile(filepath.Join(root, "candidate-lock.json"), pinRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
+}

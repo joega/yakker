@@ -162,7 +162,7 @@ func (p *panel) desktopLoop(done <-chan struct{}, media mediaPublisher) {
 			if !p.playbackOnly() && pending == nil && !p.changing && time.Since(p.lastRead) >= 3*time.Second {
 				// The tray tracks changes through NoticeSnapshot. Avoid scanning
 				// the entire library for a hidden UI, but retain playback checkpoints.
-				if p.engineOnly() || (p.inTray() && !p.managed) {
+				if p.engineOnly() || (p.inTray() && !p.managed && p.widgetClients == 0) {
 					if now := time.Now(); !now.Before(nextCheckpoint) {
 						p.checkpointPlayback()
 						nextCheckpoint = now.Add(3 * time.Second)
