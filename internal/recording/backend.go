@@ -27,7 +27,8 @@ type Request struct {
 type Reply struct {
 	ServiceDigest string `json:",omitempty"`
 	Snapshot      *Snapshot
-	Preflight     *SchedulePreflight `json:",omitempty"`
+	Preview       *MetadataRestorePreview `json:",omitempty"`
+	Preflight     *SchedulePreflight      `json:",omitempty"`
 	Hold          string
 	Recording     Recording
 	Clip          Clip
@@ -87,7 +88,9 @@ func (m *Manager) Request(req Request) (Reply, error) {
 	case "metadataExport":
 		return reply, m.MetadataExport(req.Path)
 	case "metadataPreview":
-		return reply, m.MetadataPreview(req.Path, req.BackupID)
+		var err error
+		reply.Preview, err = m.reviewMetadata(req.Path, req.BackupID)
+		return reply, err
 	case "metadataRestore":
 		return reply, m.MetadataRestore(req.Token)
 	case "playbackProgress":
@@ -109,7 +112,7 @@ func (m *Manager) Request(req Request) (Reply, error) {
 		if req.Clip == nil {
 			return reply, errors.New("Missing clip title")
 		}
-		return reply, m.editClip(req.Revision, req.ID, &req.Clip.Title, req.Path)
+		return reply, m.editClip(req.Revision, req.ID, &req.Clip.Title, req.Path, req.Token)
 	case "locateClip":
 		return reply, m.LocateClip(req.Revision, req.ID, req.Path)
 	case "removeClip":

@@ -187,13 +187,13 @@ func (m *Manager) LocateClip(revision int64, id, path string) error {
 	if path == "" {
 		return errors.New("Choose a local Opus file for the clip.")
 	}
-	return m.editClip(revision, id, nil, path)
+	return m.editClip(revision, id, nil, path, "")
 }
 
 // A title belongs to the Library, independent of the export filename.
 // Apply an optional relink in the same commit so a mismatched file never
 // leaves behind a partial edit. A missing export can still be renamed.
-func (m *Manager) editClip(revision int64, id string, title *string, path string) error {
+func (m *Manager) editClip(revision int64, id string, title *string, path, version string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.writable(revision); err != nil {
@@ -202,6 +202,9 @@ func (m *Manager) editClip(revision int64, id string, title *string, path string
 	i := slices.IndexFunc(m.state.Clips, func(c Clip) bool { return c.ID == id })
 	if i < 0 {
 		return errors.New("Clip not found.")
+	}
+	if version != "" && version != m.clipVersion {
+		return errors.New("Clips changed. Cancel and reopen the clip to review it.")
 	}
 	clip := m.state.Clips[i]
 	if title != nil {

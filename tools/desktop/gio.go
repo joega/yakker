@@ -71,6 +71,8 @@ type panel struct {
 	cut                       *cutEditor
 	locate                    string
 	clipPath, clipTitle       widget.Editor
+	clipRevision              int64
+	clipVersion               string
 	recordDetail              string
 	volumeSlider, timeline    widget.Float
 	list, stations            widget.List

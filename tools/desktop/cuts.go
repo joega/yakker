@@ -437,13 +437,17 @@ func (p *panel) editClip(c recording.Clip) {
 	}
 	p.confirm, p.status = "", ""
 	p.locate = c.ID
+	p.clipRevision, p.clipVersion = p.snapshot.Revision, p.snapshot.ClipVersion
 	p.clipTitle = input(c.Title)
 	p.clipPath = input("")
 }
 
 func (p *panel) saveClipEdit() error {
+	if p.clipVersion == "" {
+		return errors.New("Update the recorder before editing clips.")
+	}
 	_, err := p.l.backend.Request(recording.Request{
-		Action: "editClip", Revision: p.snapshot.Revision, ID: p.locate,
+		Action: "editClip", Revision: p.clipRevision, ID: p.locate, Token: p.clipVersion,
 		Clip: &recording.Clip{Title: p.clipTitle.Text()}, Path: strings.TrimSpace(p.clipPath.Text()),
 	})
 	if err != nil {

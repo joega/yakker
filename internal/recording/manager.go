@@ -63,6 +63,7 @@ type Manager struct {
 	metadata               MetadataStatus
 	lastMetadataBackup     time.Time
 	restorePlan            *metadataRestorePlan
+	clipVersion            string
 	newestMetadataSnapshot string
 	newestMetadataOriginal string
 	schedulerReadiness     string
@@ -308,6 +309,12 @@ func (m *Manager) Snapshot() Snapshot {
 			rec.Reason = "Capture stopped because recording metadata could not be saved"
 		}
 		s.Recordings = append(s.Recordings, rec)
+	}
+	if len(m.state.Clips) > 0 {
+		if m.clipVersion == "" {
+			m.clipVersion = newID()
+		}
+		s.ClipVersion = m.clipVersion
 	}
 	for _, clip := range m.state.Clips {
 		clip.Playable = clip.audioAvailable()

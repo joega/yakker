@@ -96,6 +96,7 @@ func (r Recording) captureEnd() time.Time {
 }
 
 type Snapshot struct {
+	ClipVersion            string         `json:"clipVersion,omitempty"`
 	SchedulerReadiness     string         `json:"schedulerReadiness"`
 	SleepProtection        string         `json:"sleepProtection"`
 	SleepProtectionEnabled bool           `json:"sleepProtectionEnabled"`
