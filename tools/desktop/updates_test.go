@@ -7,10 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/joega/yakker/internal/recording"
 )
 
 func TestDesktopChannels(t *testing.T) {
@@ -158,7 +161,9 @@ func TestDesktopAsyncCheck(t *testing.T) {
 func TestDesktopPreviewTransition(t *testing.T) {
 	dir := t.TempDir()
 	old := []byte(`{"Daily":true,"Preview":true,"Available":"2.0.1","Dismissed":"2.0.1"}`)
-	if err := os.WriteFile(dir+"/desktop-updates.json", old, 0600); err != nil {
+	// Keep the old on-disk schema but use the same private permissions as
+	// the shipped updater. A Unix mode alone cannot set the Windows ACL.
+	if err := recording.ReplacePrivateFile(filepath.Join(dir, "desktop-updates.json"), old); err != nil {
 		t.Fatal(err)
 	}
 	p := &panel{session: &session{ctx: t.Context()}, events: make(chan func(), 2)}
