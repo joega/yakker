@@ -16,7 +16,7 @@ func TestPinnedDesktopArchive(t *testing.T) {
 	systemPath := os.Getenv("PATH")
 	h := betaTest(t)
 	t.Setenv("PATH", systemPath)
-	pin, err := os.ReadFile("../../packaging/desktop-lock.json")
+	pin, err := os.ReadFile("../../packaging/desktop-preview.json")
 	if err != nil {
 		t.Fatal(err)
 	}

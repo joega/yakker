@@ -59,7 +59,7 @@ func betaTest(t *testing.T) *betaHarness {
 		h.requests = append(h.requests, url)
 		var data []byte
 		switch url {
-		case betaURL:
+		case "https://raw.githubusercontent.com/joega/yakker/main/packaging/desktop-preview.json":
 			data = jsonBytes(t, h.pin)
 		case updateRepository + "/releases/download/v" + h.pin.Version + "/Yakker-" + h.pin.Version + "-linux-x86_64.AppImage":
 			data = h.image
@@ -119,7 +119,12 @@ func TestBetaOptIn(t *testing.T) {
 	}
 }
 func TestBetaInvalidPins(t *testing.T) {
-	for _, v := range []string{"2.0.00", "2.0.01", "2.0.1-beta.5", "2.1.0", "2.0.0-rc.0", "2.0.0-rc.01", "2.0.0-rc.10000000", "2.0.0-rc.1+build", "2.0.0-beta.0", "2.0.0-beta.1", "2.0.0-beta.02", "2.0.0-beta.2/../a", "v2.0.0-beta.3", "2.0.0-beta.2?url=x"} {
+	for _, v := range []string{
+		"2.0.00", "2.0.01", "2.0.1-beta.5",
+		"2.1.1-beta.1", "2.1.0-rc.0", "2.1.0-beta.01", "2.1.01", "2.1.10000000", "2.2.0", "3.0.0",
+		"2.0.0-rc.0", "2.0.0-rc.01", "2.0.0-rc.10000000", "2.0.0-rc.1+build",
+		"2.0.0-beta.0", "2.0.0-beta.1", "2.0.0-beta.02", "2.0.0-beta.2/../a", "v2.0.0-beta.3", "2.0.0-beta.2?url=x",
+	} {
 		h := betaTest(t)
 		h.pin.Version = v
 		h.run(t, true, "enable")
@@ -294,7 +299,9 @@ func TestBetaUpgradeReturnsToStable(t *testing.T) {
 	if err := h.u.writeState(welcomeFile, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, next := range []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0-rc.10", "2.0.0", "2.0.1", "2.0.10"} {
+	for _, next := range []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0-rc.10", "2.0.0", "2.0.1", "2.0.10",
+		"2.0.9999999", "2.1.0-beta.1", "2.1.0-beta.10", "2.1.0-beta.9999999",
+		"2.1.0-rc.1", "2.1.0-rc.9999999", "2.1.0", "2.1.1", "2.1.10", "2.1.9999999"} {
 		previous := h.pin.Version
 		h.image = bytes.ReplaceAll(h.image, []byte(previous), []byte(next))
 		h.pin.Version = next

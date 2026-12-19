@@ -119,7 +119,7 @@ def run(home, local):
     notify = stub.with_name("notify-send")
     notify.write_text('#!/bin/sh\necho "$@" >> "$HOME/notifications"\n')
     notify.chmod(0o700)
-    beta = json.loads((ROOT / "packaging/desktop-lock.json").read_text())["version"]
+    beta = json.loads((ROOT / "packaging/desktop-preview.json").read_text())["version"]
     env = {k: v for k, v in os.environ.items() if k.lower() in (
         "https_proxy", "http_proxy", "no_proxy", "ssl_cert_file", "ssl_cert_dir", "lang")}
     env.update(HOME=str(home), PATH=f"{stub.parent}:{OMARCHY}/bin:/usr/bin:/bin",

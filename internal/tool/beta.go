@@ -18,14 +18,14 @@ import (
 	"github.com/joega/yakker/internal/updatestate"
 )
 
-const betaURL = "https://raw.githubusercontent.com/joega/yakker/main/packaging/desktop-lock.json"
+const betaURL = "https://raw.githubusercontent.com/joega/yakker/main/packaging/desktop-preview.json"
 const betaID = "io.github.joega.yakker-gio"
 const betaFile = "desktop-beta.json"
 const welcomeFile = "desktop-2-welcome.json"
 
 // Never infer Desktop from GitHub's latest release, or accept a download URL
 // from an update response. Keep the 1.x update pin and protocol independent.
-var desktopPattern = regexp.MustCompile(`^2\.0\.(?:0-(beta|rc)\.([1-9][0-9]{0,6})|(0|[1-9][0-9]{0,6}))$`)
+var desktopPattern = regexp.MustCompile(`^2\.([01])\.(?:0-(beta|rc)\.([1-9][0-9]{0,6})|(0|[1-9][0-9]{0,6}))$`)
 
 type betaPin struct {
 	Schema  int           `json:"schemaVersion"`
@@ -33,23 +33,26 @@ type betaPin struct {
 	Image   UpdateArchive `json:"linuxAMD64"`
 }
 
-// Each stage has its own seven-digit range, so beta.10 precedes rc.1
-// and every RC precedes 2.0.0. Zero means an unsupported version.
+// Reserve three seven-digit ranges per minor release for betas, RCs
+// and stable patches. Existing 2.0 ranks stay unchanged. Zero indicates
+// an unsupported version. Rank one is reserved for the unsupported 2.0.0-beta.1.
 func desktopRank(v string) int {
 	m := desktopPattern.FindStringSubmatch(v)
 	if m == nil {
 		return 0
 	}
 	const stage = 10_000_000
-	if m[1] == "" {
-		patch, _ := strconv.Atoi(m[3])
-		return 2*stage + patch
+	minor, _ := strconv.Atoi(m[1])
+	base := minor * 3 * stage
+	if m[2] == "" {
+		patch, _ := strconv.Atoi(m[4])
+		return base + 2*stage + patch
 	}
-	n, _ := strconv.Atoi(m[2])
-	if m[1] == "rc" {
-		return stage + n
+	n, _ := strconv.Atoi(m[3])
+	if m[2] == "rc" {
+		return base + stage + n
 	}
-	return n
+	return base + n
 }
 func (s updateSource) beta(ctx context.Context) (betaPin, error) {
 	var pin betaPin
