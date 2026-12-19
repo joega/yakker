@@ -36,10 +36,23 @@ func BenchmarkLibrarySnapshot(b *testing.B) {
 
 func TestNoticeBaseline(t *testing.T) {
 	var m Manager
-	m.state.Recordings = []entry{{Recording: Recording{ID: "a", StationID: "radio", Status: "recording"}}}
+	m.state.Recordings = []entry{{Recording: Recording{ID: "a", StationID: "radio", StationName: "City Radio", ParentID: "previous", Status: "recording", Folder: "private"}}}
 	last := m.NoticeSnapshot(nil)
 	if len(last.Recordings) != 1 || last.Recordings[0].StationID != "radio" || m.NoticeSnapshot(&last).Recordings != nil {
 		t.Fatal("unchanged baseline")
+	}
+	if allocations := testing.AllocsPerRun(100, func() { m.NoticeSnapshot(&last) }); allocations != 0 {
+		t.Fatalf("unchanged notices allocated %v times", allocations)
+	}
+	m.state.Revision++
+	m.state.Recordings[0].Status = "complete"
+	m.state.Recordings[0].DurationSeconds = 61.25
+	last = m.NoticeSnapshot(&last)
+	if len(last.Recordings) != 1 {
+		t.Fatal("missing completion")
+	}
+	if r := last.Recordings[0]; r.StationName != "City Radio" || r.ParentID != "previous" || r.DurationSeconds != 61.25 || r.Folder != "" {
+		t.Fatalf("wrong notification fields: %+v", r)
 	}
 	m.state.Revision++
 	m.state.Recordings = nil
