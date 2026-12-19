@@ -88,3 +88,29 @@ of history in 16.6 ms. Concurrent export and recording produced a playable
 1,800-second clip (27,320,071 bytes) and 1,801-second recording (5,826,061
 bytes) in 15.7 seconds after acceptance. The fixture was a generated tone.
 The fixture exercised processing speed. It did not run in real time.
+
+### Native builds
+
+[GitHub Actions run 50527881038](https://github.com/joega/yakker/actions/runs/50527881038)
+tested the application at `0c3ea7e`. All four build jobs and the distribution
+job passed. The downloaded desktop logs contained all 12 required live-control
+passes per target, including a decoded prefix and tail, reopening the saved
+bookmarks, a 123-second clip, selection limits and stale station rejection.
+
+| Hosted runner | Top-level desktop test passes |
+| --- | ---: |
+| Linux x86-64 | 116 |
+| Windows x64 | 93 |
+| macOS Intel | 92 |
+| macOS Apple Silicon | 92 |
+
+The separate Windows shell run also passed player, scheduled tray and
+tray-only tests. The clip reopening helper runs inside the live player
+test. The optional Windows endurance run was off. Distribution assembled
+all four packages with checksums and exercised the channel and tamper
+checks. It did not publish a release.
+
+Later commits add tests and documentation only. The additional retune,
+full-buffer and packaged shell restart checks ran locally on Linux.
+Hosted tests do not establish physical sound-device or keyboard behavior
+on Windows or Mac hardware.
