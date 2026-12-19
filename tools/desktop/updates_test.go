@@ -111,3 +111,40 @@ func TestDesktopUpdatePolicy(t *testing.T) {
 		t.Fatal("corrupt preferences accepted")
 	}
 }
+
+func TestDesktopAsyncCheck(t *testing.T) {
+	p := &panel{session: &session{ctx: t.Context()}, events: make(chan func(), 2)}
+	r := &p.releases
+	dir := t.TempDir()
+	r.load(dir, "Yakker")
+	now := time.Now()
+	if !r.save(updatePrefs{Daily: true, Preview: true}) {
+		t.Fatal(r.message)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/desktop-lock.json" {
+			t.Errorf("unexpected URL %s", req.URL)
+		}
+		w.Write([]byte(`{"schemaVersion":1,"version":"999.0.0-rc.1"}`))
+	}))
+	defer srv.Close()
+	p.requestRelease(now, srv.URL+"/")
+	if !r.busy || r.due(now.Add(25*time.Hour)) {
+		t.Fatal("overlapping checks allowed")
+	}
+	var next releaseChecks
+	next.load(dir, "Yakker")
+	if next.due(now) {
+		t.Fatal("attempt was not persisted before request")
+	}
+	select {
+	case fn := <-p.events:
+		fn()
+	case <-time.After(5 * time.Second):
+		t.Fatal("no update result")
+	}
+	next.load(dir, "Yakker")
+	if r.busy || !next.alert() || next.due(now) {
+		t.Fatalf("unexpected state %+v", next)
+	}
+}

@@ -143,7 +143,7 @@ func (r *releaseChecks) due(now time.Time) bool {
 	return r.Daily && !r.busy && r.path != "" && (r.Attempt.IsZero() || now.Sub(r.Attempt) >= 24*time.Hour || r.Attempt.After(now.Add(time.Hour)))
 }
 func (r *releaseChecks) alert() bool {
-	return !r.managed && r.Available != r.Dismissed && newerRelease(r.Available, desktopVersion, r.Preview)
+	return r.path != "" && !r.managed && r.Available != r.Dismissed && newerRelease(r.Available, desktopVersion, r.Preview)
 }
 func (p *panel) updateTick(now time.Time) {
 	r := &p.releases
@@ -159,6 +159,10 @@ func (p *panel) updateTick(now time.Time) {
 	}
 }
 func (p *panel) checkRelease(now time.Time) {
+	p.requestRelease(now, updateRoot)
+}
+
+func (p *panel) requestRelease(now time.Time, root string) {
 	r := &p.releases
 	if r.busy || r.path == "" {
 		return
@@ -172,7 +176,7 @@ func (p *panel) checkRelease(now time.Time) {
 	r.message = "Checking GitHub…"
 	ctx := p.ctx
 	go func() {
-		v, err := fetchRelease(ctx, updateRoot, next.Preview)
+		v, err := fetchRelease(ctx, root, next.Preview)
 		p.post(func() {
 			r.busy = false
 			if err != nil {
@@ -249,7 +253,11 @@ func (p *panel) updateView(g C) {
 	if newerRelease(r.Available, desktopVersion, r.Preview) {
 		p.label(g, 24, 477, width(g)-190, 34, 15, p.accent, true, "Available · Yakker "+r.Available)
 		if r.alert() && !r.busy {
-			p.chip(g, "dismissUpdate", "Dismiss", width(g)-160, 477, 136, false, func() { next := r.updatePrefs; next.Dismissed = next.Available; r.save(next) })
+			p.chip(g, "dismissUpdate", "Dismiss", width(g)-160, 477, 136, false, func() {
+				next := r.updatePrefs
+				next.Dismissed = next.Available
+				r.save(next)
+			})
 		}
 	}
 }

@@ -334,6 +334,9 @@ func (p *panel) playerView(g C, v view, big bool) {
 		cityWidth = min(220, w*40/100)
 		p.cityscape(g, id, w-cityWidth, 29, cityWidth, 65)
 		p.modeButton(g, w-121, 3, false)
+		if p.releases.alert() {
+			box(g, w-18, 5, 7, 7, 4, p.accent)
+		}
 		p.symbol(g, "compactTools", "More player controls", w-155, 4, 32, 22, p.sub, icons.NavigationMoreHoriz, func() { p.compactTools = !p.compactTools })
 		if h.ID == "" {
 			p.hit(g, "chooseStation", "Change station", margin-5, top-4, w-2*margin-144, size+8, 10, p.openBrowser, func(g C) {
