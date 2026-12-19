@@ -1,5 +1,7 @@
 # Yakker 2.0 · Desktop
 
+[Phase 9A stable performance, live stations and 2.1 rollout](../../docs/desktop/phase-9a.md)
+
 [Phase 8J notification previews and player polish after RC1](../../docs/desktop/phase-8j.md)
 
 [Startup, CPU and endurance checks](phase6f.md) · [Visible window memory](phase6e.md) · [Mac background playback](phase6d.md)
