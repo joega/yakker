@@ -114,6 +114,9 @@ def run(home, local):
     stub.parent.mkdir()
     stub.write_text(STUB)
     stub.chmod(0o700)
+    notify = stub.with_name("notify-send")
+    notify.write_text('#!/bin/sh\necho "$@" >> "$HOME/notifications"\n')
+    notify.chmod(0o700)
     beta = json.loads((ROOT / "packaging/beta-lock.json").read_text())["version"]
     env = {k: v for k, v in os.environ.items() if k.lower() in (
         "https_proxy", "http_proxy", "no_proxy", "ssl_cert_file", "ssl_cert_dir", "lang")}
@@ -150,6 +153,9 @@ def run(home, local):
             state = json.loads(result.stdout)
             check(state["ok"] and not state["enabled"] and not state["installed"] and not state["canRollback"],
                   "rollback did not persist")
+    notices = (home / "notifications").read_text()
+    check(notices.count("Welcome to Yakker 2.0") == 1 and "monitor icon" in notices
+          and "middle-click Yakker and choose Roll back Desktop" in notices, "wrong Desktop welcome")
     check(before == fingerprint(plugin), "1.x widget files changed")
     prefs = home / "data/yakker-go/desktop.json"
     data = json.loads(prefs.read_text())

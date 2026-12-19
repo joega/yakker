@@ -140,6 +140,8 @@ Ui.BarWidget {
   implicitHeight: desktop.item?.implicitHeight ?? button.implicitHeight
   Loader {
     id: desktop
+    readonly property bool playerReady: item?.radio?.ready === true
+    onPlayerReadyChanged: if (playerReady) Radio.UpdateService.welcomeDesktop()
     anchors.fill: parent
     active: Radio.UpdateService.showDesktop
     source: Qt.resolvedUrl("../io.github.joega.yakker-gio/BarWidget.qml")

@@ -245,3 +245,42 @@ func TestBetaBarOwnership(t *testing.T) {
 		t.Fatal("rollback did not restore stable")
 	}
 }
+
+func TestBetaWelcome(t *testing.T) {
+	h := betaTest(t)
+	dir := os.Getenv("HOME")
+	log := filepath.Join(dir, "messages")
+	stub := filepath.Join(dir, "notify-send")
+	write := func(script string) {
+		t.Helper()
+		if err := os.WriteFile(stub, []byte("#!/bin/sh\n"+script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("exit 1")
+	h.run(t, false, "welcome")
+	h.run(t, true, "enable")
+	h.run(t, true, "check")
+	if !h.run(t, true, "install", h.pin.Version).WelcomePending {
+		t.Fatal("missing first welcome")
+	}
+	if !h.run(t, false, "welcome").WelcomePending {
+		t.Fatal("lost retry after notification failure")
+	}
+	write(`echo "$@" >> "$HOME/messages"`)
+	if h.run(t, true, "welcome").WelcomePending {
+		t.Fatal("welcome still pending")
+	}
+	h.run(t, true, "welcome")
+	h.run(t, true, "rollback")
+	h.run(t, true, "enable")
+	h.run(t, true, "check")
+	if h.run(t, true, "install", h.pin.Version).WelcomePending {
+		t.Fatal("repeated welcome on reinstall")
+	}
+	h.run(t, true, "welcome")
+	data, err := os.ReadFile(log)
+	if err != nil || strings.Count(string(data), "Welcome to Yakker 2.0") != 1 || !strings.Contains(string(data), "monitor icon") || !strings.Contains(string(data), "middle-click Yakker and choose Roll back Desktop") {
+		t.Fatal(string(data), err)
+	}
+}

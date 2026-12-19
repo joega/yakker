@@ -21,6 +21,7 @@ import (
 const betaURL = "https://raw.githubusercontent.com/joega/yakker/main/packaging/beta-lock.json"
 const betaID = "io.github.joega.yakker-gio"
 const betaFile = "desktop-beta.json"
+const welcomeFile = "desktop-2-welcome.json"
 
 // Never infer a beta from GitHub's latest release, or accept a download URL
 // from an update response. Keep the 1.x update pin and protocol independent.
@@ -66,15 +67,16 @@ type betaState struct {
 	Active, Pending *betaReceipt
 }
 type betaStatus struct {
-	Busy        bool   `json:"busy,omitempty"`
-	InBar       bool   `json:"inBar"`
-	OK          bool   `json:"ok"`
-	Enabled     bool   `json:"enabled"`
-	Supported   bool   `json:"supported"`
-	Version     string `json:"version"`
-	Installed   string `json:"installed"`
-	Message     string `json:"message"`
-	CanRollback bool   `json:"canRollback"`
+	WelcomePending bool   `json:"welcomePending,omitempty"`
+	Busy           bool   `json:"busy,omitempty"`
+	InBar          bool   `json:"inBar"`
+	OK             bool   `json:"ok"`
+	Enabled        bool   `json:"enabled"`
+	Supported      bool   `json:"supported"`
+	Version        string `json:"version"`
+	Installed      string `json:"installed"`
+	Message        string `json:"message"`
+	CanRollback    bool   `json:"canRollback"`
 }
 
 func Beta(ctx context.Context, root string, args []string, input io.Reader, output io.Writer) error {
@@ -103,7 +105,15 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 	if len(args) == 0 || len(args) != 1 && (args[0] != "install" || len(args) != 2) {
 		return errors.New("Use beta status, enable, disable, check, install VERSION, import or rollback.")
 	}
-	if args[0] != "status" {
+	if args[0] == "welcome" {
+		// Serialize monitors and shell restarts with installation, independently
+		// of the stable updater's automatic check at login.
+		lock, err := betaLock(filepath.Dir(filepath.Dir(u.target)))
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+	} else if args[0] != "status" {
 		lock, err := updatestate.LockIdle()
 		if err != nil {
 			st.Busy = true
@@ -136,10 +146,29 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		st.CanRollback = state.Active != nil && version != "" && version == state.Active.Version
 		// Never load a standalone installation or changed QML into the stable slot.
 		st.InBar = st.CanRollback && state.Active.InBar && betaMatches(dest, version, state.Active.Tree)
+		if st.InBar {
+			var sent bool
+			st.WelcomePending = os.IsNotExist(u.readState(welcomeFile, &sent))
+		}
 	}()
 	switch args[0] {
 	case "status":
 		return nil
+	case "welcome":
+		if state.Active == nil || !state.Active.InBar || state.Active.Version != version || !betaMatches(dest, version, state.Active.Tree) {
+			return errors.New("No verified Desktop widget in the bar.")
+		}
+		var sent bool
+		if err := u.readState(welcomeFile, &sent); !os.IsNotExist(err) {
+			return err
+		}
+		_, err := updateCommand(ctx, "notify-send", "--app-name=Yakker", "--icon=audio-radio", "--expire-time=15000", "--",
+			"Welcome to Yakker 2.0",
+			"Click Yakker in the bar, then the monitor icon to open the full app.\nTo return to stable, middle-click Yakker and choose Roll back Desktop.")
+		if err != nil {
+			return errors.New("Desktop welcome notification unavailable.")
+		}
+		return u.writeState(welcomeFile, true)
 	case "enable", "disable":
 		state.Enabled = args[0] == "enable"
 		if !state.Enabled {

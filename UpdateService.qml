@@ -137,6 +137,15 @@ Item {
   property bool awaitingClose: false
   readonly property bool showDesktop: betaInfo?.inBar === true && !awaitingClose
     && betaAction !== "rollback" && betaAction !== "install"
+  // A separate worker keeps notification failures out of the updater UI.
+  function welcomeDesktop() {
+    if (showDesktop && betaInfo?.welcomePending === true && !welcome.running)
+      welcome.running = true
+  }
+  Process {
+    id: welcome
+    command: [root.executable, "beta", "welcome"]
+  }
   property var betaInfo: null
   property string betaAction: ""
   property string betaRequest: ""
