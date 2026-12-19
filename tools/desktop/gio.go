@@ -39,9 +39,13 @@ func (p *panel) post(fn func()) {
 var startWidget = func(*panel) func() { return func() {} }
 
 type panel struct {
-	widgetClients  int
-	widgetRevision uint64
-	fonts          windowFonts
+	glow                        paint.ImageOp
+	glowColor                   ink
+	skyline                     cityCache
+	librarySearch, compactTools bool
+	widgetClients               int
+	widgetRevision              uint64
+	fonts                       windowFonts
 	hostWindow
 	surfaceSize     image.Point
 	reclaimAfter    time.Time
@@ -201,7 +205,7 @@ func (p *panel) resize() {
 	if p.expanded {
 		p.w.Option(app.MinSize(846, 648), app.Size(988, 726))
 	} else {
-		p.w.Option(app.MinSize(450, 322), app.Size(464, 330))
+		p.w.Option(app.MinSize(450, 260), app.Size(510, 268))
 	}
 }
 
@@ -220,6 +224,7 @@ func (p *panel) expand() {
 		p.cut.previewID++
 		p.cut.loop, p.cut.previewActive = false, false
 	}
+	p.compactTools = false
 	p.expanded = !p.expanded
 	if !*bench && p.Listening != nil {
 		p.Compact = !p.expanded
@@ -265,39 +270,9 @@ func (p *panel) frame(g C) {
 	p.th.ContrastFg = on(p.accent)
 	paint.Fill(g.Ops, p.bg)
 	w, h := width(g), height(g)
-	for i, n := range []int{8, 17, 26, 13, 20, 9} {
-		box(g, 21+i*5, 27-n/2, 3, n, 2, p.accent)
-	}
-	p.label(g, 61, 6, 93, 42, 19, p.fg, true, "Yakker")
-	if !p.sleepUntil.IsZero() {
-		p.chip(g, "timer", fmt.Sprintf("%dm ×", int(time.Until(p.sleepUntil).Minutes())+1), 132, 10, 68, true, func() { p.setTimer(0) })
-	}
-	if n := p.snapshot.ActiveCount; n > 0 {
-		x := 130
-		if !p.sleepUntil.IsZero() {
-			x = 201
-		}
-		p.icon(g, x, 19, 16, p.red, icons.AVFiberManualRecord)
-		p.label(g, x+17, 10, 36, 34, 12, p.red, true, fmt.Sprint(n))
-	}
-	if p.active() {
-		p.symbol(g, "stop", "Stop playback", w-207, 9, 36, 20, p.sub, icons.AVStop, p.stopAudio)
-	}
-	p.hit(g, "theme", "Cycle theme", w-168, 10, 40, 34, 9, func() {
-		p.cycle()
-		if p.remote != nil {
-			p.check(p.savePreferences())
-		}
-	}, func(g C) {
-		p.icon(g, 9, 8, 18, p.sub, icons.ImagePalette)
-
-	})
-	title := "Full player"
 	if p.expanded {
-		title = "Compact player"
+		p.masthead(g)
 	}
-	p.chip(g, "mode", title, w-130, 10, 118, true, p.expand)
-	box(g, 0, 54, w, 1, 0, p.line)
 	p.checkSleep()
 	v := p.read()
 	p.sidebarTip = ""
@@ -305,7 +280,7 @@ func (p *panel) frame(g C) {
 		p.auxiliaryTransport(g, v)
 	}
 	if p.expanded {
-		side := min(334, w/3)
+		side := min(334, max(276, w*30/100))
 		box(g, side, 55, 1, h-55, 0, p.line)
 		at(g, 0, 55, side, h-55, p.browser)
 		at(g, side+1, 55, w-side-1, h-55, func(g C) {
@@ -332,14 +307,14 @@ func (p *panel) frame(g C) {
 			p.textTip(g, side+10, 65, w-side-20, p.sidebarTip)
 		}
 	} else {
-		at(g, 0, 55, w, h-55, func(g C) { p.playerView(g, v, false) })
+		p.playerView(g, v, false)
 	}
 }
 func (p *panel) playerView(g C, v view, big bool) {
 	w := width(g)
-	margin, size, top, title, plot, ctrl, bottom := 20, 66, 15, 21, 93, 165, 229
+	margin, size, top, title, plot, plotHeight, ctrl := 18, 72, 16, 19, 97, 82, 194
 	if big {
-		margin, size, top, title, plot, ctrl, bottom = 30, 106, 25, 26, 145, 238, 300
+		margin, size, top, title, plot, plotHeight, ctrl = 24, 114, 15, 29, 139, 110, 267
 	}
 	id := p.r.current.ID
 	h := p.head()
@@ -350,13 +325,31 @@ func (p *panel) playerView(g C, v view, big bool) {
 			}
 		}
 	}
-	if !big && h.ID == "" {
-		p.hit(g, "chooseStation", "Change station", margin-5, top-4, w-2*margin-28, size+8, 10, p.openBrowser, func(g C) {
-			p.icon(g, width(g)-24, size/2-6, 20, p.accent, icons.NavigationArrowDropDown)
-		})
+	cityWidth := min(332, w*45/100)
+	if big {
+		p.cityscape(g, id, w-cityWidth, 13, cityWidth, 116)
+	} else {
+		cityWidth = min(220, w*40/100)
+		p.cityscape(g, id, w-cityWidth, 29, cityWidth, 65)
+		p.modeButton(g, w-121, 3, false)
+		p.symbol(g, "compactTools", "More player controls", w-155, 4, 32, 22, p.sub, icons.NavigationMoreHoriz, func() { p.compactTools = !p.compactTools })
+		if h.ID == "" {
+			p.hit(g, "chooseStation", "Change station", margin-5, top-4, w-2*margin-144, size+8, 10, p.openBrowser, func(g C) {
+				p.icon(g, width(g)-23, 17, 22, p.accent, icons.NavigationArrowDropDown)
+			})
+		}
 	}
+	p.halo(g, margin, top, size)
+	box(g, margin-1, top-1, size+2, size+2, (size+2)/7, blend(p.bg, p.accent, 18))
 	p.art(g, id, margin, top, size)
-	x := margin + size + 16
+	if !big && p.snapshot.ActiveCount > 0 {
+		box(g, margin+size-10, top-3, 14, 14, 7, p.bg)
+		box(g, margin+size-7, top, 8, 8, 4, p.red)
+	}
+	x := margin + size + 14
+	if big {
+		x += 6
+	}
 	subtitle := "Custom station"
 	if detail := p.stationSubtitle(id); detail != "" {
 		subtitle = detail
@@ -384,152 +377,44 @@ func (p *panel) playerView(g C, v view, big bool) {
 		if h.Completed {
 			label = "F I N I S H E D"
 		}
-		p.label(g, x, top+4, w-x-margin, 21, 11, p.accent, true, label)
+		p.label(g, x, top+6, w-x-margin, 21, 12, p.accent, true, label)
 	}
 	middle := top + size/2
+	textWidth := w - x - margin - 148
 	if big {
 		middle += 8
+		textWidth = w - x - margin - 42
+	} else if h.ID != "" {
+		textWidth += 16
 	}
-	textWidth := w - x - margin
-	if h.ID == "" && !p.playbackOnly() {
-		star, c := icons.ActionFavoriteBorder, p.sub
-		if p.Favorites[id] {
-			star, c = icons.ActionFavorite, p.accent
-		}
-		p.symbol(g, "playerFavorite", "Favorite "+v.title, w-margin-32, middle-18, 36, 20, c, star, func() { p.toggleFavorite(id) })
-		textWidth -= 38
+	if !big && w < 490 {
+		title = 16
 	}
-	if !big && h.ID == "" {
-		textWidth -= 24
+	used, titleCut := p.measuredLabel(g, x, middle-29, textWidth, 36, title, p.fg, true, v.title)
+	if big && h.ID == "" && !p.playbackOnly() {
+		p.favoriteButton(g, id, v.title, x+used+6, middle-29)
 	}
-	titleCut := p.label(g, x, middle-29, textWidth, 34, title, p.fg, true, v.title)
-	subCut := p.label(g, x, middle+5, textWidth, 22, 14, p.sub, false, subtitle)
+	subSize := 14
+	if big {
+		subSize = 16
+	}
+	subCut := p.label(g, x, middle+9, textWidth, 24, subSize, p.sub, false, subtitle)
 	showTip := false
 	if titleCut || subCut {
 		at(g, x, middle-29, textWidth, 56, func(g C) {
 			showTip = p.titleFocus(g, v.title, subtitle)
 		})
 	}
-	plotHeight := 42
-	if big {
-		plotHeight = 60
-	}
-	at(g, margin, plot, w-2*margin, plotHeight, func(g C) { p.plot(g, v, h) })
-	text := v.detail
-	if h.ID == "" && p.active() && p.status == "" && !v.reconnecting {
-		end, pos, _ := p.stats()
-		if end > 0 && !p.liveOnly {
-			text = clock(p.available(end)) + " buffered"
-			if end-pos > sampleRate {
-				text += "    /    −" + clock(end-pos)
-			}
-		}
-	}
-	if h.ID == "" && p.historyExpired() && !v.reconnecting && p.status == "" {
-		text = "Earlier audio expired · At oldest available audio"
-	}
-	p.label(g, margin, plot+plotHeight+1, w-2*margin-84, 23, 12, p.sub, false, text)
-	if v.reconnecting {
-		p.chip(g, "retryStream", "Retry now", w-margin-82, plot+plotHeight, 82, true, func() { p.check(p.retryStream()) })
+	if !big && p.compactTools {
+		p.toolsRow(g, v, id, plot)
 	} else {
-		p.hit(g, "live", "Go live", w-margin-70, plot+plotHeight, 70, 25, 8, func() { p.check(p.live()) }, func(g C) {
-			active := false
-			if p.active() && h.ID == "" && v.play == "Pause" {
-				end, pos, _ := p.stats()
-				active = !v.reconnecting && end > 0 && (p.liveOnly || end-pos <= sampleRate)
-			}
-			c := p.sub
-			caption := "Go live"
-			if active {
-				c = p.accent
-				caption = "LIVE"
-				box(g, 20, 10, 6, 6, 3, c)
-			}
-			start := 19
-			if active {
-				start = 32
-			}
-			p.label(g, start, 0, 51, 25, 12, c, true, caption)
-		})
+		at(g, margin, plot, w-2*margin, plotHeight, func(g C) { p.plot(g, v, h) })
 	}
-	if h.ID != "" {
-
-		p.chip(g, "speed", fmt.Sprintf("%g×", h.Speed), margin, ctrl+8, 61, true, func() {
-			next := h.Speed + .25
-			if next > 2 {
-				next = .75
-			}
-			p.check(p.adjust("speed", fmt.Sprint(next)))
-		})
-
-	}
-	if !p.playbackOnly() && p.active() && !p.liveOnly {
-		p.chip(g, "cut", "Clip", w-margin-56, ctrl+8, 56, false, p.beginCut)
-	}
-	p.transport(g, v, ctrl)
-	p.levels(g, v, margin, bottom)
+	p.transport(g, v, ctrl, big)
 	if showTip {
 		p.textTip(g, margin, plot, w-2*margin, v.title+"\n"+subtitle)
 	}
 }
-func (p *panel) transport(g C, v view, y int) {
-	center := width(g) / 2
-	spacing := min(62, (width(g)-184)/4)
-	inner := spacing
-	step := func(d int) { p.selectStation((p.index + d + len(p.r.stations)) % len(p.r.stations)) }
-	p.symbol(g, "prev", "Previous station", center-spacing*2-22, y+4, 44, 26, p.sub, icons.AVSkipPrevious, func() { step(-1) })
-	p.symbol(g, "back", "Rewind 30 seconds", center-inner-22, y+4, 44, 26, p.fg, icons.AVReplay30, func() { p.skip("back") })
-	p.symbol(g, "forward", "Forward 30 seconds", center+inner-22, y+4, 44, 26, p.fg, icons.AVForward30, func() { p.skip("forward") })
-	p.symbol(g, "next", "Next station", center+spacing*2-22, y+4, 44, 26, p.sub, icons.AVSkipNext, func() { step(1) })
-	p.hit(g, "play", v.play, center-26, y, 52, 52, 26, func() { p.check(p.toggle()) }, func(g C) {
-		c := p.accent
-		if p.buttons["play"].Hovered() {
-			c = blend(c, p.fg, 20)
-		}
-		box(g, 0, 0, 52, 52, 26, c)
-		icon := icons.AVPlayArrow
-		if v.play == "Pause" {
-			icon = icons.AVPause
-		}
-		p.icon(g, 10, 10, 32, on(c), icon)
-	})
-}
-func (p *panel) levels(g C, v view, m, y int) {
-	w := width(g)
-	data := icons.AVVolumeUp
-	if p.muted || p.volume == 0 {
-		data = icons.AVVolumeOff
-	}
-	p.symbol(g, "mute", v.mute, m-6, y, 34, 20, p.sub, data, p.mute)
-	at(g, m+30, y, 121, 34, func(g C) {
-		if p.volumeSlider.Update(g) {
-			p.gain(int(p.volumeSlider.Value*100 + .5))
-		} else {
-			p.volumeSlider.Value = float32(p.volume) / 100
-		}
-		slider := material.Slider(p.th, &p.volumeSlider)
-		slider.Color = p.sub
-		slider.Layout(g)
-	})
-	p.label(g, m+159, y, 48, 34, 12, p.sub, false, fmt.Sprintf("%d%%", p.volume))
-	if p.playbackOnly() {
-		return
-	}
-	if v.rec != "Stop rec" {
-		v.rec = "Record…"
-	}
-	p.hit(g, "record", v.rec+" · "+p.r.current.Name, w-m-115, y, 115, 34, 10, p.recordNow, func(g C) {
-		c := p.red
-		box(g, 0, 0, 115, 34, 10, blend(p.bg, c, 12))
-		dot := icons.AVFiberManualRecord
-		if v.rec == "Stop rec" {
-			dot = icons.AVStop
-		}
-		p.icon(g, 10, 8, 18, c, dot)
-		p.label(g, 33, 0, 82, 34, 13, c, true, v.rec)
-	})
-}
-
 func (p *panel) skip(direction string) {
 	if p.head().ID != "" {
 		p.check(p.adjust(direction, "30"))

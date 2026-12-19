@@ -101,13 +101,13 @@ def verify_view_restart():
                     wait(lambda: state.exists() and json.loads(state.read_bytes())["Listening"]["Station"] == "weei-fm")
                     shortcut("e")
                     wait(lambda: window() and window()["rect"]["width"] < 800)
-                    click(108, 298)
+                    click(85, 222)
                     wait(lambda: json.loads(state.read_bytes())["Listening"]["Volume"] != 75)
                 else:
                     saved = json.loads(state.read_bytes())
                     assert saved["Compact"] and saved["Listening"]["Station"] == "weei-fm"
                     assert saved["Listening"]["Volume"] != 75
-                    click(150, 90)
+                    click(150, 53)
                     wait(lambda: window() and window()["rect"]["width"] > 800)
                 sway(f'[pid={n["pid"]}] kill')
                 assert p.wait(timeout=6) == 0
@@ -129,9 +129,9 @@ def verify_clip_actions(url):
         try:
             n = wait(window)
             time.sleep(.6)
-            click(660, 320)
+            click(643, 354)
             time.sleep(3)
-            click(928, 319)
+            click(895, 354)
             time.sleep(.6)
             click(408, 580)
             original, = wait(clips)
@@ -169,8 +169,8 @@ for mode, index in [("always", 2), ("always", 2), ("busy", 1), ("busy", 1),
             n = wait(window)
             assert (n["pid"] != p.pid) == bool(previous)
             time.sleep(.5)
-            click(908,435)
-            click(330+74+126*index,580)
+            click(79,699)
+            click(297+74+126*index,580)
             if len(sys.argv)>2 and mode=="busy":
                 sp.run(["grim",sys.argv[2]],check=True)
             wait(lambda: prefs.exists() and json.loads(prefs.read_bytes()).get("Background","") == mode)
@@ -196,8 +196,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), compare.Radio) as server:
         try:
             n = wait(window)
             time.sleep(.6)
-            click(908,435)
-            click(330+74+126,580)
+            click(79,699)
+            click(297+74+126,580)
             wait(lambda: json.loads(prefs.read_bytes()).get("Background")=="busy")
             bus = ["gdbus","call","--session","--dest","org.mpris.MediaPlayer2.Yakker",
                    "--object-path","/org/mpris/MediaPlayer2","--method"]
@@ -214,7 +214,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), compare.Radio) as server:
             wait(window)
             time.sleep(.6)
             assert "Paused" in state()
-            click(908,435)
+            click(79,699)
             click(780,580)
             click(780,580)
             assert p.wait(timeout=6)==0
