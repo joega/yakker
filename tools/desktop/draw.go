@@ -69,11 +69,27 @@ func (p *panel) measuredLabel(g C, x, y, w, h, size int, c ink, bold bool, value
 	})
 	return used, truncated
 }
+
+// Gio's widget.Icon holds only its most recent raster. Keep distinct
+// variants for toolbar, filters and station rows, even for the same IconVG source.
+type iconKey struct {
+	source *byte
+	pixels int
+	tint   ink
+}
+
+const maxIconVariants = 128
+
 func (p *panel) icon(g C, x, y, n int, c ink, data []byte) {
-	ic := p.icons[&data[0]]
+	k := iconKey{&data[0], px(g, n), c}
+	ic := p.icons[k]
 	if ic == nil {
 		ic, _ = widget.NewIcon(data)
-		p.icons[&data[0]] = ic
+		// Bound retention across DPI and theme changes.
+		if len(p.icons) >= maxIconVariants {
+			clear(p.icons)
+		}
+		p.icons[k] = ic
 	}
 	at(g, x, y, n, n, func(g C) { ic.Layout(g, c) })
 }

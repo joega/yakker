@@ -60,7 +60,7 @@ func TestTimelinePointer(t *testing.T) {
 	if err = source.Append(make([]int16, 2*60*sampleRate)); err != nil {
 		t.Fatal(err)
 	}
-	p := &panel{session: &session{p: source, volume: 50, bufferMinutes: 5}, th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), icons: make(map[*byte]*widget.Icon)}
+	p := &panel{session: &session{p: source, volume: 50, bufferMinutes: 5}, th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), icons: make(map[iconKey]*widget.Icon)}
 	p.fonts.init(p.th)
 	var router gioinput.Router
 	var ops op.Ops

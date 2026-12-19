@@ -79,7 +79,7 @@ func TestCutHandleDrag(t *testing.T) {
 }
 
 func TestLibraryNavigation(t *testing.T) {
-	p := &panel{session: &session{snapshot: &recording.Snapshot{}}, th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), icons: make(map[*byte]*widget.Icon)}
+	p := &panel{session: &session{snapshot: &recording.Snapshot{}}, th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), icons: make(map[iconKey]*widget.Icon)}
 	p.list.Axis = layout.Vertical
 	p.fonts.init(p.th)
 	var router gioinput.Router

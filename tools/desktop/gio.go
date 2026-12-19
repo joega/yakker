@@ -71,7 +71,7 @@ type panel struct {
 	th                        *material.Theme
 	buttons                   map[string]*widget.Clickable
 	ids                       map[string]*identity
-	icons                     map[*byte]*widget.Icon
+	icons                     map[iconKey]*widget.Icon
 	search                    widget.Editor
 	rule                      *scheduleForm
 	cut                       *cutEditor
@@ -107,7 +107,7 @@ func runUI(s *session) {
 	s.desktopPolling = true
 	s.l.asyncProgress = true
 	go func() {
-		p := &panel{events: make(chan func(), 32), session: s, buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[*byte]*widget.Icon), expanded: true}
+		p := &panel{events: make(chan func(), 32), session: s, buttons: make(map[string]*widget.Clickable), ids: identities(), icons: make(map[iconKey]*widget.Icon), expanded: true}
 		p.check(p.loadPreferences())
 		p.expanded = initialView(p.Compact, p.remote != nil, *expanded, *compact, *bench)
 		p.watchOwner()
