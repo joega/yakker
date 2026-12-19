@@ -126,6 +126,7 @@ Item {
         root.status = Object.assign({},root.status,{state:"failed",message:"The updater did not start. Check for updates and try again."})
       }
       root.buffer = ""
+      Qt.callLater(root.checkBetaDue)
     }
   }
 
@@ -146,6 +147,19 @@ Item {
     id: welcome
     command: [root.executable, "beta", "welcome"]
   }
+  // Share one timer across monitors. The CLI rechecks the persisted deadline
+  // under lock, including after a restart, sleep or wall-clock correction.
+  function checkBetaDue() {
+    if (!clients || !betaInfo?.enabled || openPanels || betaBusy || checking || backupBusy || updating) return
+    const remaining = Number(betaInfo.nextCheck || 0) * 1000 - Date.now()
+    if (remaining <= 0 || remaining > 86400000) runBeta("automatic")
+  }
+  Timer {
+    interval: 61000
+    repeat: true
+    running: root.clients > 0 && root.betaInfo?.enabled === true
+    onTriggered: root.checkBetaDue()
+  }
   property var betaInfo: null
   property string betaAction: ""
   property string betaRequest: ""
@@ -154,7 +168,7 @@ Item {
   function runBeta(action, detail) {
     if (betaBusy || updating || ((backupBusy || checking) && action !== "status")) return
     if (action !== "status" && (!betaInfo || !betaInfo.supported)) return
-    if ((action === "check" || action === "install") && !betaInfo.enabled) return
+    if ((action === "automatic" || action === "check" || action === "install") && !betaInfo.enabled) return
     if (action === "install" && (!detail || detail !== betaInfo.version)) return
     if (action === "rollback" && !betaInfo.canRollback) return
     if (action === "import" && !(betaInfo.enabled && betaInfo.canRollback)) return
@@ -216,7 +230,7 @@ Item {
         if (root.betaAction === "install" && value.ok && value.inBar === true) {
           root.awaitingClose = root.openPanels > 0
         }
-        root.betaInfo = value.busy === true && root.betaInfo?.inBar
+        root.betaInfo = value.busy === true && root.betaInfo
           ? Object.assign({}, root.betaInfo, {ok: false, message: value.message}) : value
       } catch (e) {
         // Older helpers have no beta command. Keep the stable controls usable.

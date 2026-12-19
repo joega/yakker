@@ -84,9 +84,9 @@ Column {
       id: automaticButton
       hasCursor: root.virtualFocus && root.cursor === 46
       objectName: "automaticUpdates"
-      text: "Daily checks: " + (root.updater.status.automatic ? "On" : "Off")
+      text: "Stable checks: " + (root.updater.status.automatic ? "On" : "Off")
       tooltipText: "Checks GitHub once a day. Downloads and installation start only when you choose Update and restart."
-      Accessible.name: "Daily update checks: " + (root.updater.status.automatic ? "On" : "Off")
+      Accessible.name: "Daily stable update checks: " + (root.updater.status.automatic ? "On" : "Off")
       enabled: root.supported && !root.updater.updating && !root.updater.checking
       onClicked: root.updater.automatic(!root.updater.status.automatic)
     }
@@ -153,11 +153,15 @@ Column {
       text: root.beta?.installed
         ? (root.beta.inBar ? "Desktop uses this bar slot when you close settings. Middle-click Yakker for stable settings and rollback. Existing schedules stay active."
           : "This separate Desktop install keeps its own bar placement.")
-        : "Installing Desktop switches this bar slot. Middle-click for stable settings and rollback. Beta downloads are manual."
+        : "Installing Desktop switches this bar slot. Middle-click for stable settings and rollback. Enabling beta turns on daily checks."
+    }
+    BetaText {
+      visible: !!root.beta?.enabled
+      text: "Daily beta checks are on. You’ll be notified when a new version is available. Installation requires confirmation."
     }
     BetaText {
       visible: !!text
-      text: root.betaBusy ? ({"check":"Checking beta…", "install":"Installing Desktop…", "rollback":"Restoring Desktop…", "import":"Copying listening settings…"})[root.updater.betaAction] || "Updating beta settings…"
+      text: root.betaBusy ? ({"automatic":"Checking beta…", "check":"Checking beta…", "install":"Installing Desktop…", "rollback":"Restoring Desktop…", "import":"Copying listening settings…"})[root.updater.betaAction] || "Updating beta settings…"
         : root.beta?.message || ""
     }
     Flow {

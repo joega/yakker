@@ -154,6 +154,7 @@ def run(home, local):
             check(state["ok"] and not state["enabled"] and not state["installed"] and not state["canRollback"],
                   "rollback did not persist")
     notices = (home / "notifications").read_text()
+    check(notices.count(f"Yakker Desktop {beta} is available") == 1, "wrong daily update notice")
     check(notices.count("Welcome to Yakker 2.0") == 1 and "monitor icon" in notices
           and "middle-click Yakker and choose Roll back Desktop" in notices, "wrong Desktop welcome")
     check(before == fingerprint(plugin), "1.x widget files changed")
