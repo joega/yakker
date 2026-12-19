@@ -16,13 +16,39 @@ Column {
   property double selectedId: 0
   property double newestId: marks[marks.length - 1]?.id || 0
   onNewestIdChanged: selectedId = 0
+  property string editorMode: ""
+  property double renameId: 0
+  readonly property bool editing: editorMode !== ""
+  readonly property bool naming: editorMode === "name"
+  readonly property bool canSave: panelRoot.canRewind && !radio.quickBusy
+  onLiveChanged: if (!live) editorMode = ""
+  onVisibleChanged: if (!visible) editorMode = ""
+  onSelectedChanged: if (naming && selected?.id !== renameId) closeEditor()
+  function edit(mode) {
+    if (mode === "name" && !selected) return
+    renameId = selected?.id || 0
+    editorMode = mode
+    field.text = naming ? selected.name || "" : String(radio.quickSeconds)
+    field.forceActiveFocus()
+    field.selectAll()
+  }
+  function closeEditor() {
+    editorMode = ""
+    if (panelRoot.opened && !panelRoot.auxiliaryView) panelRoot.focusPlayer()
+  }
+  function applyEdit() {
+    if (!editing || !apply.enabled) return
+    if (naming) radio.liveAction("renameLive", renameId, field.text.trim())
+    else radio.liveAction("quickSave", Number(field.text))
+    closeEditor()
+  }
   spacing: Style.space(5)
   visible: live || feedback.visible
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
-  readonly property var controls: [shortReplay, replay, longReplay, save, add, previous, jump, next, remove, editor]
+  readonly property var controls: [shortReplay, replay, longReplay, save, add, previous, jump, next, remove, editor, options, rename, saveFrom, recordFrom]
   function cursorOrder(order) {
-    for (const control of [shortReplay, replay, longReplay, save, add, editor, previous, jump, next, remove])
+    for (const control of [shortReplay, replay, longReplay, save, options, add, editor, previous, jump, next, remove, rename, saveFrom, recordFrom])
       if (control.visible && control.enabled) order.push(control.cursorId)
   }
   function activate(index) {
@@ -30,7 +56,16 @@ Column {
     if (control && control.visible && control.enabled) control.clicked()
   }
   function shortcut(event) {
-    if (!live || event.modifiers !== Qt.ControlModifier) return false
+    if (!live || editing) return false
+    if (event.key === Qt.Key_I && event.modifiers === Qt.NoModifier) {
+      if (!event.isAutoRepeat) panelRoot.openClip(false, true)
+      return true
+    }
+    if (event.key === Qt.Key_S && event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier)) {
+      if (!event.isAutoRepeat && canSave) radio.liveAction("quickSave", 60)
+      return true
+    }
+    if (event.modifiers !== Qt.ControlModifier) return false
     const index = [Qt.Key_1, Qt.Key_2, Qt.Key_3, Qt.Key_S, Qt.Key_B, Qt.Key_J].indexOf(event.key)
     if (index < 0) return false
     if (!event.isAutoRepeat) {
@@ -73,12 +108,20 @@ Column {
     LiveButton {
       id: save
       cursorId: 63
-      text: root.radio.quickBusy ? strings.t("saving") : strings.t("quickSave")
-      tooltipText: strings.t("quickHint")
-      enabled: root.panelRoot.canRewind && !root.radio.quickBusy
+      text: root.radio.quickBusy ? strings.t("saving") : strings.t("quickSave").arg(Commons.I18n.formatNumber(root.radio.quickSeconds))
+      tooltipText: strings.t("quickHint").arg(Commons.I18n.formatNumber(root.radio.quickSeconds))
+      enabled: root.canSave
       foreground: Commons.Color.accent
       background: Qt.alpha(Commons.Color.accent, 0.1)
-      onClicked: root.radio.liveAction("quickSave", 0)
+      onClicked: root.radio.liveAction("quickSave", root.radio.quickSeconds)
+    }
+    LiveButton {
+      id: options
+      cursorId: 70
+      text: "…"
+      tooltipText: strings.t("quickOptions")
+      enabled: root.canSave
+      onClicked: root.edit("seconds")
     }
     LiveButton {
       id: add
@@ -95,6 +138,16 @@ Column {
       enabled: root.panelRoot.canClip
       onClicked: root.panelRoot.openClip()
     }
+  }
+  Text {
+    width: parent.width
+    visible: root.live && text.length > 0
+    text: [root.selected?.name, root.selected?.expiring ? strings.t("markExpiry") : ""].filter(Boolean).join("  ·  ")
+    textFormat: Text.PlainText
+    elide: Text.ElideRight
+    font.family: root.panelRoot.uiFontFamily
+    font.pixelSize: Style.fontPx(1)
+    color: root.selected?.expiring ? Commons.Color.accent : root.panelRoot.barForeground
   }
   Flow {
     width: parent.width
@@ -130,6 +183,68 @@ Column {
       text: strings.t("removeMark")
       tooltipText: strings.t("removeHint")
       onClicked: if (root.selected) root.radio.liveAction("removeLive", root.selected.id)
+    }
+    LiveButton {
+      id: rename
+      cursorId: 71
+      text: strings.t("renameMark")
+      onClicked: root.edit("name")
+    }
+    LiveButton {
+      id: saveFrom
+      cursorId: 72
+      text: strings.t("saveMark")
+      enabled: root.canSave
+      onClicked: if (root.selected) root.radio.liveAction("saveMark", root.selected.id)
+    }
+    LiveButton {
+      id: recordFrom
+      cursorId: 73
+      text: strings.t("recordMark")
+      enabled: root.radio.recordings.available === true
+      onClicked: if (root.selected) root.panelRoot.recordNow(root.selected.id)
+    }
+  }
+  Column {
+    width: parent.width
+    visible: root.editing
+    spacing: Style.space(5)
+    Keys.onEscapePressed: event => { event.accepted = true; root.closeEditor() }
+    Radio.FocusTextField {
+      id: field
+      width: parent.width
+      font.family: root.panelRoot.uiFontFamily
+      maximumLength: root.naming ? 256 : 4
+      foreground: root.panelRoot.barForeground
+      placeholderText: root.naming ? strings.t("markName") : strings.t("customSeconds")
+      Accessible.name: placeholderText
+      onAccepted: root.applyEdit()
+    }
+    Flow {
+      width: parent.width
+      spacing: Style.space(5)
+      Radio.FocusButton {
+        id: apply
+        focusable: true
+        text: strings.t("save")
+        foreground: root.panelRoot.barForeground
+        enabled: root.naming ? field.text.trim().length > 0 : root.canSave && /^\d+$/.test(field.text) && Number(field.text) >= 1 && Number(field.text) <= 1800
+        onClicked: root.applyEdit()
+      }
+      Radio.FocusButton {
+        visible: !root.naming
+        focusable: true
+        text: strings.t("saveAll")
+        foreground: root.panelRoot.barForeground
+        enabled: root.canSave
+        onClicked: { root.radio.liveAction("quickSave", -1); root.closeEditor() }
+      }
+      Radio.FocusButton {
+        focusable: true
+        text: strings.t("cancel")
+        foreground: root.panelRoot.barForeground
+        onClicked: root.closeEditor()
+      }
     }
   }
   Text {

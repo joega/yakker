@@ -172,7 +172,31 @@
    function closeSettings() {
      if (stationMutationPending || recordingsView.pending) return
      scrollTarget = null
-@@ -444,14 +430,12 @@
+@@ -315,18 +301,19 @@
+     recordingsView.tab = "schedules"
+     if (!keepTabFocus) Qt.callLater(function() { recordingsView.activate() })
+   }
+-  function recordNow() {
++  function focusPlayer() { keyCatcher.forceActiveFocus() }
++  function recordNow(markId) {
+     openRecordings(false)
+-    recordingsView.beginNow()
++    recordingsView.beginNow(markId)
+   }
+
+-  function openClip(recent) {
++  function openClip(recent, markIn) {
+     if (!canClip || (recent && !canClipRecent)) return
+     closeBookmark(false)
+     clipReturnCursor = recent ? 26 : 25
+     clipOpen = true
+     scroller.contentY = 0
+-    clipEditor.begin(recent === true)
++    clipEditor.begin(recent === true, markIn === true)
+   }
+   function closeClip() {
+     if (!clipOpen) return
+@@ -444,14 +431,12 @@
    function advanceCursor(direction) {
      keyboardNavigation = true
      keyCatcher.forceActiveFocus()
@@ -189,7 +213,7 @@
        }
        if (captureIndicator.visible) order.push(58)
        if (dockBack.enabled) order.push(54)
-@@ -469,6 +453,7 @@
+@@ -469,6 +454,7 @@
        }
        if (timelineSlider.visible && timelineSlider.enabled) order.push(22)
        if (liveButton.visible && liveButton.enabled) order.push(9)
@@ -197,16 +221,16 @@
        if (fileTimeline.visible && fileTimeline.enabled) order.push(15)
        if (clipButton.visible && clipButton.enabled) order.push(25)
        if (recentClipButton.visible && recentClipButton.enabled) order.push(26)
-@@ -492,7 +477,7 @@
+@@ -492,7 +478,7 @@
      const targets = [stationPicker, playButton, volumeSlider, muteButton, root.settingsOpen ? settingsCloseButton : settingsButton,
                       bufferPicker, stopButton, backButton, forwardButton, liveButton,
                       addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton, clipButton, recentClipButton, bookmarkButton]
 -    ensureItemVisible(cursor >= 44 && cursor <= 46 ? updatesCard.controls[cursor - 44] : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
-+    ensureItemVisible(cursor >= 60 && cursor <= 69 ? liveTools.controls[cursor - 60] : cursor === 59 ? desktopShortcut : cursor === 44 ? desktopButton : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
++    ensureItemVisible(cursor >= 60 && cursor < 60 + liveTools.controls.length ? liveTools.controls[cursor - 60] : cursor === 59 ? desktopShortcut : cursor === 44 ? desktopButton : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
    }
    Connections {
      target: keyCatcher.Window.window
-@@ -523,11 +508,9 @@
+@@ -523,11 +509,9 @@
      }
    }
    function activate() {
@@ -215,13 +239,45 @@
 -      if (control.visible && control.enabled) control.clicked()
 -      return
 -    }
-+    if (cursor >= 60 && cursor <= 69) { liveTools.activate(cursor); return }
++    if (cursor >= 60 && cursor < 60 + liveTools.controls.length) { liveTools.activate(cursor); return }
 +    if (cursor === 59 && desktopShortcut.enabled) { desktopShortcut.clicked(); return }
 +    if (cursor === 44 && desktopButton.enabled) { desktopButton.clicked(); return }
      if (cursor === 0) stationPicker.toggle()
      else if (cursor === 1 && playButton.enabled) playButton.clicked()
      else if (cursor === 3) radio.toggleMute()
-@@ -701,6 +684,10 @@
+@@ -609,12 +593,13 @@
+     keyCatcher.forceActiveFocus()
+   }
+   onOpenedChanged: {
+-    if (!opened) { dismissPicker(); closeClip(); closeBookmark(false); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
++    if (!opened) { liveTools.editorMode = ""; dismissPicker(); closeClip(); closeBookmark(false); stationPicker.close(); speedPicker.close(); sleepPopup.close(); stationEditorOpen = false; confirmStationDelete = false }
+     else if (!radio.hasStation && radio.playbackKind !== "recording") cursor = 0
+   }
+   Connections {
+     target: root.radio
+     function onClipSourceChanged() {
++      if (liveTools.editing) liveTools.closeEditor()
+       if (root.bookmarkOpen) root.closeBookmark(root.opened && !root.auxiliaryView)
+     }
+     function onClipPlayheadChanged() {
+@@ -682,14 +667,14 @@
+     owner: root.hostWidget || root
+     bar: root.bar
+     open: root.opened && !root.choosingPath
+-    focusTarget: (stationPicker.popupOpen || speedPicker.popupOpen || sleepPopup.opened || stationEditorOpen || recordingsOpen || clipOpen || settingsStorage || settingsOpen && settingsTab === "stations") ? null : keyCatcher
++    focusTarget: (liveTools.editing || stationPicker.popupOpen || speedPicker.popupOpen || sleepPopup.opened || stationEditorOpen || recordingsOpen || clipOpen || settingsStorage || settingsOpen && settingsTab === "stations") ? null : keyCatcher
+     contentWidth: panel.fittedContentWidth(Style.space(420))
+     contentHeight: panel.fittedContentHeight(header.implicitHeight + panelContent.implicitHeight + playbackDock.implicitHeight + Style.space(28))
+
+     Ui.PanelKeyCatcher {
+       id: keyCatcher
+       anchors.fill: parent
+-      blocked: root.clipOpen || root.recordingsOpen || root.settingsOpen && (root.settingsStorage || root.settingsTab === "stations") || sleepPopup.opened || speedPicker.popupOpen || stationPicker.popupOpen || stationName.activeFocus || stationURL.activeFocus || stationCity.activeFocus || stationCountry.activeFocus || stationWebsite.activeFocus || saveStationButton.activeFocus || cancelStationButton.activeFocus
++      blocked: liveTools.editing || root.clipOpen || root.recordingsOpen || root.settingsOpen && (root.settingsStorage || root.settingsTab === "stations") || sleepPopup.opened || speedPicker.popupOpen || stationPicker.popupOpen || stationName.activeFocus || stationURL.activeFocus || stationCity.activeFocus || stationCountry.activeFocus || stationWebsite.activeFocus || saveStationButton.activeFocus || cancelStationButton.activeFocus
+       function sliderKey(event) {
+         event.accepted = false
+         if (blocked) return
+@@ -701,6 +686,10 @@
          id: sliderKeys
          Keys.onPressed: event => {
            event.accepted = false
@@ -232,7 +288,7 @@
            if (root.virtualFocus && [Qt.Key_Home,Qt.Key_End,Qt.Key_PageUp,Qt.Key_PageDown].indexOf(event.key) >= 0)
              keyCatcher.sliderKey(event)
          }
-@@ -782,9 +769,23 @@
+@@ -782,9 +771,23 @@
                onClicked: root.openSchedules()
              }
              Item {
@@ -257,7 +313,7 @@
              SettingsControl {
                id: settingsButton
                anchors.verticalCenter: parent.verticalCenter
-@@ -924,9 +925,9 @@
+@@ -924,9 +927,9 @@
                      SettingLabel { id: bufferSummary; text: root.radio.bufferMinutes ? root.radio.bufferMinutes + " minutes of replay" : "Live only" }
                      SettingHint {
                        id: bufferDescription
@@ -270,7 +326,7 @@
                      }
                    }
                  }
-@@ -935,15 +936,13 @@
+@@ -935,15 +938,13 @@
                  Column {
                    width: parent.width
                    spacing: Style.space(8)
@@ -292,18 +348,19 @@
                    }
                    Ui.PanelSeparator { width: parent.width }
                    SettingLabel { text: "Keyboard shortcuts" }
-@@ -954,7 +953,9 @@
+@@ -954,7 +955,10 @@
                      columnSpacing: Style.space(12)
                      rowSpacing: Style.space(6)
                      Repeater {
 -                      model: [{key:"P",action:"Pause/resume"}, {key:"[  ]",action:"Skip 30 sec"}, {key:"G",action:"Go live"}, {key:"M",action:"Mute/unmute"}, {key:"←  →",action:"Volume / tabs"}, {key:"R",action:"Play"}, {key:"C",action:"Clip last 30 sec"}]
 +                      model: [{key:"P",action:"Pause/resume"}, {key:"[  ]",action:"Skip 30 sec"}, {key:"G",action:"Go live"}, {key:"M",action:"Mute/unmute"}, {key:"←  →",action:"Volume / tabs"}, {key:"R",action:"Play"}, {key:"C",action:"Clip last 30 sec"},
-+                              {key:"Ctrl+1/2/3", action:strings.t("replayKeys")}, {key:"Ctrl+S", action:strings.t("quickSave")},
++                              {key:"Ctrl+1/2/3", action:strings.t("replayKeys")}, {key:"Ctrl+S", action:strings.t("quickSave").arg(Commons.I18n.formatNumber(root.radio.quickSeconds))},
++                              {key:"Ctrl+Shift+S", action:strings.t("quickSave").arg(Commons.I18n.formatNumber(60))}, {key:"I / O", action:strings.t("inOut")},
 +                              {key:"Ctrl+B", action:strings.t("markKeys")}, {key:"Ctrl+J", action:strings.t("jumpKeys")}]
                        Row {
                          required property var modelData
                          width: (shortcutGrid.width - shortcutGrid.columnSpacing) / 2
-@@ -962,7 +963,7 @@
+@@ -962,7 +966,7 @@
                          spacing: Style.space(8)
                          Rectangle {
                            id: shortcutKey
@@ -312,7 +369,7 @@
                            height: Style.space(24)
                            anchors.verticalCenter: parent.verticalCenter
                            radius: Style.space(4)
-@@ -1178,7 +1179,7 @@
+@@ -1178,7 +1182,7 @@
                onChooseFile: root.presentPicker(clipSaveDialog, null)
                onDismissed: {
                  root.closeClip()
@@ -321,7 +378,7 @@
                  root.keyboardNavigation = true
                  keyCatcher.forceActiveFocus()
                  root.ensureCursorVisible()
-@@ -1336,6 +1337,11 @@
+@@ -1336,6 +1340,11 @@
                    Text { width: parent.width / 2; text: "−" + root.radio.clock(root.radio.bufferEnd - root.radio.bufferStart); textFormat: Text.PlainText; color: root.barForeground; opacity: 0.75; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1) }
                    Text { width: parent.width / 2; text: "LIVE"; textFormat: Text.PlainText; color: root.barForeground; opacity: 0.75; horizontalAlignment: Text.AlignRight; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1) }
                  }
@@ -333,7 +390,7 @@
                  Radio.FocusSlider {
                    id: fileTimeline
                    width: parent.width
-@@ -1364,7 +1370,7 @@
+@@ -1364,7 +1373,7 @@
                  Flow {
                    width: parent.width
                    spacing: Style.space(6)
@@ -342,7 +399,7 @@
                    Radio.FocusButton {
                      id: clipButton
                      text: "Clip"
-@@ -1444,7 +1450,7 @@
+@@ -1444,7 +1453,7 @@
                  visible: root.connectionIssue
                  title: !root.radio.ready ? "Playback unavailable" : root.radio.playbackState === "retrying" ? "Reconnecting to station" : "Can’t connect to this station"
                  description: root.radio.playbackState === "retrying"
@@ -351,7 +408,7 @@
                    : "This stream didn’t start. Try again, or choose another station."
                  iconName: "radio"
                  iconColor: Commons.Color.urgent
-@@ -1797,7 +1803,7 @@
+@@ -1797,7 +1806,7 @@
              width: parent.width
              visible: root.auxiliaryView && root.connectionIssue
              spacing: Style.space(8)
@@ -399,7 +456,7 @@
    })[readiness] || ["Checking scheduler…", ""]
    readonly property var sleepStatus: ({
      off: "Sleep protection is off.",
-@@ -88,6 +88,9 @@
+@@ -88,12 +88,29 @@
    property string tab: "library"
    property string librarySection: "recordings"
    property int clipsPage: 0
@@ -409,7 +466,27 @@
    property int revealSerial: 0
    property bool nowEditing: false
    readonly property string viewMode: settingsTabbed ? "storage" : editing ? "editor" : storageEditing ? "storage" : nowEditing ? "now" : tab
-@@ -409,8 +412,7 @@
+   property string scheduleKind: "weekly"
+   property string nowStation: ""
+   property int nowRevision: 0
++  property double nowSource: 0
++  property string nowHistory: "0"
++  readonly property bool canIncludeHistory: nowEditing && nowStation === radio.stationId && radio.playbackKind === "live" && radio.dvr && nowSource > 0 && nowSource === radio.clipSource
++  readonly property var historyOptions: {
++    const choices = [{value: "0", label: strings.t("fromNow")}]
++    if (canIncludeHistory) {
++      for (const minutes of [5, 10, 15])
++        choices.push({value: String(minutes * 60), label: strings.t("fromPast").arg(Commons.I18n.formatNumber(minutes))})
++      choices.push({value: "-1", label: strings.t("fromAll")})
++      radio.liveMarks.forEach((mark, index) => choices.push({value: "mark:" + mark.id,
++        label: strings.t("fromMark").arg(Commons.I18n.formatNumber(index + 1))}))
++    }
++    return choices
++  }
+   property string searchText: ""
+   property string statusFilter: "all"
+   readonly property bool hasLibraryFilters: !!searchText.trim() || statusFilter !== "all"
+@@ -409,8 +426,7 @@
      storageEditing = true; localError = ""; focusItem(storageSection === "alerts" ? recordingAlertsToggle : folderField)
    }
    function focusStorage(section) {
@@ -419,7 +496,7 @@
      else focusItem(folderField)
    }
    function openStorage(section) {
-@@ -431,14 +433,13 @@
+@@ -431,14 +447,13 @@
      if (reason === "simultaneous recording limit reached")
        return {title: "All recording slots were in use", detail: "Check for overlapping shows and adjust their start, end, or padding times.", action: "schedule"}
      if (reason.startsWith("recording encoder unavailable") || reason.startsWith("recording probe unavailable"))
@@ -435,7 +512,34 @@
      if (action === "background") return backgroundMode === "unavailable" ? "Retry background service" : "Background recording settings"
      if (action === "schedule" && available && !inSchedules) return "Review schedules"
      return ""
-@@ -695,8 +696,9 @@
+@@ -455,10 +470,12 @@
+     }
+   }
+   function focusNotifications() { focusItem(recordingAlertsToggle) }
+-  function beginNow() {
++  function beginNow(markId) {
+     if (pending || !available) return
+     editing = false; storageEditing = false; nowEditing = true; tab = "library"
+     nowStation = radio.stationId || ""; nowRevision = Number(snapshot.revision) || 0
++    nowSource = radio.clipSource
++    nowHistory = markId ? "mark:" + markId : "0"
+     durationField.text = "30"; localError = ""; focusItem(durationField)
+   }
+   function startNow() {
+@@ -466,7 +483,11 @@
+     if (!nowStation || !/^\d+$/.test(durationField.text) || value < 1 || value > 720) {
+       localError = "Choose a station and a duration from 1 to 720 minutes."; return
+     }
+-    submit(radio.startRecording(nowRevision, nowStation, value), "now")
++    if (!historyOptions.some(choice => choice.value === nowHistory)) {
++      localError = strings.t("noHistory"); return
++    }
++    const mark = nowHistory.startsWith("mark:") ? Number(nowHistory.slice(5)) : 0
++    submit(radio.startRecording(nowRevision, nowStation, value, nowSource, mark ? 0 : Number(nowHistory), mark), "now")
+   }
+   function toggleDetails(id) {
+     const next = Object.assign({}, expandedRecordings)
+@@ -695,8 +716,9 @@
            if (root.settingsTabbed) { root.beginStorage(); root.storageFeedback = "Storage saved." }
            else { root.storageEditing = false; root.storageClosed() }
          }
@@ -446,7 +550,7 @@
        }
      }
      function onStatusReceived(serial) {
-@@ -1273,7 +1275,7 @@
+@@ -1273,7 +1295,7 @@
                  Hint { text: partRow.active ? "Recording live audio" : !partRow.modelData.playable ? "Audio unavailable" : root.partProgress(partRow.modelData) }
                  MissedRecordingNote { recording: partRow.modelData }
                  Hint { visible: !!partRow.modelData.reason && partRow.modelData.status !== "missed"; text: partRow.modelData.reason || ""; font.pixelSize: Style.fontPx(0.917) }
@@ -455,7 +559,7 @@
                  Flow {
                    width: parent.width
                    spacing: Style.space(8)
-@@ -1360,7 +1362,7 @@
+@@ -1360,7 +1382,7 @@
              }
              Hint {
                visible: root.confirmation === "deleteRecording:" + recordRow.rowData.id
@@ -464,7 +568,7 @@
                color: Commons.Color.urgent
              }
              Flow {
-@@ -1450,7 +1452,18 @@
+@@ -1450,7 +1472,18 @@
          readonly property bool playing: root.radio.playingClip && root.radio.wanted && root.radio.recordingId === rowData.id
          width: root.width
          spacing: Style.space(6)
@@ -484,7 +588,7 @@
          Hint {
            text: [savedClipRow.rowData.stationName, root.shortDateText(savedClipRow.rowData.createdAt), root.radio.clock(Math.round(savedClipRow.rowData.durationSeconds))].filter(Boolean).join(" · ")
          }
-@@ -1478,6 +1491,28 @@
+@@ -1478,6 +1511,28 @@
              }
            }
            LibraryAction {
@@ -513,7 +617,7 @@
              id: playOriginal
              text: "Play original here"
              visible: !!savedClipRow.rowData.sourceRecordingId
-@@ -1486,7 +1521,8 @@
+@@ -1486,7 +1541,8 @@
            }
            LibraryAction {
              id: revealSavedClip
@@ -523,7 +627,7 @@
              visible: !!savedClipRow.rowData.playable
              enabled: root.available && !root.pending && !root.revealSerial
              onClicked: {
-@@ -1506,6 +1542,7 @@
+@@ -1506,6 +1562,7 @@
              }
            }
            LibraryAction {
@@ -531,7 +635,37 @@
              text: "Remove from Library"
              tooltipText: "Remove this entry and keep the audio file"
              enabled: root.available && !root.pending
-@@ -1708,16 +1745,6 @@
+@@ -1533,11 +1590,27 @@
+     Column {
+       width: parent.width; spacing: Style.space(6)
+       FieldLabel { text: "Station" }
+-      Radio.FocusDropdown { searchable: true; emptyText: "No matching stations"; fontFamily: root.uiFontFamily; width: parent.width; showLabel: false; placeholderText: "Choose station"; value: root.nowStation; options: root.radio.stationOptions; foreground: root.foreground; onActiveFocusChanged: if (activeFocus) root.ensureVisible(this); onChanged: value => { root.nowStation = value } }
++      Radio.FocusDropdown { searchable: true; emptyText: "No matching stations"; fontFamily: root.uiFontFamily; width: parent.width; showLabel: false; placeholderText: "Choose station"; value: root.nowStation; options: root.radio.stationOptions; foreground: root.foreground; onActiveFocusChanged: if (activeFocus) root.ensureVisible(this); onChanged: value => { root.nowStation = value; root.nowHistory = "0"; root.nowSource = root.radio.clipSource } }
++    }
++    Column {
++      width: parent.width; spacing: Style.space(6)
++      visible: root.canIncludeHistory || root.nowHistory !== "0"
++      FieldLabel { text: strings.t("startAt") }
++      Radio.FocusDropdown {
++        width: parent.width
++        showLabel: false
++        label: strings.t("startAt")
++        placeholderText: strings.t("noHistory")
++        value: root.nowHistory
++        options: root.historyOptions
++        foreground: root.foreground
++        onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
++        onChanged: value => { root.nowHistory = value; root.localError = "" }
++      }
+     }
+     Column {
+       width: parent.width; spacing: Style.space(8)
+-      FieldLabel { text: "Record for" }
++      FieldLabel { text: root.nowHistory === "0" ? "Record for" : strings.t("moreTime") }
+       Row {
+         width: parent.width; spacing: Style.space(4)
+         Repeater { model: [15, 30, 60]; Radio.FocusButton { required property int modelData; width: (parent.width-parent.spacing*2)/3; text: modelData + " min"; selected: Number(durationField.text) === modelData; foreground: root.foreground; focusable: true; onActiveFocusChanged: if (activeFocus) root.ensureVisible(this); onClicked: durationField.text = String(modelData) } }
+@@ -1708,16 +1781,6 @@
          onClicked: root.settingsTabbed ? root.beginStorage() : root.goBack()
        }
      }
@@ -548,7 +682,7 @@
      Column {
        width: parent.width
        spacing: Style.space(6)
-@@ -1750,7 +1777,18 @@
+@@ -1750,7 +1813,18 @@
        }
        Hint {
          visible: !!root.radio.backgroundRefresh
@@ -568,7 +702,7 @@
        }
        Hint { visible: !!root.radio.backgroundError; text: root.radio.backgroundError }
        Radio.FocusButton {
-@@ -1787,12 +1825,6 @@
+@@ -1787,12 +1861,6 @@
        pathFromUrl: root.pathFromFolderUrl
        presentPicker: root.presentPicker
      }
@@ -597,7 +731,7 @@
    property int serial: 0
    property int latestIntent: 0
    property int latestStationIntent: 0
-@@ -26,9 +24,25 @@
+@@ -26,9 +24,26 @@
    property bool wanted: false
    property bool paused: false
    property int bufferMinutes: 0
@@ -607,13 +741,14 @@
 +  readonly property bool bufferActive: activeBufferMinutes > 0 || temporaryBuffer
    property bool dvr: false
 +  property var liveMarks: []
++  property int quickSeconds: 30
 +  property bool quickBusy: false
 +  property double quickSerial: -1
 +  property string liveFeedback: ""
 +  property bool liveFailed: false
-+  function liveAction(action, value) {
++  function liveAction(action, value, name) {
 +    if (!dvr || playbackKind !== "live" || !clipSource) return
-+    send({action: action, source: clipSource, value: value})
++    send({action: action, source: clipSource, value: value, name: name})
 +  }
 +  function liveNotice(message, failed) {
 +    liveFeedback = String(message || "").slice(0, 240)
@@ -624,7 +759,7 @@
    property real position: 0
    property real bufferStart: 0
    property real bufferEnd: 0
-@@ -77,8 +91,6 @@
+@@ -77,8 +92,6 @@
    property string backgroundRecording: ""
    property string backgroundError: ""
    property string backgroundRefresh: ""
@@ -633,7 +768,7 @@
    property string customStationError: ""
    property string customCatalogError: ""
    property int customMutationSerial: 0
-@@ -120,21 +132,19 @@
+@@ -120,21 +133,19 @@
    property int retryDelay: 0
    property int playerPid: 0
    property string stationId: ""
@@ -656,7 +791,7 @@
    signal statusReceived(int serial)
 
    function noteIssue(category) {
-@@ -160,7 +170,7 @@
+@@ -160,7 +171,7 @@
        next.push(id)
      } else next.splice(index, 1)
      favoriteIds = next
@@ -665,7 +800,7 @@
    }
 
    function clock(seconds) {
-@@ -168,20 +178,13 @@
+@@ -168,20 +179,13 @@
      return Math.floor(value / 60) + ":" + (value % 60 < 10 ? "0" : "") + (value % 60)
    }
 
@@ -688,7 +823,7 @@
    }
    function release() {
      clients = Math.max(0, clients - 1)
-@@ -190,35 +193,15 @@
+@@ -190,35 +194,15 @@
    function send(command) {
      if (!ready || !helper.running) return 0
      command.serial = ++serial
@@ -726,7 +861,7 @@
    }
    function selectStation(id) {
      if (id === stationId) { if (playbackKind === "recording") goLive(); return }
-@@ -255,10 +238,6 @@
+@@ -255,10 +239,6 @@
    function setBufferMinutes(minutes) {
      if ([0,5,15,30].indexOf(minutes) < 0 || minutes === bufferMinutes) return
      bufferMinutes = minutes
@@ -737,7 +872,19 @@
      configure()
      preferencesChanged(volume, muted, stationId, bufferMinutes)
    }
-@@ -307,13 +286,11 @@
+@@ -291,7 +271,10 @@
+   function removeClip(revision, id) { return send({action: "removeClip", revision: revision, id: id}) }
+   function addBookmark(id, name, position) { return send({action: "addBookmark", revision: Number(recordings.revision) || 0, id: id, bookmark: {name: name, position: position}}) }
+   function removeBookmark(revision, id, bookmarkId) { return send({action: "removeBookmark", revision: revision, id: id, bookmark: {id: bookmarkId}}) }
+-  function startRecording(revision, stationId, durationMinutes) { return send({action: "startRecording", revision: revision, stationId: stationId, durationMinutes: durationMinutes}) }
++  function startRecording(revision, stationId, durationMinutes, source, rewindSeconds, liveMarkId) {
++    return send({action: "startRecording", revision: revision, stationId: stationId, durationMinutes: durationMinutes,
++                 source: source, rewindSeconds: rewindSeconds, liveMarkId: liveMarkId})
++  }
+   function playRecording(id, fromStart) { return send({action: "playRecording", id: id, fromStart: fromStart === true}) }
+   function playRecordingAt(id, position) { return send({action: "playRecording", id: id, position: position}) }
+   function playClip(id) { return send({action: "playClip", id: id}) }
+@@ -307,13 +290,11 @@
    function setSleepTimer(minutes) { return send({action: "sleepTimer", minutes: minutes}) }
    function setRecordingNotifications(value) {
      recordingNotifications = value === true
@@ -753,7 +900,7 @@
    }
    function setRecordingSleepProtection(value) {
      if (backgroundRecording === "off") {
-@@ -325,32 +302,6 @@
+@@ -325,32 +306,6 @@
    function changeBackgroundRecording(operation) {
      send({action: "backgroundRecording", operation: operation})
    }
@@ -786,7 +933,7 @@
    function saveCustomStation(station) {
      if (!ready || !helper.running) { customStationError = "Station manager is unavailable. Try again when Yakker reconnects."; return 0 }
      customStationError = ""
-@@ -399,17 +350,15 @@
+@@ -399,17 +354,15 @@
    }
    Process {
      id: helper
@@ -807,11 +954,12 @@
        if (root.pendingPlay) { root.pendingPlay = false; root.send({action: "play"}) }
      }
      stdout: SplitParser {
-@@ -421,7 +370,12 @@
+@@ -421,7 +374,13 @@
            root.updateHold = String(next.updateHold || "")
            root.updateReady = next.updateReady === true
            root.updateError = String(next.updateError || "")
 -          root.clipSource = Number(next.clipSource) || 0
++          root.quickSeconds = Number(next.quickSeconds) || 30
 +          root.quickBusy = next.quickBusy === true
 +          const quick = Number(next.quickSerial) || 0
 +          if (root.quickSerial >= 0 && quick !== root.quickSerial && next.quickMessage)
@@ -821,7 +969,7 @@
            root.clipPreview = next.clipPreview === true
            root.clipEdgePreview = next.clipEdgePreview === true
            root.clipPreviewError = String(next.clipPreviewError || "")
-@@ -434,21 +388,19 @@
+@@ -434,21 +393,19 @@
            root.clipSaved = next.clipSaved === true
            root.clipInLibrary = next.clipInLibrary === true
            root.clipError = String(next.clipError || "")
@@ -850,7 +998,7 @@
            if (typeof next.schedulePreviewSerial === "number" && next.schedulePreviewSerial > root.schedulePreviewSerial) {
              root.schedulePreview = next.schedulePreview || ({})
              root.schedulePreflight = next.schedulePreflight || null
-@@ -475,6 +427,9 @@
+@@ -475,6 +432,9 @@
              root.paused = next.paused === true
              root.temporaryBuffer = next.temporaryBuffer === true
              root.dvr = next.dvr === true
@@ -860,7 +1008,7 @@
              root.playbackKind = next.playbackKind || "live"
              root.recordingId = next.recordingId || ""
              root.playingClip = next.playingClip === true
-@@ -489,6 +444,7 @@
+@@ -489,6 +449,7 @@
              root.bufferEnd = Number(next.bufferEnd) || 0
              root.bufferExpired = next.bufferExpired === true
              if ([0,5,15,30].indexOf(next.bufferMinutes) >= 0) root.bufferMinutes = next.bufferMinutes
@@ -868,7 +1016,7 @@
              root.error = next.error || ""
              root.title = next.title || ""
              const selectedStation = next.station && next.station.id ? next.station : root.noStation
-@@ -515,6 +471,10 @@
+@@ -515,6 +476,10 @@
        root.paused = false
        root.temporaryBuffer = false
        root.dvr = false
@@ -879,7 +1027,7 @@
        root.clipSource = 0
        root.clipPreview = false
        root.clipEdgePreview = false
-@@ -524,7 +484,6 @@
+@@ -524,7 +489,6 @@
        root.clipWaveBusy = false
        root.clipBusy = false
        root.recordings = Object.assign({}, root.recordings, {available: false, activeCount: 0, error: "Recording manager disconnected."})
@@ -887,3 +1035,38 @@
        root.playerPid = 0
        root.sleepRemaining = 0
        root.playbackSpeed = 1
+--- a/ClipEditor.qml
++++ b/ClipEditor.qml
+@@ -45,7 +45,7 @@
+   readonly property bool saving: radio.clipBusy && radio.clipSaveSerial === saveSerial
+   spacing: Style.space(8)
+
+-  function begin(recent) {
++  function begin(recent, markIn) {
+     source = radio.clipSource
+     fromRecording = radio.playbackKind === "recording"
+     first = fromRecording ? 0 : radio.bufferStart
+@@ -62,7 +62,7 @@
+     playheadSerial = 0
+     waveform = null
+     waveSerial = 0
+-    readPlayhead(recent ? "recent" : "initial")
++    readPlayhead(markIn ? "markIn" : recent ? "recent" : "initial")
+     Qt.callLater(function() {
+       if (root.visible && !root.initialized) closeButton.forceActiveFocus()
+     })
+@@ -99,12 +99,13 @@
+       }
+       root.first = reply.first
+       root.last = reply.last
+-      if (action === "initial" || action === "recent") {
++      if (action === "initial" || action === "recent" || action === "markIn") {
+         const recent = action === "recent"
+         const position = reply.position
+         root.origin = reply.first
+         root.end = recent || position - reply.first >= root.minimumDuration ? position : Math.min(reply.last, reply.first + 15)
+         root.start = Math.max(reply.first, root.end - (recent ? 30 : 15))
++        if (action === "markIn") root.start = root.end = position
+         root.initialized = true
+         root.queueWave()
+         Qt.callLater(function() {
