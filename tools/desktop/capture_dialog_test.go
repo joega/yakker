@@ -5,6 +5,7 @@ package main
 import (
 	"image"
 	"testing"
+	"time"
 
 	"gioui.org/f32"
 	gioinput "gioui.org/io/input"
@@ -91,5 +92,31 @@ func TestCaptureDialogsAtMinimumSize(t *testing.T) {
 	click(504, 34)
 	if p.recordDetail != "" {
 		t.Fatal("back did not dismiss details")
+	}
+}
+
+func TestCaptureRemaining(t *testing.T) {
+	start := time.Date(2026, 12, 19, 23, 59, 0, 0, time.UTC)
+	r := recording.Recording{StartedAt: start.Format(time.RFC3339), PlannedEnd: start.Add(time.Minute).Format(time.RFC3339), CaptureEnd: start.Add(2 * time.Minute).Format(time.RFC3339)}
+	for _, tt := range []struct {
+		offset   time.Duration
+		want     string
+		progress float64
+	}{
+		{time.Minute, "01:00 remaining", 0.5},
+		{2 * time.Minute, "Finishing…", 1},
+	} {
+		label, f := captureRemaining(r, start.Add(tt.offset))
+		if label != tt.want || f != tt.progress {
+			t.Fatal(label, f)
+		}
+	}
+	r.CaptureEnd = ""
+	if label, f := captureRemaining(r, start); label != "01:00 remaining" || f != 0 {
+		t.Fatal(label, f)
+	}
+	r.StartedAt = "invalid"
+	if label, _ := captureRemaining(r, start); label != "" {
+		t.Fatal(label)
 	}
 }

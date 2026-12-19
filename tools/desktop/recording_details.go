@@ -45,6 +45,24 @@ func captureGap(parts []recording.Recording, i int) string {
 	return "Gap " + d.String()
 }
 
+// This is time left in the capture window, including padding, not an
+// estimate of decoded audio. Recovered parts may start late.
+func captureRemaining(r recording.Recording, now time.Time) (string, float64) {
+	start, err := time.Parse(time.RFC3339Nano, r.StartedAt)
+	end, endErr := time.Parse(time.RFC3339Nano, cmp.Or(r.CaptureEnd, r.PlannedEnd))
+	if err != nil || endErr != nil || !end.After(start) {
+		return "", 0
+	}
+	if !now.Before(end) {
+		return "Finishing…", 1
+	}
+	remaining := end.Sub(now).Round(time.Second)
+	if remaining < time.Second {
+		remaining = time.Second
+	}
+	return clock(frames(remaining.Seconds())) + " remaining", max(0, float64(now.Sub(start))/float64(end.Sub(start)))
+}
+
 func (p *panel) recordingDetails(g C) {
 	w := width(g)
 	back := func() { p.recordDetail, p.confirm, p.status = "", "", "" }
@@ -127,18 +145,18 @@ func (p *panel) recordingDetails(g C) {
 		box(g, 26, y+9, 8, 8, 4, p.red)
 	}
 	p.label(g, 40, y, w-80, 26, 14, p.fg, true, fmt.Sprintf("%s   ·   %.2f MiB   ·   %s", duration, float64(r.Bytes)/(1<<20), bookmarks))
-	if r.Playable && r.DurationSeconds > 0 {
-		pos := min(r.DurationSeconds, max(0, r.ResumePosition))
-		p.label(g, 40, y+28, 178, 26, 13, p.sub, false, "Last position   "+clock(frames(pos)))
-		track := w - 266
-		box(g, 226, y+39, track, 4, 2, p.line)
-		if pos > 0 {
-			box(g, 226, y+39, max(3, int(float64(track)*pos/r.DurationSeconds)), 4, 2, p.accent)
+	if r.Status == "recording" {
+		if text, fraction := captureRemaining(r, time.Now()); text != "" {
+			p.detailProgress(g, y, w, text, fraction)
+			y += 28
 		}
+	} else if r.Playable && r.DurationSeconds > 0 {
+		pos := min(r.DurationSeconds, max(0, r.ResumePosition))
+		p.detailProgress(g, y, w, "Last position   "+clock(frames(pos)), pos/r.DurationSeconds)
 		y += 28
 	}
 	y += 32
-	if r.Filename != "" {
+	if r.Status != "recording" && r.Filename != "" {
 		p.label(g, 40, y, w-80, 24, 13, p.sub, false, r.Filename)
 		y += 25
 	}
@@ -189,5 +207,14 @@ func (p *panel) recordingDetails(g C) {
 		if p.confirm == r.ID {
 			p.label(g, 26, y+46, w-52, 28, 13, p.red, false, "Deletes this audio file permanently, including for any 1.11 library sharing it.")
 		}
+	}
+}
+
+func (p *panel) detailProgress(g C, y, w int, label string, fraction float64) {
+	p.label(g, 40, y+28, 178, 26, 13, p.sub, false, label)
+	track := w - 266
+	box(g, 226, y+39, track, 4, 2, p.line)
+	if fraction > 0 {
+		box(g, 226, y+39, max(3, int(float64(track)*fraction)), 4, 2, p.accent)
 	}
 }
