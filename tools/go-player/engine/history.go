@@ -297,6 +297,20 @@ func (p *Player) SeekFrames(delta int64) int64 {
 	p.warm()
 	return p.cursor - old
 }
+
+// PlayFrom resumes at an absolute frame in retained history. Check and move
+// under one lock so an expired bookmark cannot jump to unrelated audio.
+func (p *Player) PlayFrom(frame int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.liveOnly || frame < p.first() || frame > p.end {
+		return false
+	}
+	p.cursor, p.paused, p.expired = frame, false, false
+	p.warm()
+	return true
+}
+
 func (p *Player) Live() {
 	p.mu.Lock()
 	defer p.mu.Unlock()

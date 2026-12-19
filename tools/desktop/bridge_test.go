@@ -65,6 +65,15 @@ func testGUITransport(t *testing.T) {
 		}
 	}
 	ui, detach := connect()
+	// Store a live mark in the owner, then replace the entire window.
+	must(ui.seek(.75))
+	must(ui.liveAction("markLive", 0))
+	if len(ui.liveMarks()) != 1 || ui.liveMarks()[0].Frame != 9*sampleRate {
+		t.Fatal("missing live mark")
+	}
+	if _, err := ui.remote.Control("liveAction", "markLive", "0", "12345"); err == nil {
+		t.Fatal("stale station accepted")
+	}
 	ui.gain(32)
 	ui.mute()
 	ui.toggleFavorite(st.ID)
@@ -80,6 +89,21 @@ func testGUITransport(t *testing.T) {
 	if _, after, _ := ui.stats(); after != pos || !ui.paused || !ui.muted || ui.volume != 32 {
 		t.Fatal("lost transport state")
 	}
+	must(ui.liveAction("jumpLive", 0))
+	if _, at, _ := ui.stats(); at != 9*sampleRate || ui.paused {
+		t.Fatal("lost live mark", at)
+	}
+	must(ui.liveAction("replay", 10))
+	if _, at, _ := ui.stats(); at != 0 {
+		t.Fatal("replay not clamped", at)
+	}
+	must(ui.liveAction("removeLive", 1))
+	if len(ui.liveMarks()) != 0 {
+		t.Fatal("stale removed live mark")
+	}
+	must(ui.toggle())
+	must(ui.seek(.5))
+	ui.status = ""
 	must(ui.prepareCut())
 	if ui.cut == nil {
 		t.Fatal("missing cut", ui.status)
@@ -94,6 +118,9 @@ func testGUITransport(t *testing.T) {
 	}
 	clip := ui.snapshot.Clips[0]
 	must(ui.restartSaved(clip.ID, true))
+	if ui.liveAction("markLive", 0) == nil || ui.liveAction("quickSave", 0) == nil {
+		t.Fatal("live actions during saved playback")
+	}
 	if ui.head().ID != clip.ID || !ui.l.clip {
 		t.Fatal("saved playback not attached")
 	}

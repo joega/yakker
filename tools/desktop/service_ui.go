@@ -20,6 +20,10 @@ func (p *panel) watchOwner() {
 }
 
 func (p *panel) manage(action string) {
+	if p.quick.Busy {
+		p.liveNotice("Wait for Quick Save to finish")
+		return
+	}
 	if p.changing {
 		return
 	}

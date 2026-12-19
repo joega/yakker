@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/joega/yakker/internal/recording"
 	"github.com/joega/yakker/tools/go-player/engine"
 )
@@ -8,6 +10,9 @@ import (
 // The GUI consumes one coherent playback snapshot per frame. Audio buffers,
 // the decoder, the disk ring and saved playback remain with the owner.
 type transportState struct {
+	Marks                                          []liveMark
+	Quick                                          quickSaveState
+	LiveFeedback                                   string
 	Retry                                          *streamRetry
 	Expired                                        bool
 	WidgetRevision                                 uint64
@@ -59,6 +64,18 @@ func (s *session) control(name string, args ...string) error {
 	}
 	s.managed = st.Managed
 	s.generation = st.Generation
+	if st.Quick.Serial != s.quick.Serial {
+		if s.quick.Busy || st.Quick.Busy || name == "liveAction" {
+			s.liveNotice(st.Quick.Message)
+		}
+		if !st.Quick.Busy {
+			s.lastRead = time.Time{}
+		}
+	}
+	s.quick = st.Quick
+	if name == "liveAction" && st.LiveFeedback != "" {
+		s.liveNotice(st.LiveFeedback)
+	}
 	s.state = st
 	s.l.clip, s.l.items = st.Clip, st.Items
 	s.index, s.volume, s.paused, s.muted = st.Index, st.Volume, st.Paused, st.Muted

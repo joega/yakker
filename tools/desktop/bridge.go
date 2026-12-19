@@ -114,7 +114,7 @@ func runGUIChild(ctx context.Context, base string, _ []station) bool {
 }
 
 func (p *panel) transportSnapshot() transportState {
-	s := transportState{WidgetRevision: p.widgetRevision, Managed: p.managed, Active: p.p != nil, Index: p.index, Volume: p.volume, Muted: p.muted, Paused: p.paused,
+	s := transportState{Marks: slices.Clone(p.liveMarks()), Quick: p.quick, WidgetRevision: p.widgetRevision, Managed: p.managed, Active: p.p != nil, Index: p.index, Volume: p.volume, Muted: p.muted, Paused: p.paused,
 		LiveOnly: p.liveOnly, Buffer: p.bufferMinutes, History: p.historyFloor, Retry: p.retry.Load(),
 		Deadline: p.sleepDeadline.Load(), Head: p.head(), Clip: p.l.clip, Generation: p.generation}
 	if t := p.program.Load(); t != nil {
@@ -180,6 +180,15 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 		r.Stations = slices.Clone(p.r.stations[:len(p.r.stations)-len(p.Custom)])
 		r.Bench, r.Expanded, r.Managed = *bench, p.expanded, p.managed
 	case "state":
+	case "liveAction":
+		if arg(2) != strconv.FormatUint(p.generation, 10) {
+			return errors.New("Station changed, try again")
+		}
+		value, err := strconv.ParseInt(arg(1), 10, 64)
+		if err != nil {
+			return err
+		}
+		return p.liveAction(arg(0), value)
 	case "select", "tune":
 		if n < 0 || n >= len(p.r.stations) {
 			return errors.New("unknown station")
@@ -281,6 +290,9 @@ func (p *panel) serveGUI(in io.Reader, out io.Writer, pid uint32) error {
 			err = p.guiCommand(q, pid, &r)
 			if err == nil && q.Op != "hello" && q.Op != "preview" && q.Op != "freeze" {
 				r.State = p.transportSnapshot()
+				if q.Op == "liveAction" {
+					r.State.LiveFeedback = p.status
+				}
 			}
 		}
 		p.ui.Unlock()
