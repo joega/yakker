@@ -14,7 +14,7 @@ import (
 )
 
 func TestDesktopChannels(t *testing.T) {
-	versions := []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0-rc.2", "2.0.0", "2.0.1", "2.1.0-beta.1", "2.1.0", "3.0.0"}
+	versions := []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0-rc.2", "2.0.0", "2.0.1", "2.1.0-beta.1", "2.1.0-beta.10", "2.1.0-rc.1", "2.1.0-rc.2", "2.1.0", "2.1.1", "3.0.0"}
 	for i, v := range versions {
 		for j, old := range versions {
 			for _, preview := range []bool{false, true} {
@@ -36,6 +36,10 @@ func TestDesktopFeed(t *testing.T) {
 		body, want string
 	}{
 		{true, `{"schemaVersion":1,"version":"2.0.0-rc.3","linuxAMD64":{}}`, "2.0.0-rc.3"},
+		{true, `{"schemaVersion":1,"version":"2.1.0-beta.1"}`, "2.1.0-beta.1"},
+		{true, `{"schemaVersion":1,"version":"2.1.0-rc.1"}`, "2.1.0-rc.1"},
+		{false, `{"schemaVersion":1,"version":"2.1.0-rc.1"}`, "error"},
+		{false, `{"schemaVersion":1,"version":"2.1.0"}`, "2.1.0"},
 		{false, `{"schemaVersion":1,"version":"2.0.0"}`, "2.0.0"},
 		{false, `{"schemaVersion":1,"version":""}`, ""},
 		{false, `{"schemaVersion":1,"version":"2.0.0-beta.8"}`, "error"},
@@ -47,7 +51,7 @@ func TestDesktopFeed(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			path := "/desktop-stable.json"
 			if tc.preview {
-				path = "/desktop-lock.json"
+				path = "/desktop-preview.json"
 			}
 			if r.URL.String() != path {
 				t.Errorf("unexpected URL %v", r.URL)
@@ -122,7 +126,7 @@ func TestDesktopAsyncCheck(t *testing.T) {
 		t.Fatal(r.message)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path != "/desktop-lock.json" {
+		if req.URL.Path != "/desktop-preview.json" {
 			t.Errorf("unexpected URL %s", req.URL)
 		}
 		w.Write([]byte(`{"schemaVersion":1,"version":"999.0.0-rc.1"}`))
@@ -146,5 +150,40 @@ func TestDesktopAsyncCheck(t *testing.T) {
 	next.load(dir, "Yakker")
 	if r.busy || !next.alert() || next.due(now) {
 		t.Fatalf("unexpected state %+v", next)
+	}
+}
+
+// Existing Preview users may have dismissed the last 2.0 patch. Moving the
+// feed must preserve their preferences and still announce a later 2.1 build.
+func TestDesktopPreviewTransition(t *testing.T) {
+	dir := t.TempDir()
+	old := []byte(`{"Daily":true,"Preview":true,"Available":"2.0.1","Dismissed":"2.0.1"}`)
+	if err := os.WriteFile(dir+"/desktop-updates.json", old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := &panel{session: &session{ctx: t.Context()}, events: make(chan func(), 2)}
+	p.releases.load(dir, "Yakker")
+	if !p.releases.due(time.Now()) || p.releases.alert() {
+		t.Fatal(p.releases)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/desktop-preview.json" {
+			t.Errorf("wrong channel %s", req.URL.Path)
+		}
+		w.Write([]byte(`{"schemaVersion":1,"version":"2.1.0-beta.1"}`))
+	}))
+	defer srv.Close()
+	p.requestRelease(time.Now(), srv.URL+"/")
+	select {
+	case fn := <-p.events:
+		fn()
+	case <-time.After(5 * time.Second):
+		t.Fatal("no update result")
+	}
+	var r releaseChecks
+	r.load(dir, "Yakker")
+	if !r.Daily || !r.Preview || r.Dismissed != "2.0.1" || r.Available != "2.1.0-beta.1" ||
+		!newerRelease(r.Available, "2.0.1", r.Preview) || r.due(time.Now()) {
+		t.Fatal(r)
 	}
 }
