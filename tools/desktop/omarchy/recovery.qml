@@ -1,12 +1,27 @@
 import QtQuick
 import Quickshell
+import Quickshell.Services.Notifications
 import qs.Commons
 import "plugin" as Widget
 
 ShellRoot {
+  // In this private session the restarted shell must receive artwork from
+  // the recording owner, even after its Gio child has exited.
+  NotificationServer {
+    imageSupported: true
+    onNotification: n => {
+      n.tracked = true
+      console.log("RECORDING_NOTICE", n.appName, n.summary, n.body, n.image)
+      if (n.appName === "Yakker" && n.summary === "Recording saved" &&
+          n.body.includes("Test stream") && /[0-9]+:[0-9]{2}/.test(n.body) &&
+          String(n.image).startsWith("image://qsimage/"))
+        artwork.source = n.image
+    }
+  }
   PanelWindow {
     anchors { top: true; left: true; right: true }
     implicitHeight: Style.bar.sizeHorizontal
+    Image { id: artwork; visible: false }
     Widget.BarWidget {
       id: widget
       anchors.centerIn: parent
@@ -47,7 +62,7 @@ ShellRoot {
         r.goLive()
         r.stopRecording(r.recordings.revision, active.id)
         phase++
-      } else if (phase === 2 && !active && !r.paused && items.some(x => x.playable)) {
+      } else if (phase === 2 && artwork.status === Image.Ready && !active && !r.paused && items.some(x => x.playable)) {
         r.stop()
         console.log("RECORDING_PASS")
         Qt.quit()
