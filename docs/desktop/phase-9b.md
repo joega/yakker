@@ -5,7 +5,7 @@ Development build for 2.1. The published 2.0 packages predate these controls.
 ![Compact player with two bookmarks and the replay controls](phase-9b-compact.png)
 
 With a station playing, use the row under the waveform or focus the
-[Omarchy Listen popup](../../tools/desktop/omarchy/README.md#phase-9b-live-controls).
+[Omarchy Listen popup](../../tools/desktop/omarchy/README.md#live-controls).
 Shortcuts apply inside the player or popup. No desktop-wide keybindings are required.
 
 | Shortcut | What happens |

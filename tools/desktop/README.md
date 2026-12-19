@@ -1,5 +1,7 @@
 # Yakker 2.0 · Desktop
 
+[Phase 9E recording from rewind, clips and live bookmarks](../../docs/desktop/phase-9e.md)
+
 [Phase 9D KWin suspension and recovery](../../docs/desktop/phase-9d.md)
 
 [Phase 9C expanded CPU and native testing](../../docs/desktop/phase-9c.md)
@@ -331,10 +333,17 @@ build/desktop/yakker-gio -recorder
 
 ## Live controls in the 2.1 development build
 
-Use **Ctrl+1 / 2 / 3** for 10, 30 or 60 seconds of replay, **Ctrl+S** to
-save up to 30 seconds before the playhead, **Ctrl+B** to mark a moment
-and **Ctrl+J** to jump to the latest mark. The desktop and Omarchy popup
-share the same temporary marks. See the [illustrated controls and limits](../../docs/desktop/phase-9b.md).
+Use **Ctrl+1 / 2 / 3** for 10, 30 or 60 seconds of replay. **Ctrl+S**
+saves the length set in **Settings → Listening** (initially 30 seconds).
+**Ctrl+Shift+S** saves one minute. Open the arrow beside Save for a custom
+length or all retained audio through the playhead. Press **I** and **O**
+during live playback to open the editor on a specific range.
+
+**Ctrl+B** marks the playhead and **Ctrl+J** returns to the latest mark.
+Under **Bookmarks**, rename a live mark, save a clip from it or choose
+**Record from here**. **Record now** can also include the last 5, 10 or
+15 minutes or all available rewind. The requested duration starts now.
+See [examples, limits and downgrade guidance](../../docs/desktop/phase-9e.md).
 
 ## Editing clips
 
