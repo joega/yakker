@@ -147,7 +147,10 @@ upgrade details.
 ### Compiled download
 
 Get the matching Linux amd64 or arm64 archive and its checksum from
-[Releases](https://github.com/joega/yakker/releases/latest). For example:
+[Yakker 1.11.4](https://github.com/joega/yakker/releases/tag/v1.11.4).
+GitHub Latest now points to the standalone player. For an existing installation,
+try the in-app updater first. If reinstalling manually, use the original source
+directory and preserve local edits. For a fresh x86-64 installation:
 
 ```sh
 sha256sum -c yakker-1.11.4-linux-amd64.tar.gz.sha256
