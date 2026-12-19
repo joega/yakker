@@ -49,7 +49,7 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## Desktop beta channel in 1.11.2
+## Desktop beta channel in 1.11.3
 
 On Linux x86-64, choose **Settings → Listening → App updates → Enable beta → Check beta**.
 Confirm **Install Desktop beta** and optionally **Copy listening settings**.
@@ -68,7 +68,7 @@ This automatic switch applies to new installations through this build.
 Existing separate installations and the [published 1.11.1 workflow](docs/releases/1.11.1.md)
 keep their manual placement.
 
-### Desktop beta updates in the development build
+### Daily Desktop beta checks
 
 The first time the managed Desktop player is ready, a one-time welcome explains
 the monitor button and middle-click rollback. The welcome is shared across
@@ -77,7 +77,7 @@ monitors and does not repeat for each beta.
 Middle-click Yakker and choose **Check beta**. When a newer verified build is
 available, stop playback, finish recordings and close the full window. Choose
 **Update Desktop beta**, confirm the offered version and close the panel.
-The stable widget checks its own updates separately. Beta checks are manual.
+The stable widget checks its own updates separately. Opted-in users get a daily beta check and one notification per new version while the widget is running. **Disable beta** stops these checks. Downloads and installation require confirmation.
 **Roll back Desktop** returns the managed bar slot to stable, even after
 multiple beta updates.
 
@@ -168,8 +168,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.11.2-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.11.2-linux-amd64.tar.gz
+sha256sum -c yakker-1.11.3-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.11.3-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -180,7 +180,7 @@ ARM64 is cross-built; playback on physical ARM64 hardware remains unverified.
 ### From source
 
 ```sh
-git clone --branch v1.11.2 https://github.com/joega/yakker.git
+git clone --branch v1.11.3 https://github.com/joega/yakker.git
 cd yakker
 make build
 ./yakker install

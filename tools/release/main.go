@@ -41,6 +41,7 @@ var bundleFiles = []string{
 	"docs/releases/1.11.0.md",
 	"docs/releases/1.11.1.md",
 	"docs/releases/1.11.2.md",
+	"docs/releases/1.11.3.md",
 	"assets/wbns-fm.png", "assets/wkrk-fm.webp", "assets/kwfn-fm.webp",
 	"assets/wzgc-fm.webp", "assets/kkfn-fm.webp", "assets/klac.png",
 	"assets/krld-fm.webp", "assets/kfan.png", "assets/kiro-am.webp",
