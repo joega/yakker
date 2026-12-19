@@ -32,6 +32,8 @@ type releaseChecks struct {
 	updatePrefs
 	path, message         string
 	loaded, managed, busy bool
+	downloading           bool
+	result                updateResult
 }
 
 var versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-(beta|rc)\.([1-9][0-9]{0,8}))?$`)
@@ -65,12 +67,17 @@ const updateRoot = "https://raw.githubusercontent.com/joega/yakker/main/packagin
 
 var invalidRelease = errors.New("invalid release metadata")
 
-func fetchRelease(ctx context.Context, root string, preview bool) (string, error) {
+func releaseFeed(preview bool) string {
 	name := "desktop-stable.json"
 	if preview {
 		// The original feed stays on 2.0.x for managed 1.11.4 installs.
 		name = "desktop-preview.json"
 	}
+	return name
+}
+
+func fetchRelease(ctx context.Context, root string, preview bool) (string, error) {
+	name := releaseFeed(preview)
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", root+name, nil)
@@ -142,10 +149,10 @@ func (r *releaseChecks) save(next updatePrefs) bool {
 }
 
 func (r *releaseChecks) due(now time.Time) bool {
-	return r.Daily && !r.busy && r.path != "" && (r.Attempt.IsZero() || now.Sub(r.Attempt) >= 24*time.Hour || r.Attempt.After(now.Add(time.Hour)))
+	return !r.result.installed && r.Daily && !r.busy && r.path != "" && (r.Attempt.IsZero() || now.Sub(r.Attempt) >= 24*time.Hour || r.Attempt.After(now.Add(time.Hour)))
 }
 func (r *releaseChecks) alert() bool {
-	return r.path != "" && !r.managed && r.Available != r.Dismissed && newerRelease(r.Available, desktopVersion, r.Preview)
+	return r.result.path == "" && r.path != "" && !r.managed && r.Available != r.Dismissed && newerRelease(r.Available, desktopVersion, r.Preview)
 }
 func (p *panel) updateTick(now time.Time) {
 	r := &p.releases
@@ -166,7 +173,7 @@ func (p *panel) checkRelease(now time.Time) {
 
 func (p *panel) requestRelease(now time.Time, root string) {
 	r := &p.releases
-	if r.busy || r.path == "" {
+	if r.busy || r.result.installed || r.path == "" {
 		return
 	}
 	next := r.updatePrefs
@@ -186,11 +193,45 @@ func (p *panel) requestRelease(now time.Time, root string) {
 				return
 			}
 			next := r.updatePrefs
+			if v != next.Available {
+				r.result = updateResult{}
+				p.confirm = ""
+			}
 			next.Available = v
 			if v == "" {
 				r.message = "No stable desktop release yet."
 			}
 			r.save(next)
+		})
+	}()
+}
+
+func (p *panel) downloadRelease(install bool) {
+	r := &p.releases
+	if r.busy || r.managed || r.path == "" || r.result.path != "" || !newerRelease(r.Available, desktopVersion, r.Preview) {
+		return
+	}
+	if install && (p.snapshot == nil || p.snapshot.ActiveCount != 0 || p.serviceDown) {
+		r.message = "Check the recorder and finish recording first."
+		return
+	}
+	version, preview, ctx := r.Available, r.Preview, p.ctx
+	r.busy, r.downloading, r.message = true, true, ""
+	go func() {
+		result, err := obtainUpdate(ctx, version, preview, install)
+		p.post(func() {
+			r.busy, r.downloading = false, false
+			if err != nil {
+				r.message = "Could not save the update. Use Releases."
+				if len(err.Error()) < 58 {
+					r.message = err.Error()
+				}
+				return
+			}
+			r.result = result
+			if !result.installed {
+				p.reveal(result.path)
+			}
 		})
 	}()
 }
@@ -231,8 +272,10 @@ func (p *panel) updateView(g C, section func(int, []byte, string, string)) {
 	for i, label := range []string{"Stable", "Preview"} {
 		preview := i == 1
 		p.chip(g, "channel"+label, label, 24+(span+8)*i, 204, span, r.Preview == preview, func() {
-			if !r.busy && preview != r.Preview && r.save(updatePrefs{Daily: r.Daily, Preview: preview}) {
+			if !r.busy && !r.result.installed && preview != r.Preview && r.save(updatePrefs{Daily: r.Daily, Preview: preview}) {
 				r.message = ""
+				r.result = updateResult{}
+				p.confirm = ""
 			}
 		})
 	}
@@ -249,22 +292,38 @@ func (p *panel) updateView(g C, section func(int, []byte, string, string)) {
 	}
 	// Keep the result and the action in place across checks, errors and restarts.
 	title, icon, tint := "Check GitHub for updates", icons.ActionUpdate, p.sub
-	detail := "Downloads and installation are always manual."
+	detail := "You choose when to download an update."
+	canInstall := runtime.GOOS == "linux" && filepath.IsAbs(os.Getenv("APPIMAGE"))
+	offer := newerRelease(r.Available, desktopVersion, r.Preview)
+	confirming := p.confirm == "installRelease"
 	if !r.Attempt.IsZero() {
 		detail = "Last attempt · " + r.Attempt.Local().Format("Jan 2, 2006 15:04")
 	}
 	switch {
+	case r.downloading:
+		title, detail, icon, tint = "Verifying Yakker "+r.Available+"…", "Keep the player open until verification finishes.", icons.NotificationSync, p.accent
+	case r.result.installed:
+		title, detail, tint = "Yakker "+r.Available+" installed", "Quit the player completely and reopen your AppImage.", p.accent
+	case r.result.path != "":
+		title, detail, tint = "Yakker "+r.Available+" verified", "Quit Yakker and extract the ZIP to replace your copy.", p.accent
+		if runtime.GOOS == "linux" {
+			detail = "Quit Yakker and run the downloaded AppImage."
+		}
+	case confirming && offer:
+		title, detail = "Replace this AppImage with "+r.Available+"?", "Your previous version stays beside it as a backup."
 	case r.busy:
 		title, icon, tint = "Checking GitHub…", icons.NotificationSync, p.accent
 	case r.message != "":
 		title = r.message
-	case newerRelease(r.Available, desktopVersion, r.Preview):
+	case offer:
 		title, icon, tint = "Yakker "+r.Available+" available", icons.ActionGetApp, p.accent
 		if r.alert() {
-			detail = "Open Releases to download the update."
+			detail = "Download and verify this release for your computer."
 		} else {
 			detail = "Alert dismissed. New versions will still be shown."
 		}
+	case !r.Preview && newerRelease(desktopVersion, r.Available, true):
+		title, detail = "You’re ahead of Stable", "Changing channels won’t downgrade your installation."
 	case r.Available != "":
 		title, icon, tint = "You’re up to date", icons.ActionCheckCircle, p.accent
 	}
@@ -272,17 +331,41 @@ func (p *panel) updateView(g C, section func(int, []byte, string, string)) {
 	p.icon(g, 40, 371, 22, tint, icon)
 	p.label(g, 72, 367, w-112, 30, 16, p.fg, true, title)
 	p.label(g, 72, 399, w-112, 28, 13, p.sub, false, detail)
-	check := func() { p.checkRelease(time.Now()) }
+	check := func() { p.confirm = ""; p.checkRelease(time.Now()) }
 	switch {
 	case r.busy:
-		p.chip(g.Disabled(), "updateNow", "Checking…", 24, 477, 146, false, check)
-	case r.alert():
-		p.chip(g, "updateNow", "Check now", 24, 477, 146, false, check)
-		p.chip(g, "dismissUpdate", "Dismiss", w-160, 477, 136, false, func() {
-			next := r.updatePrefs
-			next.Dismissed = next.Available
-			r.save(next)
-		})
+		label := "Checking…"
+		if r.downloading {
+			label = "Downloading…"
+		}
+		p.chip(g.Disabled(), "updateNow", label, 24, 477, 146, false, check)
+	case r.result.path != "":
+		label := "Show download"
+		if r.result.installed {
+			label = "Show backup"
+		}
+		p.chip(g, "showUpdate", label, 24, 477, 160, true, func() { p.reveal(r.result.path) })
+		if !r.result.installed {
+			p.chip(g, "updateNow", "Check again", 194, 477, 132, false, func() { r.result = updateResult{}; check() })
+		}
+	case offer && confirming:
+		p.chip(g, "confirmRelease", "Confirm install", 24, 477, 160, true, func() { p.confirm = ""; p.downloadRelease(true) })
+		p.chip(g, "cancelRelease", "Cancel", 194, 477, 108, false, func() { p.confirm = "" })
+	case offer:
+		x := 24
+		if canInstall {
+			p.chip(g, "installRelease", "Install", x, 477, 96, true, func() { p.confirm = "installRelease" })
+			x += 104
+		}
+		p.chip(g, "downloadRelease", "Download", x, 477, 116, !canInstall, func() { p.downloadRelease(false) })
+		p.chip(g, "updateNow", "Check now", x+124, 477, 116, false, check)
+		if r.alert() {
+			p.chip(g, "dismissUpdate", "Dismiss", w-132, 477, 108, false, func() {
+				next := r.updatePrefs
+				next.Dismissed = r.Available
+				r.save(next)
+			})
+		}
 	default:
 		p.captureAction(g, "updateNow", "Check now", 24, 475, 146, icons.ActionUpdate, check)
 	}
