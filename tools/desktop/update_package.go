@@ -182,6 +182,9 @@ func (pkg updatePackage) stage(ctx context.Context, root, dir string) (string, e
 			return "", err
 		}
 	}
+	if err = markDownloaded(path); err != nil {
+		return "", errors.New("Cannot mark download origin. Use Releases.")
+	}
 	ok = true
 	return path, nil
 }
@@ -229,18 +232,21 @@ func obtainUpdate(ctx context.Context, version string, preview, install bool) (u
 	if err != nil {
 		return updateResult{}, err
 	}
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		return updateResult{}, err
-	}
+	var dir string
 	current := os.Getenv("APPIMAGE")
 	if install {
 		if runtime.GOOS != "linux" || !filepath.IsAbs(current) {
 			return updateResult{}, errVerifyUpdate
 		}
 		dir = filepath.Dir(current)
-	} else if err = os.MkdirAll(dir, 0700); err != nil {
-		return updateResult{}, err
+	} else {
+		dir, err = downloadDirectory()
+		if err != nil || !filepath.IsAbs(dir) {
+			return updateResult{}, errors.New("Cannot locate Downloads. Use Releases.")
+		}
+		if err = os.MkdirAll(dir, 0700); err != nil {
+			return updateResult{}, err
+		}
 	}
 	path, err := pkg.stage(ctx, packageRoot, dir)
 	if err != nil {
