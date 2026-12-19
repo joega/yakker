@@ -240,11 +240,38 @@ func (p *panel) customSleep(raw string) {
 
 var listeningControls func(*panel, C)
 
+// Queue a duration without disturbing paused playback or saved audio.
+// A failed save must leave the owner and the displayed preference in sync.
+func (p *panel) setReplay(minutes int) error {
+	old := p.Buffer
+	p.Buffer = minutes
+	if err := p.savePreferences(); err != nil {
+		p.Buffer = old
+		return err
+	}
+	p.nextBuffer = minutes
+	return nil
+}
+
+func (p *panel) replaySummary() string {
+	if !p.active() || p.head().ID != "" {
+		return "Replay buffer · Applies on next tune"
+	}
+	active := fmt.Sprintf("%d min", p.bufferMinutes)
+	if p.bufferMinutes < 0 {
+		active = "Live only"
+		if !p.liveOnly {
+			active = "Temporary 15 min"
+		}
+	}
+	return "Replay now · " + active + "     Choose for next tune"
+}
+
 func (p *panel) settingsView(g C) {
 	f := p.settings
 	w := width(g)
 	p.label(g, 24, 14, 240, 42, 23, p.fg, true, "Settings")
-	p.label(g, 145, 16, w-270, 40, 13, p.sub, false, "Yakker "+desktopVersion)
+	p.chip(g, "releases", "Yakker "+desktopVersion+"  ·  Releases ↗", 145, 18, min(315, w-270), false, func() { p.check(openReleases()) })
 	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = "" })
 	pages := []string{"Listening", "Storage", "Stations", "Backups", "Support"}
 	if p.playbackOnly() {
@@ -266,18 +293,17 @@ func (p *panel) settingsView(g C) {
 	case "Support":
 		p.supportView(g)
 	case "Listening":
-		title(128, "Replay buffer   ·   applies on next tune")
+		title(128, p.replaySummary())
 		for i, n := range []int{-1, 5, 15, 30} {
 			label := fmt.Sprintf("%d min", n)
 			if n == -1 {
 				label = "Live only"
 			}
 			p.chip(g, fmt.Sprint("buffer", n), label, 24+i*92, 164, 84, p.Buffer == n, func() {
-				p.Buffer = n
-				p.nextBuffer = n
-				p.check(p.savePreferences())
+				p.check(p.setReplay(n))
 			})
 		}
+		p.label(g, 24, 198, w-48, 18, 12, p.sub, false, "Default 30 min · Temporary disk cache when available · Stop clears history")
 		title(216, "Sleep timer   ·   stop listening, keep recording")
 		for i, n := range []int{15, 30, 45, 60, 0} {
 			label := fmt.Sprintf("%d min", n)
@@ -307,7 +333,7 @@ func (p *panel) settingsView(g C) {
 			p.check(p.savePreferences())
 		})
 		title(387, "Ctrl+E   Switch player     Ctrl+F   Stations     P   Play / pause     M   Mute")
-		title(416, "Search   ↓ results     ↑ / ↓ browse     Enter choose     F favorite")
+		title(416, "Search   ↓ results   Enter choose   F favorite     Timeline   ← / → seek")
 		title(445, "[ / ]   Skip 30s     G   Live     R   Retry     Ctrl+Shift+C   Clip     I / O   Cuts")
 		if listeningControls != nil {
 			listeningControls(p, g)
@@ -344,6 +370,12 @@ func (p *panel) settingsView(g C) {
 		}
 		if p.managed {
 			owner = "Login recorder enabled"
+			switch p.snapshot.RecorderUpdate {
+			case "ready":
+				owner = "Login recorder differs from this player · Update recorder to match"
+			case "busy":
+				owner = "Recorder version differs · Update when captures and schedules allow"
+			}
 			if !p.snapshot.Available || p.serviceDown {
 				owner = "Login recorder unavailable · retry or disable"
 			}

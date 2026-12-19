@@ -6,5 +6,15 @@
   "save": "Save",
   "cancel": "Cancel",
   "show": "Show",
-  "showInFolder": "Show clip in folder"
+  "showInFolder": "Show clip in folder",
+  "nextReplay": "Applies on the next tune. Current replay is %1.",
+  "minutes": "%1 min",
+  "liveOnly": "Live only",
+  "cache": "Default replay is 30 minutes. Yakker uses temporary disk storage when available. Stop clears history.",
+  "retryHint": "Retry now or choose another station while Yakker reconnects.",
+  "sharedDelete": "Delete this recording and its audio file? Any 1.11 library sharing it will lose access.",
+  "sharedPart": "Delete part %1 and its audio? Other parts stay. Any 1.11 library sharing this file will lose access.",
+  "recorderBusy": "The recorder version differs. Update when captures and upcoming schedules allow.",
+  "recorderMismatch": "The login recorder differs from this player. Update it to match.",
+  "updateRecorder": "Update recorder"
 }

@@ -65,6 +65,9 @@ func (p *panel) widgetLibraryState(out map[string]any) {
 			mode = "running"
 		}
 		out["backgroundRecording"] = mode
+		if mode == "running" {
+			out["backgroundRefresh"] = p.snapshot.RecorderUpdate
+		}
 		if w.serviceRequested && !p.changing {
 			out["backgroundError"] = p.status
 		}

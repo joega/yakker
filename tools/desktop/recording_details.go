@@ -140,7 +140,7 @@ func (p *panel) recordingDetails(g C) {
 		})
 		p.chip(g, "deleteCapture", del.label, w-136, 455, 110, false, del.run)
 		if p.confirm == r.ID {
-			p.label(g, 26, 500, w-52, 28, 13, p.red, false, "Confirm removes this part and its audio file permanently.")
+			p.label(g, 26, 500, w-52, 28, 13, p.red, false, "Deletes this audio file permanently, including for any 1.11 library sharing it.")
 		}
 	}
 }

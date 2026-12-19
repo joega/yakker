@@ -90,7 +90,7 @@ func (p *panel) supportView(g C) {
 		})
 	}
 	line(225, true, "Import a 1.11 metadata export into an empty library")
-	line(249, false, "Replaces storage settings. Both apps share audio. Schedules stay paused.")
+	line(249, false, "Shares audio and replaces storage settings. Check 1.11 before enabling schedules.")
 	p.field(g, &f.backup, 24, 278, w-158, "Absolute path to exported JSON")
 	if nativeFiles {
 		p.chip(g, "pickWidgetExport", "Open…", w-122, 280, 98, false, func() { p.browse("open", "Choose 1.11 metadata export", &f.backup) })

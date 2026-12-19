@@ -134,6 +134,9 @@ echo $! > "$HOME/pid"
 	if err = p.reconnect(); err != nil || len(p.snapshot.Schedules) != 1 {
 		t.Fatal(err)
 	}
+	if p.snapshot.RecorderUpdate != "ready" {
+		t.Fatal("missed outdated login recorder", p.snapshot.RecorderUpdate)
+	}
 	if !p.snapshot.SleepProtectionEnabled {
 		t.Fatal("login recorder lost local protection")
 	}
@@ -180,6 +183,9 @@ echo $! > "$HOME/pid"
 		t.Fatal(err)
 	}
 	verify(current)
+	if p.snapshot.RecorderUpdate != "" {
+		t.Fatal("update notice survived successful refresh")
+	}
 	if err = p.manageService("update"); err != nil {
 		t.Fatal("repeat update", err)
 	}
@@ -209,5 +215,39 @@ func TestDesktopStorageFailureIsNotPlaybackOnly(t *testing.T) {
 	}
 	if data, err := os.ReadFile(library); err != nil || string(data) != "occupied" {
 		t.Fatal("existing file changed", err)
+	}
+}
+
+type serviceStatus struct{ recording.Reply }
+
+func (s serviceStatus) Request(recording.Request) (recording.Reply, error) { return s.Reply, nil }
+
+func TestRecorderUpdateAvailability(t *testing.T) {
+	digest, err := playerDigest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		digest, hold string
+		active       int
+		want         string
+	}{
+		{digest, "", 0, ""}, {"older", "", 1, "busy"}, {"older", "upcoming recording", 0, "busy"}, {"older", "", 0, "ready"},
+	} {
+		snap := &recording.Snapshot{ActiveCount: tc.active}
+		snap.Metadata.Writable = true
+		b := monitoredRecorder{serviceStatus{recording.Reply{ServiceDigest: tc.digest, Hold: tc.hold, Snapshot: snap}}}
+		r, err := b.Request(recording.Request{Action: "snapshot"})
+		if err != nil || r.Snapshot.RecorderUpdate != tc.want {
+			t.Fatal(tc, r.Snapshot.RecorderUpdate, err)
+		}
+		p := testPanel(t)
+		p.managed = true
+		p.snapshot = r.Snapshot
+		out := map[string]any{}
+		p.widgetLibraryState(out)
+		if out["backgroundRefresh"] != tc.want {
+			t.Fatal(out)
+		}
 	}
 }
