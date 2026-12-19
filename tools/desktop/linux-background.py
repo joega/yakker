@@ -118,6 +118,56 @@ def verify_view_restart():
     print("First launch, keyboard selection, compact restart and station button passed")
 
 
+def verify_dialogs(url):
+    data = prefs.parent.parent / "dialogs"
+    root = data / "yakker-go"
+    index = root / "recordings.json"
+    config = root / "desktop.json"
+
+    def rows(key):
+        return (json.loads(index.read_bytes()).get(key) or []) if index.exists() else []
+
+    with sp.Popen([exe, "-null", "-expanded", "-data", data, "-stream", url]) as player:
+        try:
+            n = wait(window)
+            time.sleep(.6)
+            click(79, 699)
+            click(358, 415)
+            shortcut("a")
+            sp.run(["wtype", "-s", "150", "-d", "120", "25", "-s", "150"], check=True, timeout=5)
+            click(515, 141)  # Storage
+            click(383, 141)  # Listening, retaining the draft
+            click(485, 414)
+            wait(lambda: config.exists() and json.loads(config.read_bytes())["Minutes"] == 25)
+            click(917, 90)
+            click(907, 431)
+            click(450, 354)  # 30 minutes overrides the saved default
+            click(405, 528)
+            item, = wait(lambda: rows("recordings"))
+            assert item["status"] == "recording"
+            time.sleep(3)
+            click(850, 497)
+            click(380, 537)
+            wait(lambda: rows("recordings")[0]["durationSeconds"] > 0)
+            click(919, 90)
+            click(606, 434)
+            click(896, 481)
+            click(452, 277)
+            click(744, 277)
+            click(908, 226)  # Pause the rule before saving.
+            click(409, 609)
+            assert not rows("schedules"), "review saved a schedule"
+            click(409, 609)
+            rule, = wait(lambda: rows("schedules"))
+            assert not rule["enabled"] and rule["weekdays"] == [1, 2, 3, 4, 5], rule
+            sway(f'[pid={n["pid"]}] kill')
+            assert player.wait(timeout=6) == 0
+        finally:
+            if player.poll() is None:
+                player.terminate()
+    print("Settings draft, recording details and reviewed weekday schedule passed")
+
+
 def verify_clip_actions(url):
     data = prefs.parent.parent / "clip-edit"
     index = data / "yakker-go" / "library.json"
@@ -191,6 +241,7 @@ compare.audio = Path("build/go-player/tone.mp3").read_bytes()
 with ThreadingHTTPServer(("127.0.0.1", 0), compare.Radio) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/station.mp3"
+    verify_dialogs(url)
     verify_clip_actions(url)
     with sp.Popen([exe, "-null", "-expanded", "-stream", url]) as p:
         try:
