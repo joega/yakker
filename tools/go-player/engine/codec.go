@@ -68,9 +68,20 @@ func decode(r *bufio.Reader, sink sampleSink) error {
 	if err := skipID3(r); err != nil {
 		return err
 	}
-	b, err := r.Peek(2)
-	if err != nil {
+	b, err := r.Peek(8)
+	if len(b) < 2 {
 		return err
+	}
+	// Reject known non-radio containers immediately instead of scanning a
+	// potentially endless body for a coincidental MP3 sync word.
+	if len(b) >= 4 {
+		switch string(b[:4]) {
+		case "OggS", "fLaC", "RIFF":
+			return errUnsupportedAudio
+		}
+	}
+	if len(b) >= 8 && string(b[4:8]) == "ftyp" {
+		return errUnsupportedAudio
 	}
 	if b[0] == 0xff && b[1]&0xf6 == 0xf0 {
 		return decodeAAC(r, sink)
@@ -96,7 +107,7 @@ func decodeMP3(r *bufio.Reader, sink sampleSink) error {
 		frames := int(C.ma_dr_mp3dec_decode_frame(&dec, (*C.ma_uint8)(&data[0]), C.int(len(data)), unsafe.Pointer(&pcm[0]), &info))
 		used := int(info.frame_bytes)
 		if used <= 0 || used > len(data) {
-			return errors.New("invalid MP3 frame length")
+			return fmt.Errorf("%w: invalid MP3 frame length", errUnsupportedAudio)
 		}
 		if frames == 0 {
 			// A failed search may include the beginning of a valid frame.
@@ -106,7 +117,7 @@ func decodeMP3(r *bufio.Reader, sink sampleSink) error {
 			}
 			skipped += used
 			if skipped > 32768 {
-				return errors.New("lost MP3 synchronization")
+				return fmt.Errorf("%w: lost MP3 synchronization", errUnsupportedAudio)
 			}
 			r.Discard(used)
 			continue
@@ -114,7 +125,7 @@ func decodeMP3(r *bufio.Reader, sink sampleSink) error {
 		r.Discard(used)
 		skipped = 0
 		if info.layer != 3 || (info.channels != 1 && info.channels != 2) || frames > len(pcm)/2 {
-			return errors.New("unsupported MP3 frame")
+			return fmt.Errorf("%w: unsupported MP3 frame", errUnsupportedAudio)
 		}
 		if info.channels == 1 {
 			for i := frames - 1; i >= 0; i-- {
@@ -143,7 +154,7 @@ func decodeAAC(r *bufio.Reader, sink sampleSink) error {
 		n := int(head[3]&3)<<11 | int(head[4])<<3 | int(head[5]>>5)
 		if head[0] != 255 || head[1]&0xf6 != 0xf0 || n <= 7 || head[2]>>2&15 >= 13 {
 			if skipped >= 32768 {
-				return errors.New("lost ADTS synchronization")
+				return fmt.Errorf("%w: lost ADTS synchronization", errUnsupportedAudio)
 			}
 			r.Discard(1)
 			skipped++
@@ -168,7 +179,7 @@ func decodeAAC(r *bufio.Reader, sink sampleSink) error {
 			dec = nil
 			failed++
 			if failed >= 8 {
-				return fmt.Errorf("repeated AAC decode errors: %w", err)
+				return fmt.Errorf("%w: repeated AAC decode errors: %w", errUnsupportedAudio, err)
 			}
 			r.Discard(1)
 			continue
@@ -184,7 +195,7 @@ func decodeAAC(r *bufio.Reader, sink sampleSink) error {
 			rate = cfg.ExtSampleRate
 		}
 		if cfg.Channels != 1 && cfg.Channels != 2 {
-			return fmt.Errorf("unsupported channel count %d", cfg.Channels)
+			return fmt.Errorf("%w: unsupported channel count %d", errUnsupportedAudio, cfg.Channels)
 		}
 		pcm = pcm[:0]
 		for _, f := range samples {

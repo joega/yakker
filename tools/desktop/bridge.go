@@ -115,7 +115,7 @@ func runGUIChild(ctx context.Context, base string, _ []station) bool {
 
 func (p *panel) transportSnapshot() transportState {
 	s := transportState{WidgetRevision: p.widgetRevision, Managed: p.managed, Active: p.p != nil, Index: p.index, Volume: p.volume, Muted: p.muted, Paused: p.paused,
-		LiveOnly: p.liveOnly, Buffer: p.bufferMinutes, History: p.historyFloor, Retry: p.retryFrame.Load(),
+		LiveOnly: p.liveOnly, Buffer: p.bufferMinutes, History: p.historyFloor, Retry: p.retry.Load(),
 		Deadline: p.sleepDeadline.Load(), Head: p.head(), Clip: p.l.clip, Generation: p.generation}
 	if t := p.program.Load(); t != nil {
 		s.Program = *t
@@ -123,6 +123,7 @@ func (p *panel) transportSnapshot() transportState {
 	if p.p != nil {
 		s.End, s.Cursor, s.Played = p.stats()
 		s.Floor = p.p.HistoryFloor()
+		s.Expired = p.historyExpired()
 		if s.Head.ID == "" && !s.LiveOnly {
 			s.Peaks = make([]uint16, 256)
 			p.p.WaveformFrom(s.Peaks, s.History)
@@ -187,6 +188,8 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 			return p.tune(n)
 		}
 		p.selectStation(n)
+	case "retry":
+		return p.retryStream()
 	case "toggle":
 		return p.toggle()
 	case "stop":
