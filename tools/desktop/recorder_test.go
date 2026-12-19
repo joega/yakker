@@ -88,6 +88,9 @@ echo $! > "$HOME/pid"
 	if err = p.schedule(time.Now().Add(48*time.Hour).Format(time.DateOnly), "09:00", "10:00"); err != nil {
 		t.Fatal(err)
 	}
+	if err := p.change("sleep", "on"); err != nil {
+		t.Fatal(err)
+	}
 	b := recording.StandaloneBackground(dir)
 	defer func() {
 		if enabled, _ := b.Enabled(); enabled {
@@ -129,6 +132,12 @@ echo $! > "$HOME/pid"
 		t.Fatal(err, string(log))
 	}
 	if err = p.reconnect(); err != nil || len(p.snapshot.Schedules) != 1 {
+		t.Fatal(err)
+	}
+	if !p.snapshot.SleepProtectionEnabled {
+		t.Fatal("login recorder lost local protection")
+	}
+	if err := p.change("sleep", "off"); err != nil {
 		t.Fatal(err)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "background", "*.service"))
@@ -177,7 +186,7 @@ echo $! > "$HOME/pid"
 	if err = p.manageService("disable"); err != nil {
 		t.Fatal(err)
 	}
-	if err = p.reconnect(); err != nil || p.r.manager == nil || p.managed || len(p.snapshot.Schedules) != 1 {
+	if err = p.reconnect(); err != nil || p.r.manager == nil || p.managed || p.snapshot.SleepProtectionEnabled || len(p.snapshot.Schedules) != 1 {
 		t.Fatal("local handoff failed", err)
 	}
 }

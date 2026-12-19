@@ -57,14 +57,11 @@ func (p *panel) reconnect() error {
 			return err
 		}
 		p.r = next
-		p.l.backend = next.backend
+		p.l.replaceBackend(next.backend)
 		p.managed = enabled
 		p.watchOwner()
 		if err := old.close(); err != nil {
 			return err
-		}
-		if next.manager != nil {
-			next.manager.SetSleepProtection(b.SleepProtection())
 		}
 	}
 	return p.refresh()

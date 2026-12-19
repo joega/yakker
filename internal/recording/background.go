@@ -159,3 +159,58 @@ func writeServiceFile(dir, name string, body io.Reader, mode os.FileMode) error 
 	defer directory.Close()
 	return directory.Sync()
 }
+
+// LocalBackend shares the standalone login recorder's preference across
+// handoffs. It must only be used while m owns the local recording index.
+func (b Background) LocalBackend(m *Manager) (Backend, error) {
+	prefs, err := b.preferences()
+	if err != nil {
+		return nil, err
+	}
+	if prefs.Enabled {
+		return nil, ErrRecorderOwned
+	}
+	m.SetSleepProtection(prefs.SleepProtection)
+	return localBackend{m, b}, nil
+}
+
+type localBackend struct {
+	*Manager
+	background Background
+}
+
+func (l localBackend) Request(q Request) (Reply, error) {
+	if q.Action != "recordingSleepProtection" {
+		return l.Manager.Request(q)
+	}
+	b := l.background
+	lock, err := b.LockConfiguration()
+	if err != nil {
+		return Reply{}, err
+	}
+	defer lock.Close()
+	prefs, err := b.preferences()
+	if err != nil {
+		return Reply{}, err
+	}
+	if prefs.Enabled {
+		return Reply{}, ErrRecorderOwned
+	}
+	if prefs.SleepProtection != q.Enabled {
+		// lockFile also creates a private directory with the correct Windows ACL.
+		private, err := lockFile(b.dir(), "local.lock")
+		if err != nil {
+			return Reply{}, err
+		}
+		defer private.Close()
+		prefs.SleepProtection = q.Enabled
+		raw, err := json.Marshal(prefs)
+		if err != nil {
+			return Reply{}, err
+		}
+		if err = ReplacePrivateFile(filepath.Join(b.dir(), "preferences.json"), append(raw, '\n')); err != nil {
+			return Reply{}, err
+		}
+	}
+	return l.Manager.Request(q)
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -281,7 +282,7 @@ func (s *session) record() error {
 	return s.change("record", ".", fmt.Sprint(minutes))
 }
 func (s *session) change(args ...string) error {
-	if err := s.r.command(args); err != nil {
+	if err := s.r.commandTo(args, io.Discard); err != nil {
 		return err
 	}
 	return s.refresh()

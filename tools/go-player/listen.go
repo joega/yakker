@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"slices"
@@ -16,7 +17,15 @@ import (
 	"github.com/joega/yakker/tools/go-player/engine"
 )
 
+func (l *listener) output() io.Writer {
+	if l.cliOutput != nil {
+		return l.cliOutput
+	}
+	return io.Discard
+}
+
 type listener struct {
+	cliOutput     io.Writer
 	preview       previewLoop
 	deck          engine.Deck
 	pathMu        sync.RWMutex
@@ -351,7 +360,7 @@ func (l *listener) command(a []string) (bool, error) {
 		l.deck.Pause(name == "pause")
 		return true, l.checkpoint(true)
 	case "status":
-		return true, json.NewEncoder(os.Stdout).Encode(map[string]any{"id": h.ID, "position": seconds(h.Frame), "duration": seconds(h.Length), "speed": h.Speed, "paused": h.Paused, "completed": h.Completed, "clip": l.clip})
+		return true, json.NewEncoder(l.output()).Encode(map[string]any{"id": h.ID, "position": seconds(h.Frame), "duration": seconds(h.Length), "speed": h.Speed, "paused": h.Paused, "completed": h.Completed, "clip": l.clip})
 	case "back", "forward", "seek", "speed":
 		if len(a) != 2 {
 			return true, errors.New("specify one number")

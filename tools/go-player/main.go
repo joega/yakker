@@ -94,7 +94,7 @@ func run() (runErr error) {
 		return err
 	}
 	defer p.Close()
-	var listen listener
+	listen := listener{cliOutput: os.Stdout}
 	output := supervisePlayback(ctx, func(out []byte) {
 		if !listen.render(out, p.Gain()) {
 			p.Render(out)

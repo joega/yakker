@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -85,7 +84,7 @@ func (l *listener) marks(a []string, h engine.Playhead) error {
 	if err != nil {
 		return err
 	}
-	out := json.NewEncoder(os.Stdout)
+	out := json.NewEncoder(l.output())
 	switch a[0] {
 	case "bookmark":
 		if h.ID == "" || l.clip {
@@ -140,7 +139,7 @@ func (l *listener) browse(a []string) error {
 	if err != nil {
 		return err
 	}
-	out := json.NewEncoder(os.Stdout)
+	out := json.NewEncoder(l.output())
 	switch a[0] {
 	case "parts":
 		if len(a) != 2 {
@@ -318,7 +317,7 @@ func (l *listener) publishClip(path string, length int64, c recording.Clip, writ
 	if _, err = l.backend.Request(recording.Request{Action: "addClip", Clip: &c}); err != nil {
 		return fmt.Errorf("saved %s but could not index it: %w", abs, err)
 	}
-	fmt.Println("Saved", abs)
+	fmt.Fprintln(l.output(), "Saved", abs)
 	return nil
 }
 
