@@ -46,7 +46,7 @@ with (pathlib.Path(sys.argv[1]) / "Contents/Info.plist").open("wb") as f:
     plistlib.dump(dict(CFBundleExecutable="Yakker", CFBundleName="Yakker", CFBundleIconFile="Yakker.icns",
                        CFBundleIdentifier="io.github.joega.Yakker", CFBundlePackageType="APPL",
                        CFBundleShortVersionString=sys.argv[2].split("-")[0],
-                       CFBundleVersion="17", NSHighResolutionCapable=True), f)
+                       CFBundleVersion="18", NSHighResolutionCapable=True), f)
 PY
 plutil -lint "$app/Contents/Info.plist"
 [[ $(lipo -archs "$exe") == "$cpu" ]]
