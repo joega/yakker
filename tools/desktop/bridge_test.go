@@ -127,3 +127,54 @@ func testGUITransport(t *testing.T) {
 		t.Fatal("still playing")
 	}
 }
+
+type gatedLibrary struct {
+	entered, release chan struct{}
+}
+
+func (b gatedLibrary) Request(q recording.Request) (recording.Reply, error) {
+	close(b.entered)
+	<-b.release
+	return recording.Reply{}, nil
+}
+
+func TestGUIRecorderHandoff(t *testing.T) {
+	requireRecorder(t)
+	owner := testPanel(t)
+	next := owner.r
+	old := gatedLibrary{make(chan struct{}), make(chan struct{})}
+	owner.r = &recorder{backend: old}
+	requests, send := io.Pipe()
+	replies, reply := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- owner.serveGUI(requests, reply, 0); reply.Close() }()
+	client := &guiClient{send: gob.NewEncoder(send), receive: gob.NewDecoder(replies)}
+	defer func() { send.Close(); replies.Close(); <-done; requests.Close() }()
+	result := make(chan error, 1)
+	go func() {
+		_, err := client.Request(recording.Request{Action: "deleteRecording", ID: "old"})
+		result <- err
+	}()
+	<-old.entered
+	if owner.ui.TryLock() {
+		owner.ui.Unlock()
+		t.Error("recorder can be replaced during deletion")
+	}
+	swapped := make(chan struct{})
+	go func() {
+		owner.ui.Lock()
+		owner.r = next
+		owner.l.replaceBackend(next.backend)
+		owner.ui.Unlock()
+		close(swapped)
+	}()
+	close(old.release)
+	<-swapped
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	r, err := client.Request(recording.Request{Action: "snapshot"})
+	if err != nil || r.Snapshot == nil || !r.Snapshot.Available {
+		t.Fatal("new recorder unavailable", err)
+	}
+}

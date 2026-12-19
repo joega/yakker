@@ -36,8 +36,18 @@ func TestDesktopLibraryPrivacy(t *testing.T) {
 	if p.snapshot.Schedules[0].StreamURL != p.r.current.StreamURL {
 		t.Fatal("URL fixture missing")
 	}
+	bookmarks := listener{backend: privateBookmarks{secret}}
+	if _, err := bookmarks.command([]string{"bookmarks", "recording"}); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(t.TempDir(), secret+".opus")
 	if err := p.l.publishClip(path, sampleRate, recording.Clip{}, func(path string) error { return engine.SaveClip(path, make([]int16, 2*sampleRate), sampleRate) }); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type privateBookmarks struct{ name string }
+
+func (b privateBookmarks) Request(q recording.Request) (recording.Reply, error) {
+	return recording.Reply{Snapshot: &recording.Snapshot{Recordings: []recording.Recording{{ID: "recording", Bookmarks: []recording.Bookmark{{Name: b.name}}}}}}, nil
 }
