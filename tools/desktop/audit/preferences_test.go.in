@@ -1,0 +1,31 @@
+//go:build gio && linux && !yakker_portable
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/joega/yakker/internal/recording"
+)
+
+func TestAuditDamagedPreferences(t *testing.T) {
+	p := testPanel(t)
+	p.dataDir = t.TempDir()
+	path := filepath.Join(p.dataDir, "desktop.json")
+	if err := recording.ReplacePrivateFile(path, []byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	if p.loadPreferences() == nil {
+		t.Fatal("invalid fixture accepted")
+	}
+	p.toggleFavorite(p.r.current.ID)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "{" {
+		t.Fatal("favorite action replaced unreadable desktop.json")
+	}
+}

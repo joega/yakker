@@ -1,0 +1,94 @@
+//go:build gio && linux && !yakker_portable
+
+package main
+
+import (
+	"github.com/joega/yakker/internal/recording"
+	"path/filepath"
+	"testing"
+)
+
+func TestAuditLibrary(t *testing.T) {
+	requireRecorder(t)
+	save := func(t *testing.T, p *panel) {
+		t.Helper()
+		for range 2 {
+			if err := p.reviewRule(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Run("deleted-rule-reappears", func(t *testing.T) {
+		p := testPanel(t)
+		p.editRule(recording.Schedule{})
+		p.rule.zone.SetText("UTC")
+		save(t, p)
+		old := p.snapshot.Schedules[0]
+		p.editRule(old)
+		if err := p.widgetMutation("deleteSchedule", map[string]any{"revision": p.snapshot.Revision, "id": old.ID}, map[string]any{}); err != nil {
+			t.Fatal(err)
+		}
+		if len(p.snapshot.Schedules) != 0 {
+			t.Fatal("delete failed")
+		}
+		for range 2 {
+			if err := p.reviewRule(); err != nil {
+				break
+			}
+		}
+		if err := p.refresh(); err != nil {
+			t.Fatal(err)
+		}
+		if len(p.snapshot.Schedules) != 0 {
+			t.Fatal("stale Gio edit recreated the deleted schedule")
+		}
+	})
+	t.Run("restore-follows-old-path", func(t *testing.T) {
+		p := testPanel(t)
+		p.openSettings()
+		a, b := filepath.Join(t.TempDir(), "a.json"), filepath.Join(t.TempDir(), "b.json")
+		p.metadata("metadataExport", a, "")
+		p.editRule(recording.Schedule{})
+		p.rule.zone.SetText("UTC")
+		save(t, p)
+		p.metadata("metadataExport", b, "")
+		if p.status != "Metadata updated" {
+			t.Fatal(p.status)
+		}
+		p.settings.backup.SetText(a)
+		p.metadata("metadataPreview", a, "")
+		if p.settings.preview == nil || p.settings.preview.Schedules != 0 || len(p.snapshot.Schedules) != 1 {
+			t.Fatal(p.status)
+		}
+		p.settings.backup.SetText(b)
+		if p.settings.preview != nil {
+			p.metadata("metadataRestore", "", "")
+		}
+		if len(p.snapshot.Schedules) != 1 {
+			t.Fatal("restored A while the field displayed B", p.status)
+		}
+	})
+	t.Run("local-sleep-reset", func(t *testing.T) {
+		base := t.TempDir()
+		open := func() *recorder {
+			st := station{"test", "Radio", "http://127.0.0.1:1/stream"}
+			r, managed, err := desktopRecorder(t.Context(), base, []station{st}, st)
+			if err != nil || managed {
+				t.Fatal(managed, err)
+			}
+			return r
+		}
+		r := open()
+		if _, err := r.backend.Request(recording.Request{Action: "recordingSleepProtection", Enabled: true}); err != nil || !r.manager.Snapshot().SleepProtectionEnabled {
+			t.Fatal(err)
+		}
+		if err := r.close(); err != nil {
+			t.Fatal(err)
+		}
+		r = open()
+		defer r.close()
+		if !r.manager.Snapshot().SleepProtectionEnabled {
+			t.Fatal("local sleep protection lost on restart")
+		}
+	})
+}

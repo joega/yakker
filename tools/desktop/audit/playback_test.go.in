@@ -1,0 +1,103 @@
+//go:build gio && linux && !yakker_portable
+
+package main
+
+import (
+	"encoding/gob"
+	"errors"
+	"github.com/joega/yakker/internal/recording"
+	"github.com/joega/yakker/tools/go-player/engine"
+	"io"
+	"path/filepath"
+	"testing"
+)
+
+func TestAuditDeleteTuned(t *testing.T) {
+	must := func(e error) {
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	base := t.TempDir()
+	st := station{"builtin", "Builtin", "http://localhost/first"}
+	r, _, e := desktopRecorder(t.Context(), base, []station{st}, st)
+	must(e)
+	owner := &panel{session: &session{ctx: t.Context(), r: r, dataDir: filepath.Join(base, "yakker-go"), null: true}}
+	owner.l.backend = r.backend
+	defer owner.close()
+	must(owner.loadPreferences())
+	must(owner.refresh())
+	owner.openSettings()
+	owner.settings.name.SetText("Custom")
+	owner.settings.url.SetText("https://radio.example/stream")
+	must(owner.customStation(false))
+	owner.selectStation(1)
+	owner.p, e = engine.New(30)
+	must(e)
+	owner.halt = owner.p.Close
+	requests, send := io.Pipe()
+	replies, reply := io.Pipe()
+	defer send.Close()
+	defer replies.Close()
+	go func() { defer reply.Close(); owner.serveGUI(requests, reply, 0) }()
+	c := &guiClient{send: gob.NewEncoder(send), receive: gob.NewDecoder(replies)}
+	hello, e := c.call(guiRequest{Op: "hello"})
+	must(e)
+	ui := &panel{session: &session{ctx: t.Context(), remote: c, r: &recorder{stations: hello.Stations, current: st, backend: c}, dataDir: owner.dataDir}}
+	ui.l.backend = c
+	must(ui.loadPreferences())
+	must(ui.refresh())
+	must(ui.control("state"))
+	ui.openSettings()
+	ui.settings.editing = ui.r.current.ID
+	must(ui.customStation(true))
+	must(ui.control("state"))
+	if ui.active() {
+		t.Fatalf("still playing after removal, now labelled %s", ui.r.current.ID)
+	}
+}
+
+type auditBackend struct{}
+
+func (auditBackend) Request(r recording.Request) (recording.Reply, error) {
+	if r.ID == "deleted" {
+		return recording.Reply{}, errors.New("recording not found")
+	}
+	return recording.Reply{}, nil
+}
+func TestAuditCompletion(t *testing.T) {
+	l := listener{backend: auditBackend{}, pending: []string{"deleted", "exists"}}
+	_ = l.checkpoint(true)
+	_ = l.stop()
+	if e := l.change(func(engine.Playhead) error { return nil }); e != nil {
+		t.Fatalf("new playback blocked %v, queued %v", e, l.pending)
+	}
+}
+
+type auditFailure struct{ path string }
+
+func (b auditFailure) Request(q recording.Request) (recording.Reply, error) {
+	switch q.Action {
+	case "snapshot":
+		return recording.Reply{Snapshot: &recording.Snapshot{Recordings: []recording.Recording{{ID: "one", Playable: true, DurationSeconds: 2}}}}, nil
+	case "recordingPath":
+		return recording.Reply{Path: b.path}, nil
+	default:
+		return recording.Reply{}, errors.New("write failed")
+	}
+}
+func TestAuditFailedStart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "one.opus")
+	if e := engine.SaveClip(path, make([]int16, 4*sampleRate), sampleRate); e != nil {
+		t.Fatal(e)
+	}
+	s := &session{l: listener{backend: auditFailure{path: path}}}
+	defer s.l.stop()
+	e := s.play("one")
+	if e == nil {
+		t.Fatal("missing injected failure")
+	}
+	if s.head().ID != "" && !s.active() {
+		t.Fatalf("play returned %v, head %q, active %v", e, s.head().ID, s.active())
+	}
+}
