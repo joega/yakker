@@ -94,3 +94,20 @@ for exe in "$stable" "$candidate" "$candidate" "$stable"; do
     --owner-window 48 84
 done
 ```
+
+## Longer paired recovery check
+
+The same published binary and final candidate ran concurrently in separate
+software-rendered Sway sessions for 723.4 seconds each. Both recovered
+from 17 forced disconnects, played the ten-second rewind, returned to live
+and restored the GUI. Each received 706.4 seconds and rendered 706.2. The
+missing wall time includes the one-second reconnect waits. The disk rings
+ended at 11,223,040 bytes each.
+
+| Window closed | Samples | Seconds | Median RSS MiB | Median PSS MiB | CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2.0 | 124 | 649.5 | 26.40 | 23.00 | 2.14% |
+| 9F | 123 | 650.0 | 27.12 | 23.80 | 2.14% |
+
+To repeat, run the above owner command once per binary in parallel with
+`YAKKER_SOFTWARE=1`, `--seconds 720 --drop 40 --owner-window 35 690`.
