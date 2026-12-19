@@ -148,7 +148,7 @@ func (p *panel) prepareCutRange(start *livePoint) error {
 	name := p.r.current.Name
 	c.path = input(filepath.Join(p.snapshot.Settings.Folder, time.Now().Format("Yakker-20060102-150405.opus")))
 	return p.cutWork(func() error {
-		err := c.freeze(ctx, player, remote, &l, name, h, base, limit)
+		err := c.freeze(ctx, player, remote, generation, &l, name, h, base, limit)
 		if err != nil {
 			return err
 		}
@@ -173,11 +173,11 @@ func (p *panel) prepareCutRange(start *livePoint) error {
 }
 
 // Both editors capture an immutable source before decoding or exporting.
-func (c *cutEditor) freeze(ctx context.Context, player *player, remote remotePlayer, l *listener, name string, h engine.Playhead, base, limit int64) error {
+func (c *cutEditor) freeze(ctx context.Context, player *player, remote remotePlayer, generation uint64, l *listener, name string, h engine.Playhead, base, limit int64) error {
 	var err error
 	if h.ID == "" {
 		if remote != nil {
-			c.audio, err = remote.Freeze(base, limit)
+			c.audio, err = remote.Freeze(base, limit, generation)
 		} else {
 			c.audio, err = player.Freeze(base, limit)
 		}

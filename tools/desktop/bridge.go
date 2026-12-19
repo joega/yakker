@@ -30,6 +30,7 @@ type guiRequest struct {
 	Args       []string
 	Library    *recording.Request
 	Start, End int64
+	Generation uint64
 	Samples    []int16
 	Loop       bool
 }
@@ -71,8 +72,8 @@ func (c *guiClient) Request(q recording.Request) (recording.Reply, error) {
 	r, err := c.call(guiRequest{Op: "library", Library: &q})
 	return r.Library, err
 }
-func (c *guiClient) Freeze(a, b int64) (*engine.FrozenAudio, error) {
-	r, err := c.call(guiRequest{Op: "freeze", Start: a, End: b})
+func (c *guiClient) Freeze(a, b int64, generation uint64) (*engine.FrozenAudio, error) {
+	r, err := c.call(guiRequest{Op: "freeze", Start: a, End: b, Generation: generation})
 	if err != nil {
 		return nil, err
 	}
@@ -241,6 +242,11 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 		}
 		return p.acceptPreferences(arg(0))
 	case "freeze":
+		// The owner may have retuned since the child marked its range.
+		// Identical frame offsets on the new station are unrelated audio.
+		if q.Generation != p.generation || p.liveOnly || p.head().ID != "" {
+			return errors.New("Audio changed, reopen Clip")
+		}
 		if p.p == nil {
 			return errors.New("no active player")
 		}

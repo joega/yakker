@@ -35,6 +35,7 @@ func testGUITransport(t *testing.T) {
 	source, err := engine.New(30)
 	must(err)
 	owner.p = source
+	owner.generation = 3
 	owner.halt = source.Close
 	must(source.UseDiskHistory(base))
 	source.EnableWaveform()
@@ -65,6 +66,9 @@ func testGUITransport(t *testing.T) {
 		}
 	}
 	ui, detach := connect()
+	if _, err := ui.remote.Freeze(0, sampleRate, ui.generation-1); err == nil {
+		t.Fatal("stale capture accepted on new station")
+	}
 	// Store a live mark in the owner, then replace the entire window.
 	must(ui.seek(.75))
 	must(ui.liveAction("markLive", 0))

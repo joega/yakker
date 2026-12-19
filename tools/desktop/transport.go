@@ -28,7 +28,7 @@ type transportState struct {
 type remotePlayer interface {
 	recording.Backend
 	Control(string, ...string) (transportState, error)
-	Freeze(int64, int64) (*engine.FrozenAudio, error)
+	Freeze(int64, int64, uint64) (*engine.FrozenAudio, error)
 	Preview([]int16, bool) error
 }
 

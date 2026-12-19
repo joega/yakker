@@ -409,8 +409,9 @@ func (p *panel) widgetCut(action string, req, out map[string]any) {
 	c := &cutEditor{ctx: p.ctx}
 	l := listener{backend: p.l.backend, clip: p.l.clip, items: p.l.items}
 	player, remote, name, folder := p.p, p.remote, p.r.current.Name, p.snapshot.Settings.Folder
+	generation := p.generation
 	work := func() error {
-		if err := c.freeze(c.ctx, player, remote, &l, name, h, a, b); err != nil {
+		if err := c.freeze(c.ctx, player, remote, generation, &l, name, h, a, b); err != nil {
 			return err
 		}
 		if err := c.ctx.Err(); err != nil {
