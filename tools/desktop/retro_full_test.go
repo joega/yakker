@@ -20,7 +20,7 @@ func TestRetroFullBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := time.Now()
-	_, err = p.startRetro(recording.Request{Schedule: &q, Minutes: 1, Revision: p.snapshot.Revision}, -1, 0)
+	_, err = p.startRetro(recording.Request{Schedule: &q, Minutes: 5, Revision: p.snapshot.Revision}, -1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestRetroFullBuffer(t *testing.T) {
 	if err = p.r.manager.StopRecording(p.snapshot.Revision, p.snapshot.Recordings[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	for time.Since(started) < 2*time.Minute {
+	for time.Since(started) < 5*time.Minute {
 		if err = p.refresh(); err != nil {
 			t.Fatal(err)
 		}

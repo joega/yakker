@@ -79,6 +79,10 @@ go test -count=1 -timeout 6m -v ./internal/recording
 (cd tools/go-player && go test -count=1 -timeout 6m -v -tags "$tags" ./engine)
 (cd "$stage" && go test -count=1 -timeout 6m -v -tags "$tags" .) | tee "$out/logs/desktop.txt"
 bash tools/ci/check-live-controls.sh "$out/logs/desktop.txt"
+if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+    (cd "$stage" && go test -count=1 -timeout 6m -tags "$tags fullrewind" -v -run '^TestRetroFullBuffer$' .) | tee "$out/logs/fullrewind.txt"
+    grep -qF -- '--- PASS: TestRetroFullBuffer ' "$out/logs/fullrewind.txt"
+fi
 for test in TestWindowsLivePlayer TestWindowsGUITransport \
     TestCaptureDialogsAtMinimumSize TestCaptureRemaining TestScheduleRepeatControls TestSettingsNavigationAndDuration TestIconVariants; do
     grep -F -- "--- PASS: $test " "$out/logs/desktop.txt"
@@ -95,12 +99,16 @@ print("ready" if hr >= 0 else f"HRESULT 0x{hr & 0xffffffff:08x}", end="")
 PY
 )
 if [[ $graphics == ready ]]; then
+    if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]] && ! grep -qF -- '--- PASS: TestWindowsTrayShell ' "$out/logs/desktop.txt"; then
+        echo "A paired split-player comparison requires Explorer" >&2
+        exit 1
+    fi
     baseline=()
-    if [[ -d build/baseline-6d ]] && grep -qF -- '--- PASS: TestWindowsTrayShell ' "$out/logs/desktop.txt"; then
-        bash build/baseline-6d/tools/ci/stage-desktop.sh
+    if [[ -d build/baseline-2.0 ]] && grep -qF -- '--- PASS: TestWindowsTrayShell ' "$out/logs/desktop.txt"; then
+        bash build/baseline-2.0/tools/ci/stage-desktop.sh
         mkdir -p "$out/baseline"
         (
-            cd build/baseline-6d/build/native-desktop
+            cd build/baseline-2.0/build/native-desktop
             cp "$stage/yakker.ico" .
             sed "s/YAKKER_VERSION/\"$(cat VERSION)\"/g" ../../tools/desktop/windows.rc >yakker.rc
             windres -O coff yakker.rc yakker_windows_amd64.syso
@@ -110,8 +118,15 @@ if [[ $graphics == ready ]]; then
         )
         baseline=(build/native-ci/baseline/Yakker.exe)
     fi
-    python tools/ci/desktop-smoke.py build/native-ci/unpacked/Yakker.exe "${baseline[@]}"
+    python tools/ci/desktop-smoke.py build/native-ci/unpacked/Yakker.exe "${baseline[@]}" | tee "$out/logs/playback.txt"
+    if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+        python tools/ci/compare-visible.py "$out/logs/playback.txt"
+    fi
 else
+    if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+        echo "Cannot compare playback without D3D11 hardware ($graphics)" >&2
+        exit 1
+    fi
     echo "::warning::No D3D11 hardware device ($graphics). Skipping windowed tests."
 fi
 if grep -qF -- '--- PASS: TestWindowsTrayShell ' "$out/logs/desktop.txt"; then
@@ -122,6 +137,11 @@ if grep -qF -- '--- PASS: TestWindowsTrayShell ' "$out/logs/desktop.txt"; then
     YAKKER_QA_EXE=$(cygpath -aw "$out/unpacked/Yakker.exe")
     export YAKKER_QA_EXE
     export YAKKER_QA_SPLIT=1 YAKKER_QA_GUI_CRASH=1
+    if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+        reference=$(cygpath -aw "$out/baseline/Yakker.exe")
+        (cd "$stage" && YAKKER_QA_EXE="$reference" go test -count=1 -timeout 5m -v -tags "$tags" -run "^($cases)$" .) | tee "$out/logs/shell-baseline.txt"
+        for test in ${cases//|/ }; do grep -qF -- "--- PASS: $test " "$out/logs/shell-baseline.txt"; done
+    fi
     (cd "$stage" && go test -count=1 -timeout 5m -v -tags "$tags" -run "^($cases)$" .) | tee "$out/logs/shell.txt"
     for test in ${cases//|/ }; do grep -F -- "--- PASS: $test " "$out/logs/shell.txt"; done
 elif grep -qF -- '--- SKIP: TestWindowsTrayShell ' "$out/logs/desktop.txt"; then

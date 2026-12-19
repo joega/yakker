@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       measure_visible:
-        description: Measure settled compact and expanded playback on Windows and both Macs
+        description: Compare settled playback with 2.0.0 on Windows and both Macs
         type: boolean
         default: false
 
@@ -46,13 +46,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check out Phase 6D for paired window measurements
-        if: runner.os != 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/codex/phase-5i-native-ci'
+      - name: Check out 2.0.0 for paired window measurements
+        if: runner.os != 'Linux' && (inputs.measure_visible || (github.event_name == 'push' && github.ref == 'refs/heads/codex/phase-5i-native-ci'))
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: 117f5971d017c329bedc176389d14e2138c927a5
-          path: build/baseline-6d
+          ref: 5fb80ba9770579b0a3ae25fe50a7781fe9c76823
+          path: build/baseline-2.0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.26.x'

@@ -44,6 +44,10 @@ export YAKKER_LINUX_QA_EXE="$tmp/squashfs-root/usr/bin/yakker-gio"
 (cd build/desktop && dbus-run-session --config-file="$root/tools/desktop/test-bus.conf" -- \
     go test -race -count=1 -timeout 8m -tags 'netgo osusergo novulkan gio' -v .) | tee "$out/logs/desktop.txt"
 bash tools/ci/check-live-controls.sh "$out/logs/desktop.txt"
+if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+    (cd build/desktop && go test -count=1 -timeout 6m -tags "netgo osusergo novulkan gio fullrewind" -v -run '^TestRetroFullBuffer$' .) | tee "$out/logs/fullrewind.txt"
+    grep -qF -- '--- PASS: TestRetroFullBuffer ' "$out/logs/fullrewind.txt"
+fi
 # A missing fixture or session bus can silently skip integration tests.
 for test in TestLinuxHiddenSchedule TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip \
             TestPrivatePortal TestLinuxNoticeWire TestLinuxTray TestCaptureDialogsAtMinimumSize \
