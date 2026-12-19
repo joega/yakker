@@ -4,6 +4,8 @@ package main
 
 import (
 	"fmt"
+	"gioui.org/widget"
+	"strconv"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -28,7 +30,8 @@ func (p *panel) liveShortcuts(g C) {
 			key.Filter{Name: "1", Required: key.ModCtrl},
 			key.Filter{Name: "2", Required: key.ModCtrl},
 			key.Filter{Name: "3", Required: key.ModCtrl},
-			key.Filter{Name: "S", Required: key.ModCtrl},
+			key.Filter{Name: "S", Required: key.ModCtrl, Optional: key.ModShift},
+			key.Filter{Name: "I"}, key.Filter{Name: "O"}, key.Filter{Name: key.NameEscape},
 			key.Filter{Name: "B", Required: key.ModCtrl},
 			key.Filter{Name: "J", Required: key.ModCtrl},
 			key.Filter{Name: key.NameCtrl, Optional: key.ModCtrl},
@@ -65,7 +68,15 @@ func (p *panel) liveShortcuts(g C) {
 			p.runLiveAction("replay", [...]int64{10, 30, 60}[k.Name[0]-'1'])
 		case "S":
 			if !p.playbackOnly() && !p.quick.Busy {
-				p.runLiveAction("quickSave", 0)
+				duration := p.quickSeconds()
+				if k.Modifiers.Contain(key.ModShift) {
+					duration = 60
+				}
+				p.runLiveAction("quickSave", int64(duration))
+			}
+		case "I", "O", key.NameEscape:
+			if !p.playbackOnly() {
+				p.markClip(k.Name)
 			}
 		case "B":
 			p.runLiveAction("markLive", 0)
@@ -79,14 +90,14 @@ func (p *panel) liveShortcuts(g C) {
 // existing Go live target on the right. The buttons never steal a seek drag.
 func (p *panel) liveControls(g C, y int) {
 	wide := width(g) >= 540
-	step, save, mark, count := 32, 80, 30, 32
+	step, save, arrow, mark, count := 29, 73, 21, 28, 27
 	if wide {
-		step, save, mark, count = 40, 100, 106, 36
+		step, save, arrow, mark, count = 38, 94, 22, 98, 34
 	}
 	if p.playbackOnly() {
-		save = 0
+		save, arrow = 0, 0
 	}
-	span := 20 + 3*step + 8 + save + mark + count
+	span := 20 + 3*step + 8 + save + arrow + mark + count
 	x := (width(g)-span)/2 - 10
 	var tip string
 	button := func(id, help, text string, w int, icon []byte, action func()) {
@@ -140,12 +151,22 @@ func (p *panel) liveControls(g C, y int) {
 	box(g, x+2, y+6, 1, 14, 0, p.line)
 	x += 8
 	if save > 0 {
-		label := "Save 30s"
-		run := func() { p.runLiveAction("quickSave", 0) }
-		if p.quick.Busy {
-			label, run = "Saving…", nil
+		secs := p.quickSeconds()
+		label := fmt.Sprintf("Save %ds", secs)
+		if secs%60 == 0 {
+			label = fmt.Sprintf("Save %dm", secs/60)
 		}
-		button("quickSave", "Save up to 30 seconds · Ctrl+S", label, save, icons.FileFileDownload, run)
+		icon := icons.FileFileDownload
+		if !wide {
+			icon = nil
+		}
+		run := func() { p.runLiveAction("quickSave", int64(secs)) }
+		choose := func() { p.quickMenu = &quickMenu{generation: p.generation, seconds: input(strconv.Itoa(secs))} }
+		if p.quick.Busy {
+			label, run, choose = "Saving…", nil, nil
+		}
+		button("quickSave", fmt.Sprintf("Save up to %d seconds · Ctrl+S", secs), label, save, icon, run)
+		button("quickOptions", "Choose clip length · Ctrl+Shift+S saves 60s", "", arrow, icons.NavigationArrowDropDown, choose)
 	}
 	label := ""
 	if wide {
@@ -180,4 +201,59 @@ func (p *panel) liveControls(g C, y int) {
 			layout.Center.Layout(g, l.Layout)
 		})
 	}
+}
+
+// Keep the chooser within the waveform footprint in both window sizes.
+type quickMenu struct {
+	generation uint64
+	seconds    widget.Editor
+	invalid    bool
+}
+
+func (p *panel) quickOptions(g C) {
+	m := p.quickMenu
+	for {
+		ev, ok := g.Event(key.Filter{Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if k, ok := ev.(key.Event); ok && k.State == key.Press {
+			p.quickMenu = nil
+			return
+		}
+	}
+	save := func(n int64) {
+		p.quickMenu = nil
+		if m.generation == p.generation && !p.quick.Busy {
+			p.runLiveAction("quickSave", n)
+		}
+	}
+	w := min(width(g), 490)
+	x := (width(g) - w) / 2
+	y := max(0, (height(g)-80)/2)
+	step := (w - 76) / 4
+	for i, n := range []int64{15, 30, 60, -1} {
+		label := fmt.Sprintf("%ds", n)
+		if n == -1 {
+			label = "All"
+		}
+		p.chip(g, "quick"+label, label, x+i*step, y, step-6, false, func() { save(n) })
+	}
+	p.chip(g, "quickCancel", "Cancel", x+4*step, y, 76, false, func() { p.quickMenu = nil })
+	hint := "Custom · seconds"
+	tint := p.sub
+	if m.invalid {
+		hint = "Enter 1–1800 seconds"
+		tint = p.red
+	}
+	p.label(g, x+4, y+40, w-212, 38, 13, tint, true, hint)
+	p.field(g, &m.seconds, x+w-202, y+40, 110, "1–1800")
+	p.chip(g, "quickCustom", "Save", x+w-86, y+42, 86, true, func() {
+		n, err := quickDuration(m.seconds.Text())
+		if err != nil {
+			m.invalid = true
+			return
+		}
+		save(int64(n))
+	})
 }

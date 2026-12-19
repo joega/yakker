@@ -104,6 +104,13 @@ func savedPeaks(ctx context.Context, path string, length int64) []uint16 {
 	return peaks
 }
 func (p *panel) plot(g C, v view, h engine.Playhead) {
+	if p.quickMenu != nil {
+		if p.active() && h.ID == "" && !p.liveOnly && p.quickMenu.generation == p.generation && !p.quick.Busy {
+			p.quickOptions(g)
+			return
+		}
+		p.quickMenu = nil
+	}
 	n := width(g) / 4
 	if n == 0 {
 		return
@@ -231,6 +238,17 @@ func (p *panel) waveStrip(g C, v view, h engine.Playhead, peaks []uint16, availa
 	dim := blend(p.bg, p.fg, 33)
 	if !seekable {
 		dim = blend(p.bg, p.fg, 17)
+	}
+	if m := p.clipStart; m != nil {
+		if !seekable || h.ID != "" || m.generation != p.generation || m.frame < edge-available || m.frame > edge {
+			p.clipStart = nil
+		} else {
+			x := min(w-2, int((m.frame-(edge-available))*int64(w)/available))
+			if pos > x {
+				box(g, x, top, pos-x, hh-top, 0, blend(p.bg, p.bookmarkColor(), 18))
+			}
+			box(g, x, top, 2, hh-top, 0, p.bookmarkColor())
+		}
 	}
 	for i, a := range peaks {
 		x := i * w / len(peaks)

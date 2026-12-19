@@ -65,7 +65,40 @@ func (p *panel) cutWork(work func() error, finish func(error)) error {
 	return nil
 }
 
-func (p *panel) prepareCut() error {
+type livePoint struct {
+	generation uint64
+	frame      int64
+}
+
+func (p *panel) markClip(keyName key.Name) {
+	if keyName == key.NameEscape {
+		if p.clipStart != nil {
+			p.clipStart = nil
+			p.liveNotice("Clip start cleared")
+		}
+		return
+	}
+	end, pos, _ := p.stats()
+	if keyName == "I" {
+		if pos < end-p.available(end) || p.available(end) == 0 {
+			p.liveNotice("Wait for rewind audio")
+			return
+		}
+		p.clipStart = &livePoint{p.generation, pos}
+		p.liveNotice("Clip start marked · O to finish · Esc to clear")
+		return
+	}
+	if p.clipStart == nil || p.clipStart.generation != p.generation {
+		p.liveNotice("Press I to mark the clip start first")
+		return
+	}
+	if err := p.prepareCutRange(p.clipStart); err != nil {
+		p.liveNotice(err.Error())
+	}
+}
+
+func (p *panel) prepareCut() error { return p.prepareCutRange(nil) }
+func (p *panel) prepareCutRange(start *livePoint) error {
 	if p.playbackOnly() {
 		return errors.ErrUnsupported
 	}
@@ -88,10 +121,25 @@ func (p *panel) prepareCut() error {
 	}
 	// Retain context after the out point for adjustments.
 	base := max(first, min(pos-90*sampleRate, last-120*sampleRate))
+	if start != nil {
+		if h.ID != "" || start.generation != p.generation || start.frame < first {
+			return errors.New("Clip start expired · Press I to mark again")
+		}
+		if pos-start.frame < sampleRate/2 {
+			return errors.New("Choose an end at least 0.5s after the start")
+		}
+		if pos-start.frame > 120*sampleRate {
+			return errors.New("Use Quick save or a bookmark for clips over 2 minutes")
+		}
+		base = min(base, start.frame)
+	}
 	limit := min(last, base+120*sampleRate)
 	c := &cutEditor{base: base, cursor: pos - base}
 	c.out = max(sampleRate/2, c.cursor)
 	c.in = max(0, c.out-30*sampleRate)
+	if start != nil {
+		c.in = start.frame - base
+	}
 	ctx, cancel := context.WithCancel(p.ctx)
 	p.cutCancel = cancel
 	c.ctx = ctx
@@ -116,6 +164,7 @@ func (p *panel) prepareCut() error {
 			return
 		}
 		p.cut = c
+		p.clipStart = nil
 		p.status = ""
 		if !p.expanded && p.w != nil {
 			p.expandForEditor()
@@ -440,7 +489,7 @@ func (p *panel) cutView(g C) {
 	w := width(g)
 	if !g.Focused(&c.path) && !g.Focused(&p.search) {
 		for {
-			ev, ok := g.Event(key.Filter{Name: "I"}, key.Filter{Name: "O"}, key.Filter{Name: key.NameLeftArrow}, key.Filter{Name: key.NameRightArrow})
+			ev, ok := g.Event(key.Filter{Name: key.NameEscape}, key.Filter{Name: "I"}, key.Filter{Name: "O"}, key.Filter{Name: key.NameLeftArrow}, key.Filter{Name: key.NameRightArrow})
 			if !ok {
 				break
 			}
@@ -449,6 +498,11 @@ func (p *panel) cutView(g C) {
 				continue
 			}
 			switch k.Name {
+			case key.NameEscape:
+				if !c.saving {
+					p.closeCut()
+					return
+				}
 			case "I", "O":
 				c.end = k.Name == "O"
 				p.moveCut(c.cursor)

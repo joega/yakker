@@ -114,6 +114,24 @@ func TestLiveControlsAtMinimumSize(t *testing.T) {
 			t.Fatal(id)
 		}
 	}
+	p.buttons["quickOptions"].Click()
+	frame(414, 260)
+	frame(414, 260)
+	if p.quickMenu == nil || p.buttons["quickAll"] == nil || p.buttons["quickCustom"] == nil {
+		t.Fatal("missing quick-save choices")
+	}
+	p.quickMenu.seconds.SetText("1801")
+	p.buttons["quickCustom"].Click()
+	frame(414, 260)
+	if p.quickMenu == nil || !p.quickMenu.invalid {
+		t.Fatal("invalid duration accepted")
+	}
+	p.buttons["quickCancel"].Click()
+	frame(414, 260)
+	frame(414, 260)
+	if p.quickMenu != nil {
+		t.Fatal("quick-save chooser stayed open")
+	}
 	p.buttons["markLive"].Click()
 	frame(414, 260)
 	frame(521, 260)
@@ -131,4 +149,46 @@ func TestLiveControlsAtMinimumSize(t *testing.T) {
 	if len(p.liveMarks()) != 0 {
 		t.Fatal("remove failed")
 	}
+}
+
+func TestLiveClipRange(t *testing.T) {
+	requireRecorder(t)
+	p := testPanel(t)
+	p.p = liveTestPanel(t).p
+	p.expanded = true
+	p.generation = 2
+	p.markClip("O")
+	if p.cut != nil || p.status == "" {
+		t.Fatal("end without start accepted")
+	}
+	p.markClip("I")
+	p.markClip("O")
+	if p.clipStart == nil || p.cut != nil {
+		t.Fatal("empty range accepted")
+	}
+	p.markClip(key.NameEscape)
+	if p.clipStart != nil {
+		t.Fatal("start not cleared")
+	}
+	if !p.p.PlayFrom(2 * sampleRate) {
+		t.Fatal("seek failed")
+	}
+	p.markClip("I")
+	p.generation++
+	p.p.Live()
+	p.markClip("O")
+	if p.cut != nil {
+		t.Fatal("stale mark after retune")
+	}
+	if !p.p.PlayFrom(2 * sampleRate) {
+		t.Fatal("seek failed")
+	}
+	p.markClip("I")
+	p.p.Live()
+	_, end, _ := p.stats()
+	p.markClip("O")
+	if p.cut == nil || p.cut.base+p.cut.in != 2*sampleRate || p.cut.base+p.cut.out != end || p.clipStart != nil {
+		t.Fatal("live range did not reach editor", p.status)
+	}
+	p.closeCut()
 }
