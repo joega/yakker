@@ -31,49 +31,77 @@ func (p *Player) Freeze(start, end int64) (*FrozenAudio, error) {
 	if start < p.first() || end > p.end {
 		return nil, errors.New("clip outside rewind buffer")
 	}
-	split := min(end, max(start, p.end-recent))
-	a := &FrozenAudio{frames: end - start}
-	if split < end {
-		a.tail = make([]int16, (end-split)*2)
-		n := copy(a.tail, p.tail[split%recent*2:])
-		copy(a.tail[n:], p.tail[:])
-	}
-	if start < split {
-		base := max(p.reader.minimum, (start+p.delay)/block-preroll)
-		count := (split-1+p.delay)/block + 1 - base
-		a.skip = start + p.delay - base*block
-		a.packets = make([]byte, count*int64(len(packet{})))
-		a.sizes = make([]uint16, count)
-		const size = int64(len(packet{}))
-		var buf []byte
-		for i := int64(0); i < count; {
-			index := (base + i) % p.packets.slots
-			offset := index % pageSize
-			n := min(count-i, pageSize-offset, p.packets.slots-index)
-			data := p.packets.pages[index/pageSize]
-			if p.disk != nil && p.end/(block*pageSize) >= (base+i)/pageSize+int64(len(p.packets.pages)) {
-				return nil, errors.New("clip expired during read")
-			}
-			if data == nil {
-				if buf == nil {
-					buf = make([]byte, pageBytes)
-				}
-				if err := p.readPage((base+i)/pageSize, buf); err != nil {
-					return nil, err
-				}
-				copy(a.packets[i*size:], buf[offset*size:(offset+n)*size])
-			} else {
-				for j := int64(0); j < n; j++ {
-					copy(a.packets[(i+j)*size:], data[offset+j][:])
-				}
-			}
-			for j := int64(0); j < n; j++ {
-				a.sizes[i+j] = uint16(len(packet{}))
-			}
-			i += n
+	plan := p.planLocked(start, end)
+	a := &FrozenAudio{frames: end - start, tail: plan.tail, skip: plan.skip}
+	if plan.count > 0 {
+		a.packets = make([]byte, plan.count*int64(len(packet{})))
+		a.sizes = make([]uint16, plan.count)
+		var scratch []byte
+		if err := p.copyPacketsLocked(plan.base, a.packets, &scratch); err != nil {
+			return nil, err
+		}
+		for i := range a.sizes {
+			a.sizes[i] = uint16(len(packet{}))
 		}
 	}
 	return a, nil
+}
+
+// Pin the raw tail before releasing the player lock for any disk I/O.
+// The compressed prefix includes decoder preroll and encoder delay.
+type freezePlan struct {
+	base, count, skip int64
+	tail              []int16
+}
+
+func (p *Player) planLocked(start, end int64) (plan freezePlan) {
+	split := min(end, max(start, p.end-recent))
+	if split < end {
+		plan.tail = make([]int16, (end-split)*2)
+		n := copy(plan.tail, p.tail[split%recent*2:])
+		copy(plan.tail[n:], p.tail[:])
+	}
+	if start < split {
+		plan.base = max(p.reader.minimum, (start+p.delay)/block-preroll)
+		plan.count = (split-1+p.delay)/block + 1 - plan.base
+		plan.skip = start + p.delay - plan.base*block
+	}
+	return plan
+}
+
+// Called with p.mu held. A cold read temporarily drops the lock; the
+// producer may advance or wrap, but must never substitute newer audio.
+func (p *Player) copyPacketsLocked(base int64, dst []byte, scratch *[]byte) error {
+	const size = int64(len(packet{}))
+	for len(dst) > 0 {
+		index := base % p.packets.slots
+		offset := index % pageSize
+		n := min(int64(len(dst))/size, pageSize-offset, p.packets.slots-index)
+		data := p.packets.pages[index/pageSize]
+		if p.end/block >= base+p.packets.slots || base < p.reader.minimum ||
+			(p.disk != nil && p.end/(block*pageSize) >= base/pageSize+int64(len(p.packets.pages))) {
+			return errors.New("clip expired during read")
+		}
+		if data == nil {
+			if p.disk == nil {
+				return errors.New("missing rewind page")
+			}
+			if *scratch == nil {
+				*scratch = make([]byte, pageBytes)
+			}
+			if err := p.readPage(base/pageSize, *scratch); err != nil {
+				return err
+			}
+			copy(dst, (*scratch)[offset*size:(offset+n)*size])
+		} else {
+			for j := int64(0); j < n; j++ {
+				copy(dst[j*size:], data[offset+j][:])
+			}
+		}
+		base += n
+		dst = dst[n*size:]
+	}
+	return nil
 }
 
 // Freeze captures the same preroll as SeekFrames and reads through the last

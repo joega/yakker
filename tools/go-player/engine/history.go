@@ -56,6 +56,8 @@ type stereo [block * 2]int16
 
 type Player struct {
 	refresh             chan error
+	captures            map[*LiveCapture]struct{}
+	closed              bool
 	mu                  sync.Mutex
 	encoder             *C.OpusEncoder
 	pending             stereo
@@ -100,6 +102,12 @@ func opusError(rc C.int) error { return fmt.Errorf("opus: %s", C.GoString(C.opus
 
 // Close after the producer and output device have stopped.
 func (p *Player) Close() {
+	p.mu.Lock()
+	p.closed = true
+	for c := range p.captures {
+		c.sealLocked(ErrCaptureInterrupted)
+	}
+	p.mu.Unlock()
 	if p.encoder != nil {
 		C.opus_encoder_destroy(p.encoder)
 		p.encoder = nil
@@ -195,6 +203,9 @@ func (p *Player) encodeBlock(pos int64, pcm []int16) error {
 	return nil
 }
 func (p *Player) publishBlock() {
+	for c := range p.captures {
+		c.publishLocked(&p.pending)
+	}
 	if p.peaks != nil {
 		p.peaks[(p.end/block)%p.packets.slots] = Peak(p.pending[:])
 	}
