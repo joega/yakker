@@ -161,6 +161,8 @@ func (p *panel) widgetMutation(action string, req, out map[string]any) error {
 		recording.Request
 		StationID       string
 		DurationMinutes int
+		RewindSeconds   int64
+		LiveMarkID      int64
 		RefreshStation  bool
 	}
 	data, err := json.Marshal(req)
@@ -205,7 +207,15 @@ func (p *panel) widgetMutation(action string, req, out map[string]any) error {
 			return nil
 		}
 	}
-	_, err = p.ownerLibrary(q.Request)
+	if action == "startRecording" && (q.RewindSeconds != 0 || q.LiveMarkID != 0) {
+		if source := p.widgetSource(); source == 0 || widgetNumber(req, "source") != float64(source) ||
+			p.head().ID != "" || q.StationID != p.r.current.ID {
+			return errors.New("live audio changed, reopen Record now")
+		}
+		_, err = p.startRetro(q.Request, q.RewindSeconds, q.LiveMarkID)
+	} else {
+		_, err = p.ownerLibrary(q.Request)
+	}
 	if err != nil {
 		return err
 	}

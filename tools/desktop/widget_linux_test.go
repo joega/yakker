@@ -162,6 +162,15 @@ func TestWidgetLiveActions(t *testing.T) {
 		t.Fatal(m)
 	}
 	id := float64(m[0].ID)
+	for _, n := range []any{nil, "30", -2.0, 1801.0, 0.5} {
+		send("quickSave", n, true)
+	}
+	send("saveMark", 0.0, true)
+	send("renameLive", id+.5, true)
+	out := map[string]any{}
+	if err := p.widgetAction(map[string]any{"action": "renameLive", "source": source, "value": id, "name": "First period"}, out); err != nil || out["liveError"] != nil || p.liveMarks()[0].Name != "First period" {
+		t.Fatalf("rename: %v %v", out, err)
+	}
 	send("jumpLive", nil, true)
 	send("removeLive", id+.5, true)
 	send("replay", float64(15), true)
@@ -175,7 +184,7 @@ func TestWidgetLiveActions(t *testing.T) {
 		t.Fatal(got)
 	}
 	p.generation++
-	for _, a := range []string{"replay", "quickSave", "markLive", "jumpLive", "removeLive"} {
+	for _, a := range []string{"replay", "quickSave", "markLive", "jumpLive", "removeLive", "renameLive", "saveMark"} {
 		send(a, id, true)
 	}
 	source = float64(p.widgetSource())
@@ -183,4 +192,5 @@ func TestWidgetLiveActions(t *testing.T) {
 		t.Fatal(got)
 	}
 	send("jumpLive", id, true)
+	send("saveMark", id, true)
 }

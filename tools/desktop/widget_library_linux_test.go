@@ -68,6 +68,78 @@ func TestWidgetLibrarySchedule(t *testing.T) {
 	}
 }
 
+func TestWidgetLibraryRetroGuards(t *testing.T) {
+	requireRecorder(t)
+	p := testPanel(t)
+	audio, err := engine.New(8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.p, p.halt, p.bufferMinutes = audio, audio.Close, 5
+	if err := audio.Append(make([]int16, 7*sampleRate*2)); err != nil {
+		t.Fatal(err)
+	}
+	source := float64(p.widgetSource())
+	if source == 0 {
+		t.Fatal("no live source")
+	}
+	for _, tc := range []struct {
+		source        float64
+		seconds, mark int64
+	}{
+		{0, 300, 0}, {source + 1, 0, 1}, {source, 300, 1}, {source, 5, 0},
+		{source, -2, 0}, {source, 0, -1}, {source, 0, 99},
+	} {
+		result := widgetLibraryRequest(t, p, "startRecording", map[string]any{
+			"revision": p.snapshot.Revision, "stationId": p.r.current.ID, "durationMinutes": 1,
+			"source": tc.source, "rewindSeconds": tc.seconds, "liveMarkId": tc.mark,
+		})
+		if result["recordingMutationOK"] != false {
+			t.Fatalf("accepted invalid rewind: %+v", tc)
+		}
+	}
+}
+
+func TestWidgetLibraryRecordFromMark(t *testing.T) {
+	requireRecorder(t)
+	p := testPanel(t)
+	audio, err := engine.New(8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.p, p.halt, p.bufferMinutes = audio, audio.Close, 5
+	if err := audio.Append(make([]int16, 7*sampleRate*2)); err != nil {
+		t.Fatal(err)
+	}
+	p.marks = []liveMark{{ID: 1, Frame: 2 * sampleRate, Name: "Overtime"}, {ID: 2, Frame: 4 * sampleRate, Name: "Goal"}}
+	result := widgetLibraryRequest(t, p, "startRecording", map[string]any{
+		"revision": p.snapshot.Revision, "stationId": p.r.current.ID, "durationMinutes": 1,
+		"source": float64(p.widgetSource()), "liveMarkId": 1,
+	})
+	if result["recordingMutationOK"] != true || len(p.snapshot.Recordings) != 1 {
+		t.Fatalf("start: %v", result["recordingError"])
+	}
+	rec := p.snapshot.Recordings[0]
+	result = widgetLibraryRequest(t, p, "stopRecording", map[string]any{"revision": p.snapshot.Revision, "id": rec.ID})
+	if result["recordingMutationOK"] != true {
+		t.Fatalf("stop: %v", result["recordingError"])
+	}
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+		if err := p.refresh(); err != nil {
+			t.Fatal(err)
+		}
+		rec = p.snapshot.Recordings[0]
+		if rec.Playable && rec.DurationSeconds >= 4.95 && rec.DurationSeconds <= 5.05 {
+			if len(rec.Bookmarks) != 2 || rec.Bookmarks[0].Name != "Overtime" || rec.Bookmarks[0].Position != 0 || rec.Bookmarks[1].Position != 2 {
+				t.Fatalf("bookmarks: %+v", rec.Bookmarks)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("expected five playable seconds from mark: %+v", rec)
+}
+
 func TestWidgetLibraryCut(t *testing.T) {
 	requireRecorder(t)
 	p := testPanel(t)
