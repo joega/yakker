@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +20,7 @@ import (
 	"unsafe"
 
 	"github.com/joega/yakker/internal/recording"
+	"github.com/joega/yakker/tools/go-player/engine"
 	"golang.org/x/sys/windows"
 )
 
@@ -138,27 +141,43 @@ func runWindowsShell(t *testing.T, mode string) {
 	if err != nil || len(audio) < 1600 {
 		t.Fatal("missing fixture", err)
 	}
+	blocks, err := splitTone(audio)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type sourceStats struct {
+		samples, bytes int64
+		elapsed        time.Duration
+	}
+	source := make(chan sourceStats, 1)
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		request := requests.Add(1)
 		start := time.Now()
+		var stats sourceStats
+		if soak > 0 && request == 2 {
+			defer func() { stats.elapsed = time.Since(start); source <- stats }()
+		}
 		w.Header().Set("Content-Type", "audio/mpeg")
 		for {
-			for i := 0; i < len(audio); i += 1600 {
+			for _, block := range blocks {
 				// The second connection belongs to the recorder. Interrupt playback
 				// repeatedly while the independent capture continues.
 				if soak > 0 && request != 2 && time.Since(start) >= min(5*time.Minute, soak/3) {
 					return
 				}
-				chunk := audio[i:min(i+1600, len(audio))]
-				if _, err := w.Write(chunk); err != nil {
+				if _, err := w.Write(block.data); err != nil {
 					return
 				}
-				w.(http.Flusher).Flush()
+				if err := http.NewResponseController(w).Flush(); err != nil {
+					return
+				}
+				stats.samples += block.samples
+				stats.bytes += int64(len(block.data))
 				select {
 				case <-r.Context().Done():
 					return
-				case <-time.After(time.Duration(len(chunk)) * time.Second / 16000):
+				case <-time.After(time.Until(start.Add(toneTime(stats.samples)))):
 				}
 			}
 		}
@@ -476,6 +495,20 @@ func runWindowsShell(t *testing.T, mode string) {
 		t.Fatal("missing saved audio", saved)
 	}
 	if soak > 0 {
+		select {
+		case input := <-source:
+			seconds := toneTime(input.samples).Seconds()
+			savedSeconds := saved[0].DurationSeconds
+			t.Logf("source_wall_s=%.6f source_seconds=%.6f source_bytes=%d saved_seconds=%.6f input_minus_saved_s=%.6f", input.elapsed.Seconds(), seconds, input.bytes, savedSeconds, seconds-savedSeconds)
+			// Allow for one in-flight block, MP3 lookahead and the capture
+			// window's one-time trim. Neither allowance scales with soak time.
+			if math.Abs(seconds-input.elapsed.Seconds()) > 1 || input.elapsed < soak || math.Abs(seconds-savedSeconds) > 1 {
+				t.Fatal("fixture drift or recording duration mismatch")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("recorder connection did not close")
+		}
+		verifySoakAudio(t, saved[0])
 		var rendered, received int64
 		for _, line := range strings.Split(output.String(), "\n") {
 			var end, cursor, n int64
@@ -492,4 +525,37 @@ func runWindowsShell(t *testing.T, mode string) {
 		}
 	}
 	t.Logf("reopened %.2fs recording (%d bytes)", saved[0].DurationSeconds, saved[0].Bytes)
+}
+
+// Check the actual Opus granules, then decode the complete recording with
+// bounded PCM memory. Library metadata alone cannot establish playable length.
+func verifySoakAudio(t *testing.T, item recording.Recording) {
+	t.Helper()
+	path := filepath.Join(item.Folder, item.Filename)
+	probe, err := new(engine.Recorder).Probe(t.Context(), path)
+	if err != nil || probe.Bytes != item.Bytes || probe.DurationSeconds != item.DurationSeconds {
+		t.Fatalf("saved audio differs from library: probe=%+v err=%v", probe, err)
+	}
+	frames := int64(math.Round(probe.DurationSeconds * engine.Rate))
+	audio, err := engine.OpenSaved(path, frames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer audio.Close()
+	buf := make([]int16, 2*engine.Rate)
+	var decoded int64
+	for {
+		n, err := audio.ReadPCM(buf)
+		decoded += int64(n)
+		if err == io.EOF {
+			break
+		}
+		if err != nil || n == 0 {
+			t.Fatalf("decode stopped at frame %d: %v", decoded, err)
+		}
+	}
+	if decoded != frames {
+		t.Fatalf("decoded %d frames, expected %d", decoded, frames)
+	}
+	t.Logf("decoded_frames=%d verified_bytes=%d", decoded, probe.Bytes)
 }

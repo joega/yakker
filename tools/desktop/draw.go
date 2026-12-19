@@ -41,7 +41,14 @@ func box(g C, x, y, w, h, r int, c ink) {
 	paint.FillShape(g.Ops, c, clip.UniformRRect(rect, px(g, r)).Op(g.Ops))
 }
 func (p *panel) label(g C, x, y, w, h, size int, c ink, bold bool, value string) bool {
-	truncated := false
+	_, truncated := p.measuredLabel(g, x, y, w, h, size, c, bold, value)
+	return truncated
+}
+
+// Measure the drawn line in the same shaping pass so trailing icons follow
+// short titles without running into the art or overflowing with long names.
+func (p *panel) measuredLabel(g C, x, y, w, h, size int, c ink, bold bool, value string) (int, bool) {
+	used, truncated := 0, false
 	at(g, x, y, w, h, func(g C) {
 		p.fonts.check(p.th, value)
 		l := material.Label(p.th, unit.Sp(size), value)
@@ -52,18 +59,37 @@ func (p *panel) label(g C, x, y, w, h, size int, c ink, bold bool, value string)
 		centerLine(g, func(g C) D {
 			m := op.Record(g.Ops)
 			paint.ColorOp{Color: l.Color}.Add(g.Ops)
+			g.Constraints.Min.X = 0
 			d, info := (widget.Label{MaxLines: 1}).LayoutDetailed(g, l.Shaper, l.Font, l.TextSize, l.Text, m.Stop())
 			truncated = info.Truncated > 0
+			used = int(float32(d.Size.X)/g.Metric.PxPerDp + .5)
+			d.Size.X = g.Constraints.Max.X
 			return d
 		})
 	})
-	return truncated
+	return used, truncated
 }
+
+// Gio's widget.Icon holds only its most recent raster. Keep distinct
+// variants for toolbar, filters and station rows, even for the same IconVG source.
+type iconKey struct {
+	source *byte
+	pixels int
+	tint   ink
+}
+
+const maxIconVariants = 128
+
 func (p *panel) icon(g C, x, y, n int, c ink, data []byte) {
-	ic := p.icons[&data[0]]
+	k := iconKey{&data[0], px(g, n), c}
+	ic := p.icons[k]
 	if ic == nil {
 		ic, _ = widget.NewIcon(data)
-		p.icons[&data[0]] = ic
+		// Bound retention across DPI and theme changes.
+		if len(p.icons) >= maxIconVariants {
+			clear(p.icons)
+		}
+		p.icons[k] = ic
 	}
 	at(g, x, y, n, n, func(g C) { ic.Layout(g, c) })
 }
@@ -129,7 +155,12 @@ func (p *panel) field(g C, e *widget.Editor, x, y, w int, hint string) {
 	if g.Focused(e) {
 		box(g, x+6, y+36, w-12, 2, 1, p.accent)
 	}
-	at(g, x+11, y, w-22, 38, func(g C) {
+	inset := 11
+	if e == &p.search {
+		p.icon(g, x+10, y+9, 20, p.sub, icons.ActionSearch)
+		inset = 37
+	}
+	at(g, x+inset, y, w-inset-11, 38, func(g C) {
 		if p.fonts.faces != nil {
 			// Consume pending IME edits before choosing a shaper for this frame.
 			for {
@@ -156,3 +187,25 @@ func centerLine(g C, draw layout.Widget) {
 		return draw(g)
 	})
 }
+
+// A single reusable, low-resolution falloff keeps artwork lifted off the
+// background without blurring the window or animating a texture.
+func (p *panel) halo(g C, x, y, n int) {
+	tint := blend(p.accent, hex("#629cf8"), 60)
+	if tint != p.glowColor {
+		p.glowColor = tint
+		img := image.NewRGBA(image.Rect(0, 0, 96, 96))
+		for row := range 96 {
+			for col := range 96 {
+				dx, dy := max(0, absInt(2*col-95)-48), max(0, absInt(2*row-95)-48)
+				intensity := max(0, 2209-dx*dx-dy*dy)
+				tint.A = uint8(48 * intensity * intensity / (2209 * 2209))
+				img.Set(col, row, tint)
+			}
+		}
+		p.glow = paint.NewImageOp(img)
+	}
+	pad := n / 6
+	at(g, x-pad, y-pad, n+2*pad, n+2*pad, func(g C) { widget.Image{Src: p.glow, Fit: widget.Fill}.Layout(g) })
+}
+func absInt(n int) int { return max(n, -n) }

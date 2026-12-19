@@ -12,11 +12,14 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/gesture"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"github.com/joega/yakker/internal/recording"
 	"github.com/joega/yakker/tools/go-player/engine"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 // Freeze a bounded window so the incoming stream cannot move either marker.
@@ -33,7 +36,11 @@ type cutEditor struct {
 	end                   bool
 	loop                  bool
 	path                  widget.Editor
-	overview, zoom        widget.Float
+	overview              gesture.Drag
+	trimHandle            bool
+	trimOffset            int64
+	zoom                  widget.Float
+	zoomBars              []uint16
 	zoomStart             int64
 	bars                  []uint16
 }
@@ -313,47 +320,108 @@ func (c *cutEditor) export(l *listener, folder, path string, source recording.Cl
 	return l.publishClip(path, last-first, source, func(abs string) error { return c.audio.Export(c.ctx, abs, first, last) })
 }
 
+// Pressing the overview away from a handle still positions the I/O cursor.
+// Once grabbed, a handle keeps its offset even when dragged past the other
+// end. moveCut clamps the range and cancels any stale preview.
+func (p *panel) trimOverview(g C) {
+	c := p.cut
+	w := int64(g.Constraints.Max.X)
+	for {
+		e, ok := c.overview.Update(g.Metric, g.Source, gesture.Horizontal)
+		if !ok {
+			break
+		}
+		pos := int64(float64(e.Position.X) * float64(c.length()) / float64(w))
+		switch e.Kind {
+		case pointer.Press:
+			left, right := pos-c.in, c.out-pos
+			d1, d2 := max(left, -left), max(right, -right)
+			radius := int64(px(g, 11)) * c.length()
+			c.trimHandle = min(d1, d2)*w <= radius
+			if c.trimHandle {
+				c.end = d2 < d1
+				if max(d1, d2)*w <= radius {
+					// Overlapping targets share the same upper/lower split as the grips.
+					c.end = e.Position.Y >= float32(g.Constraints.Max.Y)/2
+				}
+				c.trimOffset = c.marker() - pos
+			} else {
+				c.cursor = min(c.length(), max(0, pos))
+			}
+		case pointer.Drag:
+			if c.trimHandle {
+				p.moveCut(pos + c.trimOffset)
+			} else {
+				c.cursor = min(c.length(), max(0, pos))
+			}
+		case pointer.Release, pointer.Cancel:
+			c.trimHandle = false
+		}
+	}
+	c.overview.Add(g.Ops)
+}
+
 func (p *panel) cutPlot(g C, zoom bool) {
 	c := p.cut
-	span := c.length()
-	start := int64(0)
-	marker := c.cursor
-	slider := &c.overview
+	span, start := c.length(), int64(0)
+	w, h := width(g), height(g)
 	bins := c.bars
 	if zoom {
-		slider = &c.zoom
-		marker = c.marker()
 		span = min(span, 6*sampleRate)
-		if !slider.Dragging() {
-			c.zoomStart = max(0, min(marker-span/2, c.length()-span))
-		}
 		start = c.zoomStart
-		bins = c.bins(start, span, width(g)/3)
-	}
-	if slider.Update(g) {
-		marker = start + int64(float64(slider.Value)*float64(span))
-		if zoom {
-			p.moveCut(marker)
-			marker = c.marker()
-		} else {
-			c.cursor = marker
+		if !c.zoom.Dragging() {
+			start = max(0, min(c.marker()-span/2, c.length()-span))
 		}
+		if c.zoom.Update(g) {
+			p.moveCut(start + int64(float64(c.zoom.Value)*float64(span)))
+		}
+		if start != c.zoomStart || len(c.zoomBars) != w/3 {
+			c.zoomStart = start
+			c.zoomBars = c.bins(start, span, w/3)
+		}
+		bins = c.zoomBars
+		pointer.CursorColResize.Add(g.Ops)
+		c.zoom.Layout(g, layout.Horizontal, 0)
 	} else {
-		slider.Value = float32(marker-start) / float32(span)
+		p.trimOverview(g)
 	}
-	w, h := width(g), height(g)
+	xFor := func(pos int64) int { return min(w-2, max(0, int((pos-start)*int64(w)/span))) }
+	a, b := xFor(c.in), xFor(c.out)
+	box(g, 0, 0, w, h, 8, blend(p.bg, p.fg, 3))
+	box(g, a, 0, b-a, h, 0, blend(p.bg, p.accent, 10))
+	muted := blend(p.bg, p.fg, 34)
 	for x := 0; x < w; x += 3 {
 		frame := start + int64(x)*span/int64(w)
-		col := blend(p.bg, p.fg, 28)
+		col := muted
 		if frame >= c.in && frame < c.out {
 			col = p.accent
 		}
-		size := 2 + int(bins[x*len(bins)/w])*(h-4)/32768
+		size := 2 + int(bins[x*len(bins)/w])*(h-12)/32768
 		box(g, x, (h-size)/2, 2, size, 1, col)
 	}
-	box(g, min(w-2, int((marker-start)*int64(w)/span)), 0, 2, h, 1, p.fg)
-	slider.Layout(g, layout.Horizontal, 0)
+	if zoom {
+		box(g, xFor(c.marker()), 0, 2, h, 1, p.fg)
+		return
+	}
+	box(g, xFor(c.cursor), 0, 2, h, 1, p.fg)
+	for i, x := range []int{a, b} {
+		col := blend(p.bg, p.accent, 70)
+		if (i == 1) == c.end {
+			col = p.accent
+		}
+		// Offset the grips vertically so very short cuts show both ends.
+		y := 0
+		if i == 1 {
+			y = h - 22
+		}
+		box(g, x, 0, 2, h, 1, col)
+		grip := min(w-12, max(0, x-5))
+		box(g, grip, y, 12, 22, 4, col)
+		box(g, grip+5, y+5, 2, 12, 1, on(col))
+		at(g, x-10, 0, 22, h, func(g C) { pointer.CursorColResize.Add(g.Ops) })
+	}
 }
+
 func (p *panel) moveCut(pos int64) {
 	// A continuous marker drag needs at most one stop request to the owner.
 	if p.cut.previewActive {
@@ -393,9 +461,10 @@ func (p *panel) cutView(g C) {
 	}
 	p.label(g, 24, 13, w-145, 36, 22, p.fg, true, "Edit clip")
 	p.chip(g, "cutCancel", "Cancel", w-111, 15, 86, false, p.closeCut)
-	p.label(g, 24, 56, w-48, 24, 14, p.sub, false, fmt.Sprintf("%s   ·   %.2f seconds selected", c.source.StationName, seconds(c.out-c.in)))
+	p.label(g, 24, 52, w-226, 27, 15, p.fg, true, c.source.StationName)
+	p.label(g, w-187, 52, 168, 27, 14, p.accent, true, fmt.Sprintf("%.2f seconds selected", seconds(c.out-c.in)))
 	at(g, 25, 90, w-50, 68, func(g C) { p.cutPlot(g, false) })
-	p.label(g, 25, 164, w-50, 24, 13, p.sub, false, fmt.Sprintf("Cursor  %.2fs    ·    Click above, then set start (I) or end (O)", seconds(c.base+c.cursor)))
+	p.label(g, 25, 164, w-50, 24, 13, p.sub, false, fmt.Sprintf("Cursor  %.2fs    ·    Drag a handle or click and set start (I) or end (O)", seconds(c.base+c.cursor)))
 	for i, name := range []string{"Start", "End"} {
 		end := i == 1
 		pos := c.in
@@ -415,7 +484,23 @@ func (p *panel) cutView(g C) {
 		if i == 2 && c.loop {
 			label = "Stop loop"
 		}
-		p.chip(g, "preview"+name, label, 24+i*135, 375, 128, i == 2 && c.loop, func() { p.previewCut(name) })
+		id := "preview" + name
+		p.hit(g, id, label, 24+i*150, 374, 142, 38, 9, func() { p.previewCut(name) }, func(g C) {
+			glyph := icons.AVPlayArrow
+			color := p.fg
+			if name == "Loop" {
+				glyph = icons.AVLoop
+			}
+			if name == "Loop" && c.loop {
+				glyph = icons.AVStop
+				color = p.accent
+				box(g, 0, 0, 142, 38, 9, blend(p.bg, p.accent, 14))
+			} else if !p.buttons[id].Hovered() {
+				box(g, 0, 0, 142, 38, 9, p.surface)
+			}
+			p.icon(g, 10, 9, 20, color, glyph)
+			p.label(g, 36, 0, 104, 38, 14, color, false, label)
+		})
 	}
 	p.label(g, 24, 423, w-48, 22, 13, p.sub, false, "Save as  ·  Opus audio")
 	p.field(g, &c.path, 24, 450, w-156, "Absolute path ending in .opus")
@@ -425,7 +510,14 @@ func (p *panel) cutView(g C) {
 	if c.saving {
 		p.label(g, 24, 508, 115, 34, 13, p.sub, false, "Saving…")
 	} else {
-		p.chip(g, "saveClip", "Save clip", 24, 508, 115, true, func() { p.check(p.saveCut()) })
+		p.hit(g, "saveClip", "Save clip", 24, 508, 115, 38, 9, func() { p.check(p.saveCut()) }, func(g C) {
+			fill := p.accent
+			if p.buttons["saveClip"].Hovered() {
+				fill = blend(fill, p.fg, 15)
+			}
+			box(g, 0, 0, 115, 38, 9, fill)
+			p.label(g, 26, 0, 86, 38, 14, on(fill), true, "Save clip")
+		})
 	}
 	p.label(g, 151, 508, w-175, 34, 13, p.red, false, p.status)
 }
@@ -488,7 +580,7 @@ func (p *panel) clipEditView(g C, y int, c recording.Clip) {
 
 func (p *panel) clipRow(c recording.Clip) entry {
 	if p.confirm == c.ID {
-		return entry{c.ID, c.Title, "Remove from Library? Audio stays on disk.", "", []option{
+		return entry{id: c.ID, title: c.Title, detail: "Remove from Library? Audio stays on disk.", actions: []option{
 			{"Remove", func() {
 				p.confirm = ""
 				if p.head().ID == c.ID {
@@ -521,7 +613,7 @@ func (p *panel) clipRow(c recording.Clip) entry {
 		}})
 	}
 	actions = append(actions, option{"Remove", func() { p.confirm = c.ID }})
-	return entry{c.ID, c.Title, detail, "", actions}
+	return entry{id: c.ID, title: c.Title, detail: detail, actions: actions}
 }
 
 func (p *panel) clips(g C, y int) {

@@ -156,7 +156,7 @@ func (p *panel) browserKeys(g C) {
 
 func (p *panel) browser(g C) {
 	w := width(g)
-	p.label(g, 20, 12, 145, 32, 18, p.fg, true, "Stations")
+	p.label(g, 20, 12, 145, 32, 20, p.fg, true, "Stations")
 	p.browserKeys(g)
 	p.field(g, &p.search, 16, 51, w-32, "Station, city or country")
 	span := (w - 26) / 4
@@ -188,36 +188,50 @@ func (p *panel) browser(g C) {
 		p.focusSearch = false
 	}
 	p.label(g, w-51, 13, 40, 32, 14, p.sub, false, fmt.Sprint(len(matches)))
+	// Keep navigation outside the scroll region even with no matches.
+	footer := height(g) - 51
+	if p.cut == nil && p.rule == nil && p.recordDetail == "" && p.settings == nil {
+		box(g, 16, footer, w-32, 1, 0, p.line)
+		p.hit(g, "sidebarSettings", "Settings", 12, footer+6, w-24, 40, 9, p.openSettings, func(g C) {
+			p.icon(g, 7, 9, 22, p.sub, icons.ActionSettings)
+			p.label(g, 41, 0, w-70, 40, 14, p.fg, true, "Settings")
+		})
+	} else {
+		footer = height(g)
+	}
 	if len(matches) == 0 {
 		p.label(g, 20, 148, w-40, 30, 14, p.sub, false, "No matching stations")
 		return
 	}
-	at(g, 10, 140, w-20, height(g)-146, func(g C) {
+	at(g, 10, 140, w-20, footer-146, func(g C) {
 		material.List(p.th, &p.stations).Layout(g, len(matches), func(g C, j int) D {
 			index := matches[j]
 			st := p.r.stations[index]
-			span := width(g) - 42
+			span := width(g) - 38
+			active := p.index == index
+			if p.rule != nil {
+				active = st.ID == p.rule.station.ID
+			}
+			if active {
+				box(g, 0, 0, width(g), 62, 10, blend(p.bg, p.accent, 14))
+			}
 			p.hit(g, "station-"+st.ID, "Tune "+st.Name, 0, 0, span, 62, 10, func() {
 				p.chooseStation(index)
 			}, func(g C) {
-				active := p.index == index
-				if p.rule != nil {
-					active = st.ID == p.rule.station.ID
-				}
 				if g.Focused(&p.stationCursor) && j == p.stationCursor {
 					box(g, 0, 0, span, 62, 10, p.hover)
 					box(g, 0, 8, 3, 46, 1, p.accent)
 				}
-				textWidth := span - 73
-				if active {
-					box(g, 0, 0, span, 62, 10, blend(p.bg, p.accent, 15))
-					p.icon(g, span-29, 21, 20, p.accent, icons.AVEqualizer)
-					textWidth -= 22
+				textWidth := span - 61
+				subWidth := textWidth
+				if active && p.active() && p.rule == nil && p.head().ID == "" {
+					p.icon(g, span-20, 32, 18, p.accent, icons.AVEqualizer)
+					subWidth -= 20
 				}
-				p.listArt(g, st.ID, 10, 10, 42)
+				p.listArt(g, st.ID, 7, 10, 42)
 				subtitle := p.stationSubtitle(st.ID)
-				nameCut := p.label(g, 64, 9, textWidth, 22, 14, p.fg, true, st.Name)
-				subCut := p.label(g, 64, 32, textWidth, 20, 12, p.sub, false, subtitle)
+				nameCut := p.label(g, 59, 8, textWidth, 23, 14, p.fg, true, st.Name)
+				subCut := p.label(g, 59, 32, subWidth, 20, 12, p.sub, false, subtitle)
 				b := p.buttons["station-"+st.ID]
 				if (nameCut || subCut) && (b.Hovered() || g.Focused(b) || g.Focused(&p.stationCursor) && j == p.stationCursor) {
 					p.sidebarTip = strings.TrimSpace(st.Name + "\n" + subtitle)

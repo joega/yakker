@@ -20,7 +20,7 @@ import (
 var artwork embed.FS
 
 type identity struct {
-	ID, Subtitle, Artwork, ArtworkBackground, Country, Category string
+	ID, Subtitle, Artwork, ArtworkBackground, Country, Category, City string
 }
 
 func identities() map[string]*identity {
@@ -131,7 +131,7 @@ func on(c ink) ink {
 
 type palette struct{ bg, fg, accent, red ink }
 
-var night = palette{hex("#10141e"), hex("#f3f5ff"), hex("#7ce4c5"), hex("#ff7a83")}
+var night = palette{hex("#0d111a"), hex("#f6f5f2"), hex("#73e5c1"), hex("#ff7a83")}
 var day = palette{hex("#f5f6f9"), hex("#202333"), hex("#006758"), hex("#ba2639")}
 
 type skin struct {

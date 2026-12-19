@@ -9,9 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget/material"
 	"github.com/joega/yakker/internal/recording"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 func (p *panel) library(g C, y int) {
@@ -25,16 +28,27 @@ func (p *panel) library(g C, y int) {
 	if p.tab == "" {
 		p.tab = "Recordings"
 	}
-	x := 20
-	for _, tab := range []string{"Recordings", "Bookmarks", "Clips", "Schedule", "Settings"} {
-		p.chip(g, "tab"+tab, tab, x, y+8, (w-40)/5-4, p.tab == tab, func() {
-			if tab == "Settings" {
-				p.openSettings()
-				return
-			}
+	box(g, 24, y+46, w-48, 1, 0, p.line)
+	x := 24
+	for i, tab := range []string{"Recordings", "Clips", "Bookmarks", "Schedule"} {
+		// Text tabs keep the primary action distinct from navigation.
+		span := [...]int{79, 36, 79, 65}[i]
+		p.hit(g, "tab"+tab, tab, x-6, y+5, span+12, 38, 7, func() {
 			p.switchTab(tab)
+		}, func(g C) {
+			color := p.sub
+			if p.tab == tab {
+				color = p.accent
+			}
+			p.label(g, 6, 0, span, 38, 14, color, true, tab)
 		})
-		x += (w - 40) / 5
+		if p.tab == tab {
+			box(g, x, y+44, span, 3, 1, p.accent)
+		}
+		x += span + min(20, max(15, (w-548)/5))
+	}
+	if p.tab == "Recordings" {
+		p.recordingTools(g, y, x)
 	}
 	y += 54
 	if p.tab == "Clips" {
@@ -59,6 +73,8 @@ type option struct {
 type entry struct {
 	id, title, detail, station string
 	actions                    []option
+	recording, active          bool
+	progress                   float64
 }
 
 func (p *panel) switchTab(tab string) {
@@ -68,6 +84,7 @@ func (p *panel) switchTab(tab string) {
 	p.parts = ""
 	p.filter.SetText("")
 	p.recordingStatus = 0
+	p.librarySearch = false
 	p.list.Position = layout.Position{}
 }
 func (p *panel) chip(g C, id, label string, x, y, w int, selected bool, fn func()) {
@@ -104,6 +121,9 @@ func (p *panel) lazyRows(g C, y, count int, empty string, row func(int) entry) {
 	at(g, 22, y, width(g)-39, height(g)-y-6, func(g C) {
 		material.List(p.th, &p.list).Layout(g, count, func(g C, i int) D {
 			r := row(i)
+			if r.recording {
+				return p.recordingLine(g, r)
+			}
 			x := width(g) - 10
 			for j := len(r.actions) - 1; j >= 0; j-- {
 				a := r.actions[j]
@@ -163,7 +183,7 @@ func (p *panel) bookmarks(g C, y int) {
 	var rows []entry
 	for _, r := range p.snapshot.Recordings {
 		for _, m := range r.Bookmarks {
-			rows = append(rows, entry{m.ID, m.Name, clock(frames(m.Position)) + "   ·   " + r.Label, r.StationID, []option{
+			rows = append(rows, entry{id: m.ID, title: m.Name, detail: clock(frames(m.Position)) + "   ·   " + r.Label, station: r.StationID, actions: []option{
 				{"Jump", func() { p.check(p.jumpSaved(r.ID, m.Position)) }},
 				p.destructive(m.ID, "Remove", func() { p.check(p.libraryAction("unmark", m.ID)) }),
 			}})
@@ -252,22 +272,146 @@ func (idx *recordingIndex) filter(snapshot *recording.Snapshot, q, expanded, sta
 		}
 	}
 }
-func (p *panel) recordings(g C, y int) {
-	statuses := [...]struct{ value, label string }{
-		{"", "All statuses"}, {"recording", "Recording"}, {"complete", "Saved"}, {"partial", "Partial"}, {"error", "Failed"}, {"missing", "Missing"}, {"missed", "Missed"},
+
+var recordingStatuses = [...]struct{ value, label string }{
+	{"", "All statuses"}, {"recording", "Recording"}, {"complete", "Saved"}, {"partial", "Partial"}, {"error", "Failed"}, {"missing", "Missing"}, {"missed", "Missed"},
+}
+
+func (p *panel) recordingTools(g C, y, left int) {
+	w := width(g)
+	status := recordingStatuses[p.recordingStatus]
+	label, addWidth := "New recording", 134
+	if w-left < 295 {
+		label, addWidth = "Record", 82
 	}
-	status := statuses[p.recordingStatus]
-	p.field(g, &p.filter, 24, y, width(g)-302, "Show or station")
-	p.chip(g, "filterStatus", status.label+"  ›", width(g)-268, y+2, 121, p.recordingStatus != 0, func() {
-		p.recordingStatus = (p.recordingStatus + 1) % len(statuses)
+	addX := w - 18 - addWidth
+	p.hit(g, "manualCapture", "New recording", addX, y+5, addWidth, 38, 7, p.openCapture, func(g C) {
+		p.icon(g, 4, 10, 18, p.accent, icons.ContentAdd)
+		p.label(g, 25, 0, addWidth-25, 38, 14, p.accent, true, label)
+	})
+	color := p.sub
+	if p.librarySearch {
+		color = p.accent
+	}
+	p.symbol(g, "findRecording", "Search recordings", addX-40, y+6, 36, 19, color, icons.ActionSearch, func() {
+		p.librarySearch = !p.librarySearch
+		p.list.Position = layout.Position{}
+		if p.librarySearch {
+			g.Execute(key.FocusCmd{Tag: &p.filter})
+		} else {
+			p.filter.SetText("")
+		}
+	})
+	statusWidth := min(110, addX-42-left)
+	p.hit(g, "filterStatus", "Filter recordings by status: "+status.label, addX-42-statusWidth, y+6, statusWidth, 36, 7, func() {
+		p.recordingStatus = (p.recordingStatus + 1) % len(recordingStatuses)
 		p.list.Position = layout.Position{}
 		p.parts = ""
+	}, func(g C) {
+		color := p.sub
+		if p.recordingStatus != 0 {
+			color = p.accent
+		}
+		if statusWidth < 100 && p.recordingStatus != 0 {
+			p.label(g, 4, 0, statusWidth-4, 36, 13, color, false, status.label)
+			return
+		}
+		p.icon(g, 5, 10, 16, color, icons.ContentFilterList)
+		text := status.label
+		if statusWidth < 100 && p.recordingStatus == 0 {
+			text = "All"
+		}
+		p.label(g, 26, 0, statusWidth-26, 36, 13, color, false, text)
 	})
-	p.chip(g, "manualCapture", "Record now…", width(g)-137, y+2, 113, true, p.openCapture)
+}
+
+// Keep only visible rows in the Gio operation list. Active captures use a
+// tinted surface, while saved rows get a resume track beneath the metadata.
+func (p *panel) recordingLine(g C, r entry) D {
+	w := width(g) - 10
+	if r.active {
+		box(g, 0, 3, w, 60, 10, blend(p.bg, p.accent, 9))
+	} else {
+		box(g, 8, 65, w-16, 1, 0, p.line)
+	}
+	right := w - 6
+	for i, a := range r.actions {
+		id := r.id + fmt.Sprint(i)
+		switch a.label {
+		case "Listen", "Resume", "Stop":
+			right -= 46
+			p.hit(g, id, a.label+" "+r.title, right, 13, 40, 40, 10, a.run, func(g C) {
+				if !p.buttons[id].Hovered() {
+					box(g, 0, 0, 40, 40, 10, blend(p.bg, p.fg, 10))
+				}
+				data := icons.AVPlayArrow
+				if r.active {
+					data = icons.AVStop
+				}
+				p.icon(g, 9, 9, 22, p.fg, data)
+			})
+		default:
+			right -= 65
+			p.hit(g, id, a.label+" "+r.title, right, 14, 60, 38, 8, a.run, func(g C) {
+				p.label(g, 8, 0, 52, 38, 13, p.sub, false, a.label)
+			})
+		}
+	}
+	p.listArt(g, r.station, 10, 12, 42)
+	left := 65
+	p.label(g, left, 8, right-left-6, 24, 15, p.fg, true, r.title)
+	if r.active {
+		box(g, left, 41, 8, 8, 4, p.red)
+		left += 15
+	}
+	p.label(g, left, 33, right-left-6, 22, 13, p.sub, false, r.detail)
+	if r.progress > 0 {
+		track := min(180, right-left-8)
+		box(g, left, 57, track, 3, 1, p.line)
+		box(g, left, 57, max(2, int(float64(track)*r.progress)), 3, 1, p.accent)
+	}
+	return D{Size: image.Pt(g.Constraints.Max.X, px(g, 66))}
+}
+
+func (p *panel) emptyRecordings(g C, y int) {
+	w := width(g)
+	y += (height(g) - y - 108) / 2
+	box(g, w/2-23, y, 46, 46, 23, blend(p.bg, p.accent, 9))
+	for i, h := range [...]int{8, 15, 24, 11, 18, 8} {
+		box(g, w/2-11+i*4, y+23-h/2, 2, h, 1, p.accent)
+	}
+	at(g, 16, y+54, w-32, 24, func(g C) {
+		l := material.Label(p.th, 16, "No recordings yet")
+		l.Font.Weight = font.Bold
+		l.Color = p.fg
+		layout.Center.Layout(g, l.Layout)
+	})
+	at(g, 16, y+81, w-32, 24, func(g C) {
+		l := material.Label(p.th, 14, "Record a station now or schedule a show for later.")
+		l.Color = p.sub
+		l.MaxLines = 1
+		layout.Center.Layout(g, l.Layout)
+	})
+}
+
+func (p *panel) recordings(g C, y int) {
+	status := recordingStatuses[p.recordingStatus]
+	if p.librarySearch {
+		p.field(g, &p.filter, 24, y, width(g)-48, "Search by show or station")
+		y += 46
+	}
 	q := strings.ToLower(strings.TrimSpace(p.filter.Text()))
 	idx := &p.libraryRows
 	idx.filter(p.snapshot, q, p.parts, status.value)
-	p.lazyRows(g, y+47, len(idx.rows), "No matching recordings. Record a station or schedule a show.", func(n int) entry {
+	empty := "No matching recordings. Try a different station or filter."
+	if len(p.snapshot.Recordings) == 0 && q == "" && status.value == "" {
+		if height(g)-y >= 118 {
+			p.emptyRecordings(g, y)
+			return
+		}
+		empty = "Record a station now or schedule a show for later."
+	}
+	p.lazyRows(g, y, len(idx.rows), empty, func(n int) entry {
 		row := idx.rows[n]
 		group := idx.groups[row.group]
 		key, parts, i := group.key, group.parts, row.part
@@ -286,14 +430,29 @@ func (p *panel) recordings(g C, y int) {
 					break
 				}
 			}
-			return entry{key, first.Label, fmt.Sprintf("%d parts   ·   %s", len(parts), first.StationName), first.StationID, actions}
+			return entry{id: key, title: first.Label, detail: fmt.Sprintf("%d parts   ·   %s", len(parts), first.StationName), station: first.StationID, actions: actions, recording: true}
 		}
 		r := parts[i]
 		name := r.Label
+		if name == "" {
+			name = r.StationName
+		}
 		if len(parts) > 1 {
 			name = fmt.Sprintf("Part %d   ·   %s", i+1, name)
 		}
-		meta := r.Status + "   ·   " + clock(frames(r.DurationSeconds))
+		state := r.Status
+		for _, item := range recordingStatuses[1:] {
+			if state == item.value {
+				state = item.label
+				break
+			}
+		}
+		meta := state + "   ·   " + clock(frames(r.DurationSeconds))
+		progress := 0.
+		if r.Playable && r.ResumePosition > 0 && r.DurationSeconds > 0 {
+			progress = min(1, r.ResumePosition/r.DurationSeconds)
+			meta = state + "   ·   " + clock(frames(r.ResumePosition)) + " / " + clock(frames(r.DurationSeconds))
+		}
 		if start, err := time.Parse(time.RFC3339Nano, r.StartedAt); err == nil {
 			if r.Status == "recording" {
 				meta = "Recording   ·   " + clock(frames(max(0, time.Since(start).Seconds())))
@@ -320,7 +479,7 @@ func (p *panel) recordings(g C, y int) {
 			p.recordDetail = r.ID
 			p.confirm, p.status = "", ""
 		}})
-		return entry{r.ID, name, meta, r.StationID, actions}
+		return entry{id: r.ID, title: name, detail: meta, station: r.StationID, actions: actions, recording: true, active: r.Status == "recording", progress: progress}
 	})
 }
 

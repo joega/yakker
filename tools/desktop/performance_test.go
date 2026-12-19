@@ -26,7 +26,7 @@ func BenchmarkRecordingRows(b *testing.B) {
 				id := fmt.Sprintf("rec-%06d", i)
 				s.snapshot.Recordings = append(s.snapshot.Recordings, recording.Recording{ID: id, ShowID: id, Label: "Daily news", StationName: "Radio", StationID: "radio", Status: "complete", DurationSeconds: 600, Playable: true, StartedAt: time.Unix(1700000000+int64(i)*3600, 0).UTC().Format(time.RFC3339)})
 			}
-			p := &panel{session: s, th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), icons: make(map[*byte]*widget.Icon)}
+			p := &panel{session: s, th: material.NewTheme(), buttons: make(map[string]*widget.Clickable), icons: make(map[iconKey]*widget.Icon)}
 			p.list.Axis = layout.Vertical
 			var ops op.Ops
 			g := layout.Context{Ops: &ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(658, 671))}

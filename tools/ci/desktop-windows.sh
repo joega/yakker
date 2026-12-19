@@ -78,7 +78,8 @@ fi
 go test -count=1 -timeout 6m -v ./internal/recording
 (cd tools/go-player && go test -count=1 -timeout 6m -v -tags "$tags" ./engine)
 (cd "$stage" && go test -count=1 -timeout 6m -v -tags "$tags" .) | tee "$out/logs/desktop.txt"
-for test in TestWindowsLivePlayer TestWindowsGUITransport; do
+for test in TestWindowsLivePlayer TestWindowsGUITransport \
+    TestCaptureDialogsAtMinimumSize TestCaptureRemaining TestScheduleRepeatControls TestSettingsNavigationAndDuration TestIconVariants; do
     grep -F -- "--- PASS: $test " "$out/logs/desktop.txt"
 done
 

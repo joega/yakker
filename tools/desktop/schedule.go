@@ -13,6 +13,7 @@ import (
 
 	"gioui.org/widget"
 	"github.com/joega/yakker/internal/recording"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 type scheduleForm struct {
@@ -141,57 +142,92 @@ func (p *panel) reviewRule() error {
 	f.reviewed = signature(r)
 	return nil
 }
+
+// Weekday positions match time.Weekday and the recorder wire format. The
+// editor presents Monday first, keeping Sunday at index zero in stored rules.
+var repeatPresets = [...]struct {
+	label string
+	days  [7]bool
+}{
+	{"Weekdays", [7]bool{false, true, true, true, true, true, false}},
+	{"Weekends", [7]bool{true, false, false, false, false, false, true}},
+	{"Daily", [7]bool{true, true, true, true, true, true, true}},
+}
+
+func (p *panel) recurrence(g C) {
+	f, w := p.rule, width(g)
+	p.chip(g, "once", "Once", 26, 205, 80, !f.weekly, func() { f.weekly = false })
+	p.chip(g, "weekly", "Weekly", 112, 205, 88, f.weekly, func() { f.weekly = true })
+	if !f.weekly {
+		p.icon(g, 28, 259, 20, p.sub, icons.ActionDateRange)
+		p.label(g, 58, 250, 156, 38, 13, p.sub, false, "Date (YYYY-MM-DD)")
+		p.field(g, &f.date, 216, 250, w-242, "YYYY-MM-DD")
+		return
+	}
+	for i, preset := range repeatPresets {
+		p.chip(g, "repeat"+preset.label, preset.label, w-284+i*88, 205, 82, f.days == preset.days, func() {
+			f.days = preset.days
+			p.status = ""
+		})
+	}
+	for i := range 7 {
+		d := (i + 1) % 7
+		x := 26 + i*(w-46)/7
+		span := 26 + (i+1)*(w-46)/7 - x - 6
+		p.chip(g, "day"+strconv.Itoa(d), time.Weekday(d).String()[:3], x, 252, span, f.days[d], func() {
+			f.days[d] = !f.days[d]
+			p.status = ""
+		})
+	}
+}
+
 func (p *panel) scheduleEditor(g C) {
 	if p.rule.manual {
 		p.captureEditor(g)
 		return
 	}
-	f := p.rule
-	w := width(g)
+	f, w := p.rule, width(g)
 	title := "New schedule"
 	if f.id != "" {
 		title = "Edit schedule"
 	}
 	p.label(g, 26, 15, w-150, 36, 22, p.fg, true, title)
 	p.chip(g, "closeRule", "Cancel", w-112, 18, 86, false, func() { p.rule = nil; p.status = "" })
-	p.label(g, 26, 59, w-54, 28, 14, p.accent, true, f.station.Name+"    ·    Choose a station on the left")
-	p.field(g, &f.label, 26, 93, w-52, "Show title")
-	p.chip(g, "once", "Once", 26, 145, 84, !f.weekly, func() { f.weekly = false })
-	p.chip(g, "weekly", "Weekly", 118, 145, 90, f.weekly, func() { f.weekly = true })
+	p.captureStation(g, 60, 60, f.station.ID, f.station.Name, "Choose a station on the left without changing playback.")
+	p.label(g, 26, 128, w-170, 22, 13, p.sub, false, "Show title")
+	p.field(g, &f.label, 26, 152, w-166, "Show title")
 	state := "Paused"
 	if f.enabled {
 		state = "Enabled"
 	}
-	p.chip(g, "enabled", state, w-124, 145, 98, f.enabled, func() { f.enabled = !f.enabled })
-	if f.weekly {
-		span := (w - 46) / 7
-		for i := range 7 {
-			d := (i + 1) % 7
-			p.chip(g, "day"+fmt.Sprint(d), time.Weekday(d).String()[:3], 26+i*span, 193, span-6, f.days[d], func() { f.days[d] = !f.days[d] })
-		}
-	} else {
-		p.field(g, &f.date, 26, 193, w-52, "YYYY-MM-DD")
-	}
+	p.chip(g, "enabled", state, w-128, 154, 102, f.enabled, func() { f.enabled = !f.enabled })
+	p.recurrence(g)
 	for _, field := range []struct {
 		name       string
 		e          *widget.Editor
 		x, y, span int
 	}{
-		{"Start", &f.start, 26, 246, 94}, {"End", &f.end, 130, 246, 94}, {"Time zone", &f.zone, 234, 246, w - 260},
-		{"Start early (seconds)", &f.early, 26, 319, (w - 64) / 2}, {"End late (seconds)", &f.late, 32 + (w-52)/2, 319, (w - 64) / 2},
+		{"Start", &f.start, 26, 298, 94}, {"End", &f.end, 132, 298, 94}, {"Time zone", &f.zone, 238, 298, w - 264},
+		{"Start early (seconds)", &f.early, 26, 370, (w - 64) / 2}, {"End late (seconds)", &f.late, 38 + (w-64)/2, 370, w - 64 - (w-64)/2},
 	} {
 		p.label(g, field.x, field.y, field.span, 22, 13, p.sub, false, field.name)
 		p.field(g, field.e, field.x, field.y+24, field.span, field.name)
 	}
 	r, err := f.draft()
-	save := "Review capture"
+	save, icon := "Review capture", icons.ActionEvent
 	if err == nil && f.reviewed == signature(r) {
-		save = "Save schedule"
-		p.label(g, 26, 394, w-52, 24, 14, p.fg, true, f.summary)
-		p.label(g, 26, 420, w-52, 24, 13, p.red, false, f.warning)
+		save, icon = "Save schedule", icons.ActionDone
+		box(g, 26, 446, w-52, 54, 9, blend(p.bg, p.accent, 9))
+		p.label(g, 38, 449, w-76, 23, 14, p.fg, true, f.summary)
+		if f.warning != "" {
+			p.label(g, 38, 472, w-76, 23, 13, p.red, false, strings.TrimSpace(f.warning))
+		} else {
+			p.label(g, 38, 472, w-76, 23, 13, p.accent, false, "Review complete. Save to apply this schedule.")
+		}
 	} else {
-		p.label(g, 26, 394, w-52, 24, 13, p.sub, false, "Earlier end times finish the next day. Padding can be 0–600 seconds.")
+		p.icon(g, 26, 455, 18, p.sub, icons.ActionSchedule)
+		p.label(g, 54, 451, w-80, 26, 13, p.sub, false, "Earlier end times finish the next day. Padding can be 0–600 seconds.")
 	}
-	p.label(g, 26, 450, w-52, 28, 13, p.red, false, p.status)
-	p.chip(g, "saveRule", save, 26, 491, 162, true, func() { p.check(p.reviewRule()) })
+	p.label(g, 26, 501, w-52, 28, 13, p.red, false, p.status)
+	p.captureAction(g, "saveRule", save, 26, 535, 178, icon, func() { p.check(p.reviewRule()) })
 }
