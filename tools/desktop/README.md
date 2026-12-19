@@ -1,5 +1,7 @@
 # Yakker 2.0 · Desktop
 
+[Phase 9F performance, recovery and 2.1 beta review](../../docs/desktop/phase-9f.md)
+
 [Phase 9E recording from rewind, clips and live bookmarks](../../docs/desktop/phase-9e.md)
 
 [Phase 9D KWin suspension and recovery](../../docs/desktop/phase-9d.md)
