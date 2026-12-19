@@ -26,6 +26,18 @@ The Windows build is unsigned. Mac builds are ad hoc signed without
 notarization. The [native build guide](phase5i.md) also covers temporary
 GitHub Actions artifacts for testing development versions.
 
+## Changes since the published Beta 2
+
+These controls are in the development build. See the [regression fixes](../../docs/desktop/phase-8b.md)
+and [Phase 8C checks](../../docs/desktop/phase-8c.md) for release readiness.
+
+- Choose **Retry now** or press **R** during a reconnect. This retries the same stream immediately and keeps rewind and the sleep timer. For unsupported formats, choose a different URL or station.
+- Change replay under **Settings → Listening**. The running stream keeps its current history until the next tune. If you pause longer than the retained window, the playhead moves to the earliest available audio. Resume, seek or go live to dismiss the notice.
+- Tab to the timeline. Left and Right move 30 seconds, Home seeks to the beginning of retained audio and End goes to its end. Outside the timeline the arrows still adjust volume. Focus or hover over truncated station and program names for more text.
+- During playback, the Settings, Schedule and recording detail views keep controls for pause, skipping and mute in the header. The clip editor keeps its dedicated preview controls.
+- On the **Recordings** tab, cycle **All statuses** to find live, saved, partial, failed, missing or missed recordings. A match keeps all parts of a recovered show together.
+- Open **Settings → Releases** for official downloads. Standalone installs update manually. If the Linux login recorder differs from the player, **Settings → Storage** in either client offers **Update recorder** when safe. It installs the current executable, including after a rollback. Check scheduled captures first.
+
 ## Engine and platform notes
 
 Gio is the current desktop UI. Fyne remains available for the original Phase 4A comparison.

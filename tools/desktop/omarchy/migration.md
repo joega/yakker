@@ -4,6 +4,14 @@ The two widgets have different plugin IDs. Installing the desktop widget leaves 
 
 **Using 1.11.3 in the original bar slot?** Keep that slot in place. Middle-click for stable settings, update checks and rollback. Use the [managed rollback instructions](../../../docs/releases/1.11.3.md) instead of removing the bar entry. The following import and audio precautions apply to both installation methods.
 
+### Switching installation methods
+
+The standalone installer and the 1.11 beta updater use the same Desktop plugin directory.
+Current development builds check the 1.11 rollback receipt before direct installation or rollback.
+If the receipt is active or pending, finish the managed update or roll back through the original widget first.
+An unreadable receipt also blocks direct replacement. Keep the receipt and backup directories intact.
+The check uses jq when the receipt exists. Older AppImages can overwrite this slot without warning.
+
 ## Before importing
 
 1. Finish any recordings in 1.11. Open **Settings → Storage → Recording metadata → Export…** and keep the JSON file private. It includes local paths and stream URLs. Back up your audio separately.

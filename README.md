@@ -45,6 +45,11 @@ for launcher integration, running without FUSE and building from source.
 
 ## Listening and recording
 
+**Adding a custom station?** Use an HTTP or HTTPS stream URL. The desktop
+engine plays MP3 and ADTS AAC, including compatible HLS streams. Encrypted
+HLS, byte ranges and streams with initialization maps are unsupported.
+A station’s web page usually differs from its audio stream URL.
+
 **Choose a station.** Select a row in **Stations** on the left and press **Play**.
 In compact view, click the station name or logo to open the picker.
 If you're already listening, choosing another station switches immediately.
@@ -102,7 +107,11 @@ the same icon to Desktop. **Middle-click Yakker** to reopen stable settings
 and roll back. Existing separate installs keep their manual placement.
 See [migration and rollback](docs/releases/1.11.3.md). The beta stays off by default.
 
-**Install directly from the AppImage.** Finish recordings and quit any older Desktop
+**Install directly from the AppImage.** Use this route only for an independent
+Desktop widget. If you opted in through the 1.11 widget, use its update or rollback
+controls first. Replacing a managed copy directly can break rollback.
+
+Finish recordings and quit any older Desktop
 build. From the download folder, run the following commands.
 
 ```sh
