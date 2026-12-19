@@ -4,6 +4,9 @@ package main
 
 import (
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,7 +19,7 @@ func rewindFixture(t *testing.T, seconds int) *panel {
 	t.Helper()
 	requireRecorder(t)
 	p := testPanel(t)
-	src, err := engine.New(seconds + 5)
+	src, err := engine.New(min(seconds+5, 1800))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,4 +164,88 @@ func TestQuickSaveRangeAndAll(t *testing.T) {
 	if p.liveAction("quickSave", 1801) == nil || p.liveAction("quickSave", -2) == nil {
 		t.Fatal("invalid duration accepted")
 	}
+}
+
+// Changing stations closes the tap. The manager must retain its original
+// URL and retry as a linked part, never record the new station's audio.
+func TestRetroRetuneRecovery(t *testing.T) {
+	audio, err := os.ReadFile(os.Getenv("YAKKER_MP3"))
+	if os.Getenv("YAKKER_MP3") == "" {
+		t.Skip("requires local MP3 fixture")
+	}
+	if err != nil || len(audio) < 1600 {
+		t.Fatal("missing MP3 fixture", err)
+	}
+	connected := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case connected <- struct{}{}:
+		default:
+		}
+		w.Header().Set("Content-Type", "audio/mpeg")
+		for {
+			for i := 0; i < len(audio); i += 1600 {
+				if _, err := w.Write(audio[i:min(len(audio), i+1600)]); err != nil {
+					return
+				}
+				w.(http.Flusher).Flush()
+				select {
+				case <-r.Context().Done():
+					return
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+	p := rewindFixture(t, 4)
+	p.r.current.StreamURL = server.URL + "/original"
+	q, err := p.r.station(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.StreamURL = "http://127.0.0.1:1/wrong"
+	if _, err = p.startRetro(recording.Request{Schedule: &q, Minutes: 1, Revision: p.snapshot.Revision}, 300, 0); err != nil {
+		t.Fatal(err)
+	}
+	p.r.current = station{"other", "Other", "http://127.0.0.1:1/other"}
+	p.halt()
+	p.halt = nil
+	p.p = nil
+	select {
+	case <-connected:
+	case <-time.After(10 * time.Second):
+		t.Fatal("original station was not retried")
+	}
+	time.Sleep(2200 * time.Millisecond)
+	if err = p.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	var parent, part recording.Recording
+	for _, r := range p.snapshot.Recordings {
+		if r.ParentID == "" {
+			parent = r
+		} else {
+			part = r
+		}
+	}
+	if !parent.Playable || parent.DurationSeconds != 4 || part.ParentID != parent.ID || part.StationID != "test" || part.Status != "recording" {
+		t.Fatal(p.snapshot.Recordings)
+	}
+	if err = p.r.manager.StopRecording(p.snapshot.Revision, part.ID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(7 * time.Second)
+	for time.Now().Before(deadline) {
+		if err = p.refresh(); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range p.snapshot.Recordings {
+			if r.ID == part.ID && r.Playable && r.DurationSeconds > 0 {
+				return
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("recovered part not playable", p.snapshot.Recordings)
 }
