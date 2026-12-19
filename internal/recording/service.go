@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -28,9 +29,10 @@ type serviceRequest struct {
 	Request Request
 }
 type serviceReply struct {
-	Version int
-	Reply   Reply
-	Error   string
+	Version  int
+	Reply    Reply
+	Error    string
+	Buffered bool `json:",omitempty"`
 }
 
 func readServiceMessage(r io.Reader, limit int, value any) error {
@@ -66,25 +68,39 @@ func (c ServiceClient) Request(req Request) (Reply, error) {
 	return received.Reply, nil
 }
 
+type servicePreferences struct {
+	mu      sync.Mutex
+	current backgroundPreferences
+}
+
 // The platform adapter must authenticate the peer and set a bounded
 // deadline before handing a connection to the shared protocol.
-func (b Background) serveRequest(conn net.Conn, manager *Manager, prefs *backgroundPreferences, identity string) {
-	defer conn.Close()
+func (b Background) serveRequest(conn net.Conn, manager *Manager, prefs *servicePreferences, identity string) {
 	var incoming serviceRequest
 	if err := readServiceMessage(conn, requestLimit, &incoming); err != nil {
+		_ = conn.Close()
 		return
 	}
+	if incoming.Version == ServiceProtocol && incoming.Request.Action == "startBuffered" {
+		serveBuffered(conn, manager, incoming.Request)
+		return
+	}
+	defer conn.Close()
 	response := serviceReply{Version: ServiceProtocol}
 	if incoming.Version == ServiceProtocol {
-		if prefs != nil && incoming.Request.Action == "recordingSleepProtection" && prefs.SleepProtection != incoming.Request.Enabled {
-			next := *prefs
-			next.SleepProtection = incoming.Request.Enabled
-			if err := b.writePreferences(next); err != nil {
-				response.Error = "Could not save background sleep protection"
-				_ = json.NewEncoder(conn).Encode(response)
-				return
+		if prefs != nil && incoming.Request.Action == "recordingSleepProtection" {
+			prefs.mu.Lock()
+			defer prefs.mu.Unlock()
+			if prefs.current.SleepProtection != incoming.Request.Enabled {
+				next := prefs.current
+				next.SleepProtection = incoming.Request.Enabled
+				if err := b.writePreferences(next); err != nil {
+					response.Error = "Could not save background sleep protection"
+					_ = json.NewEncoder(conn).Encode(response)
+					return
+				}
+				prefs.current = next
 			}
-			*prefs = next
 		}
 		reply, err := manager.Request(incoming.Request)
 		response.Reply = reply

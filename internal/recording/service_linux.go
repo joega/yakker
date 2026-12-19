@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -176,6 +177,15 @@ func (b Background) serveManager(ctx context.Context, manager *Manager, path str
 	}
 	cancelWatch := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer cancelWatch()
+	// A slow handshake must not delay snapshots and stop requests. Bound
+	// pending work and join it before the manager can be closed.
+	var settings *servicePreferences
+	if prefs != nil {
+		settings = &servicePreferences{current: *prefs}
+	}
+	slots := make(chan struct{}, 16)
+	var requests sync.WaitGroup
+	defer requests.Wait()
 	for ctx.Err() == nil {
 		conn, err := listener.AcceptUnix()
 		if err != nil {
@@ -189,7 +199,15 @@ func (b Background) serveManager(ctx context.Context, manager *Manager, path str
 			_ = conn.Close()
 			continue
 		}
-		b.serveRequest(conn, manager, prefs, identity)
+		select {
+		case slots <- struct{}{}:
+			requests.Go(func() {
+				defer func() { <-slots }()
+				b.serveRequest(conn, manager, settings, identity)
+			})
+		default:
+			_ = conn.Close()
+		}
 	}
 	return nil
 }
