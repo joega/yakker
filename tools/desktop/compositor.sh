@@ -54,7 +54,9 @@ case "$desktop" in
         if [[ $prefix != /usr ]];then cmd+=(--mutter-plugin "$prefix/lib/mutter-51/plugins/libdefault.so");fi;;
     kwin)
         export XDG_CURRENT_DESKTOP=KDE
-        cmd=(env "${envs[@]}" "$prefix/bin/kwin_wayland" --virtual --width 1280 --height 900 --socket wayland-1);;
+        # Keep virtual KWin off the host login manager. Its screen locker
+        # can otherwise cover the test window when the host session locks.
+        cmd=(env "DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" "${envs[@]}" "$prefix/bin/kwin_wayland" --virtual --width 1280 --height 900 --socket wayland-1);;
     hyprland)
         export XDG_CURRENT_DESKTOP=Hyprland
         mkdir -p "$XDG_STATE_HOME/omarchy/current/theme"
