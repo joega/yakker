@@ -19,6 +19,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"github.com/joega/yakker/internal/recording"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 const maxPreferencesBytes = 4 << 20
@@ -273,47 +274,79 @@ func (p *panel) replaySummary() string {
 func (p *panel) settingsView(g C) {
 	f := p.settings
 	w := width(g)
-	p.label(g, 24, 14, 240, 42, 23, p.fg, true, "Settings")
-	p.chip(g, "releases", "Yakker "+desktopVersion+"  ·  Releases ↗", 145, 18, min(315, w-270), false, func() { p.check(openReleases()) })
-	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = "" })
-	pages := []string{"Listening", "Storage", "Stations", "Backups", "Support"}
-	if p.playbackOnly() {
-		pages = []string{"Listening", "Stations"}
+	p.icon(g, 24, 23, 24, p.accent, icons.ActionSettings)
+	p.label(g, 58, 14, 110, 42, 23, p.fg, true, "Settings")
+	p.hit(g, "releases", "Yakker "+desktopVersion+" releases", 170, 18, min(264, w-294), 34, 8, func() { p.check(openReleases()) }, func(g C) {
+		p.label(g, 10, 0, width(g)-20, 34, 13, p.sub, false, "Yakker "+desktopVersion+"  ·  Releases ↗")
+	})
+	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = ""; p.confirm = "" })
+	type tab struct {
+		name string
+		icon []byte
 	}
-	for i, label := range pages {
-		span := (w - 40) / len(pages)
-		p.chip(g, "page"+label, label, 24+i*span, 74, span-6, f.page == label, func() {
+	pages := []tab{
+		{"Listening", icons.HardwareHeadset}, {"Storage", icons.FileFolderOpen},
+		{"Stations", icons.AVRadio}, {"Backups", icons.ActionHistory}, {"Support", icons.ActionHelpOutline},
+	}
+	if p.playbackOnly() {
+		pages = []tab{pages[0], pages[2]}
+	}
+	box(g, 24, 106, w-48, 1, 0, p.line)
+	for i, page := range pages {
+		span := (w - 48) / len(pages)
+		label := page.name
+		p.hit(g, "page"+label, label, 24+i*span, 66, span, 42, 8, func() {
 			f.list.Position = layout.Position{}
 			f.support = supportForm{}
 			f.preview = nil
 			f.page = label
 			p.status = ""
 			p.confirm = ""
+		}, func(g C) {
+			selected := f.page == label
+			c := p.sub
+			if selected {
+				c = p.accent
+				box(g, 0, 39, span, 3, 1, c)
+			}
+			inset := max(3, (span-84)/2)
+			p.icon(g, inset, 11, 18, c, page.icon)
+			p.label(g, inset+24, 0, span-inset-24, 40, 14, c, true, label)
 		})
 	}
 	title := func(y int, s string) { p.label(g, 24, y, w-48, 28, 14, p.fg, true, s) }
+	section := func(y int, icon []byte, label, hint string) {
+		p.icon(g, 24, y+5, 18, p.accent, icon)
+		used, _ := p.measuredLabel(g, 50, y, w-74, 28, 15, p.fg, true, label)
+		p.label(g, 62+used, y, w-86-used, 28, 13, p.sub, false, hint)
+	}
 	switch f.page {
 	case "Support":
 		p.supportView(g)
 	case "Listening":
-		title(128, p.replaySummary())
+		summary, hint, _ := strings.Cut(p.replaySummary(), " · ")
+		section(117, icons.AVReplay, summary, hint)
 		for i, n := range []int{-1, 5, 15, 30} {
 			label := fmt.Sprintf("%d min", n)
 			if n == -1 {
 				label = "Live only"
 			}
-			p.chip(g, fmt.Sprint("buffer", n), label, 24+i*92, 164, 84, p.Buffer == n, func() {
+			p.chip(g, fmt.Sprint("buffer", n), label, 24+i*((w-40)/4), 150, (w-40)/4-8, p.Buffer == n, func() {
 				p.check(p.setReplay(n))
 			})
 		}
-		p.label(g, 24, 198, w-48, 18, 12, p.sub, false, "Default 30 min · Temporary disk cache when available · Stop clears history")
-		title(216, "Sleep timer   ·   stop listening, keep recording")
+		p.label(g, 24, 188, w-48, 20, 12, p.sub, false, "Replay uses a temporary disk cache when available. Stop clears the history.")
+		sleepHint := "Stops playback while recordings continue"
+		if !p.sleepUntil.IsZero() {
+			sleepHint = "Stops playback at " + p.sleepUntil.Local().Format("15:04") + " · Recordings continue"
+		}
+		section(215, icons.ImageTimer, "Sleep timer", sleepHint)
 		for i, n := range []int{15, 30, 45, 60, 0} {
 			label := fmt.Sprintf("%d min", n)
 			if n == 0 {
 				label = "Off"
 			}
-			p.chip(g, "sleep"+label, label, 24+i*76, 252, 71, false, func() {
+			p.chip(g, "sleep"+label, label, 24+i*76, 252, 71, n == 0 && p.sleepUntil.IsZero(), func() {
 				p.setTimer(n)
 			})
 		}
@@ -323,26 +356,39 @@ func (p *panel) settingsView(g C) {
 			title(308, "Changes last until you close the player.")
 			break
 		}
-		title(308, "Default recording duration in minutes   ·   1–720")
-		p.field(g, &f.minutes, 24, 344, 112, "Minutes")
-		p.chip(g, "saveMinutes", "Apply", 150, 346, 90, true, func() {
+		section(305, icons.AVFiberManualRecord, "Recording length", "Default duration in minutes (1–720)")
+		p.field(g, &f.minutes, 24, 340, 112, "Minutes")
+		p.chip(g, "saveMinutes", "Apply", 146, 342, 90, true, func() {
 			n, err := strconv.Atoi(f.minutes.Text())
 			if err != nil || n < 1 || n > 720 {
 				p.status = "Enter 1–720 minutes"
 				return
 			}
+			old := p.Minutes
 			p.Minutes = n
+			if err := p.savePreferences(); err != nil {
+				p.Minutes = old
+				p.check(err)
+				return
+			}
 			p.recordMinutes = n
-			p.check(p.savePreferences())
+			p.status = "Recording length saved"
 		})
-		title(387, "Ctrl+E   Switch player     Ctrl+F   Stations     P   Play / pause     M   Mute")
-		title(416, "Search   ↓ results   Enter choose   F favorite     Timeline   ← / → seek")
-		title(445, "[ / ]   Skip 30s     G   Live     R   Retry     Ctrl+Shift+C   Clip     I / O   Cuts")
+		box(g, 24, 391, w-48, 1, 0, p.line)
+		p.icon(g, 24, 406, 18, p.sub, icons.HardwareKeyboard)
+		for i, shortcut := range []string{
+			"Ctrl+E  Switch player     Ctrl+F  Stations     P  Play / pause     M  Mute",
+			"Search   ↓  Results    Enter  Choose    F  Favorite      ← / →  Seek on timeline",
+			"[ / ]  Skip 30s     G  Live     R  Retry     Ctrl+Shift+C  Clip     I / O  Trim",
+		} {
+			p.label(g, 50, 404+i*22, w-74, 22, 13, p.sub, false, shortcut)
+		}
+		box(g, 24, 477, w-48, 1, 0, p.line)
 		if listeningControls != nil {
 			listeningControls(p, g)
 		}
 	case "Storage":
-		title(128, "Recording folder")
+		section(124, icons.FileFolderOpen, "Recording folder", "")
 		p.field(g, &f.folder, 24, 160, w-156, "Absolute folder path")
 		if nativeFiles {
 			p.chip(g, "pickfolder", "Browse", w-120, 162, 96, false, func() { p.browse("folder", "Recording folder", &f.folder) })
@@ -366,7 +412,15 @@ func (p *panel) settingsView(g C) {
 				p.check(p.change("sleep", v))
 			})
 		}
-		title(361, fmt.Sprintf("Library used   %.1f MiB    ·    Active recordings   %d", float64(p.snapshot.UsedBytes)/(1<<20), p.snapshot.ActiveCount))
+		used, limit := p.snapshot.UsedBytes, p.snapshot.Settings.StorageCapBytes
+		usage := fmt.Sprintf("%.1f MiB used", float64(used)/(1<<20))
+		if limit > 0 {
+			usage = fmt.Sprintf("%.1f of %d MiB used", float64(used)/(1<<20), limit>>20)
+			box(g, 24, 382, w-48, 4, 2, p.line)
+			fill := int(float64(w-48) * float64(min(limit, used)) / float64(limit))
+			box(g, 24, 382, fill, 4, 2, p.accent)
+		}
+		section(346, icons.FileFolder, "Library", fmt.Sprintf("%s   ·   %d active", usage, p.snapshot.ActiveCount))
 		owner := p.recorderOwner()
 		if p.r.manager == nil && p.remote == nil {
 			owner = "Connected to the background recorder."
@@ -394,7 +448,11 @@ func (p *panel) settingsView(g C) {
 			p.chip(g, "alertStart", "Include starts", 202, 464, 150, alertsActive(p) && p.AnnounceStarts, func() { p.AnnounceStarts = !p.AnnounceStarts; p.check(p.savePreferences()) })
 		}
 	case "Stations":
-		title(128, "Custom station   ·   use a direct audio stream")
+		heading := "Add station"
+		if f.editing != "" {
+			heading = "Edit station"
+		}
+		section(124, icons.AVRadio, heading, "Use a direct audio stream")
 		p.field(g, &f.name, 24, 162, w-48, "Station name")
 		p.field(g, &f.url, 24, 210, w-48, "https://…")
 		p.field(g, &f.city, 24, 258, (w-56)/2, "City (optional)")
@@ -411,7 +469,7 @@ func (p *panel) settingsView(g C) {
 			return s.Name, func() { f.loadStation(s, p.Details[s.ID]) }
 		})
 	case "Backups":
-		title(128, "Recording metadata   ·   audio files are excluded")
+		section(124, icons.ActionHistory, "Library backups", "Metadata only. Audio files are excluded.")
 		p.field(g, &f.backup, 24, 162, w-258, "Absolute backup file path")
 		if nativeFiles {
 			p.chip(g, "pickbackup", "Open…", w-224, 164, 94, false, func() { p.browse("open", "Review backup", &f.backup) })
@@ -440,17 +498,27 @@ func (p *panel) settingsView(g C) {
 	p.label(g, 24, height(g)-45, w-48, 32, 13, p.accent, false, p.status)
 }
 func (p *panel) settingsList(g C, n int, item func(int) (string, func())) {
-	y := 320
+	y := 275
 	if p.settings.page == "Backups" && p.settings.preview != nil {
 		y = 268 + 23*len(p.settings.restoreSummary())
 	}
 	if p.settings.page == "Stations" {
 		y = 403
 	}
+	caption := "Saved backups"
+	if p.settings.page == "Stations" {
+		caption = "Custom stations"
+	}
+	box(g, 24, y, width(g)-48, 1, 0, p.line)
+	p.label(g, 24, y+7, width(g)-48, 26, 14, p.fg, true, fmt.Sprintf("%s   ·   %d", caption, n))
+	y += 38
 	at(g, 24, y, width(g)-48, height(g)-y-60, func(g C) {
 		p.settings.list.Layout(g, n, func(g C, i int) D {
 			label, fn := item(i)
-			p.chip(g, fmt.Sprint("settings", i)+label, label, 0, 0, width(g), false, fn)
+			p.hit(g, fmt.Sprint("settings", i)+label, label, 0, 0, width(g), 38, 8, fn, func(g C) {
+				p.label(g, 10, 0, width(g)-44, 38, 14, p.fg, false, label)
+				p.icon(g, width(g)-27, 10, 18, p.sub, icons.NavigationChevronRight)
+			})
 			return D{Size: image.Pt(g.Constraints.Max.X, px(g, 42))}
 		})
 	})
