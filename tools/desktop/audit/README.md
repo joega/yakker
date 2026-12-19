@@ -11,8 +11,9 @@ tools/desktop/audit/reproduce.sh
 Re-stage after editing production code. The runner uses Go's overlay mechanism
 to include the fixtures in the staged package for this invocation only. It
 returns the test exit code. The files use a separate extension so the ordinary
-release suite stays unchanged. As fixes land, promote each corresponding
-assertion into the normal desktop or engine suite and remove its audit copy.
+release suite can run independently. [Phase 8B](../../../docs/desktop/phase-8b.md)
+adds ordinary regression coverage for each defect. Keep these original probes
+unchanged for direct comparisons with the audited baseline.
 
 | Probe | Failure in Beta 2 |
 |---|---|
