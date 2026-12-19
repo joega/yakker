@@ -1,13 +1,15 @@
-# Yakker 2.0
+# Yakker
 
 Yakker is a native radio player for **Linux, Windows and macOS**. Pause a live
 broadcast, rewind a play you missed, or record a weekly show and pick up where
 you left off. Choose from [37 sports, news and talk stations](stations.json)
 across the US, Canada, the UK and Ireland, or add your own stream URL.
 
-[Download](#download) · [Listening and recording](#listening-and-recording) · [Omarchy](#omarchy) · [Build and test](#build-and-test)
+[Download](#download) · [Try 2.1 Beta 1](#try-21-beta-1) · [Listening and recording](#listening-and-recording) · [Omarchy](#omarchy) · [Build and test](#build-and-test)
 
-![Yakker playing and recording 98.5 The Sports Hub, with station favorites, a live waveform and the recording library](docs/desktop/player.png)
+![Yakker 2.1 Beta 1 playing 98.5 The Sports Hub with two live bookmarks and replay controls](docs/desktop/beta-2.1-player.png)
+
+**2.0.0 is stable.** The player and recording screenshots show the new live controls in [2.1 Beta 1](#try-21-beta-1).
 
 **Already using Yakker on Omarchy?** [Upgrade from the bar](#omarchy) to keep
 your current widget slot and the option to roll back.
@@ -18,26 +20,27 @@ your current widget slot and the option to roll back.
 includes its own audio engine. You don't need to install mpv or FFmpeg.
 [Read the release notes](docs/desktop/2.0.0.md).
 
-| Platform | Download | Start listening |
-| --- | --- | --- |
-| Linux x86-64 | [AppImage](https://github.com/joega/yakker/releases/download/v2.0.0/Yakker-2.0.0-linux-x86_64.AppImage) | Make the file executable and run it. |
-| Windows x64 | [Windows ZIP](https://github.com/joega/yakker/releases/download/v2.0.0/Yakker-2.0.0-windows-x64.zip) | Extract the ZIP and open `Yakker.exe`. |
-| Mac with Apple Silicon | [Mac arm64 ZIP](https://github.com/joega/yakker/releases/download/v2.0.0/Yakker-2.0.0-macos-arm64.zip) | Extract the ZIP and open `Yakker.app`. |
-| Intel Mac | [Mac Intel ZIP](https://github.com/joega/yakker/releases/download/v2.0.0/Yakker-2.0.0-macos-amd64.zip) | Extract the ZIP and open `Yakker.app`. |
+| Platform | Stable 2.0.0 | 2.1 Beta 1 | Start listening |
+| --- | --- | --- | --- |
+| Linux x86-64 | [AppImage](https://github.com/joega/yakker/releases/download/v2.0.0/Yakker-2.0.0-linux-x86_64.AppImage) | [AppImage](https://github.com/joega/yakker/releases/download/v2.1.0-beta.1/Yakker-2.1.0-beta.1-linux-x86_64.AppImage) | Make the file executable and run it. |
+| Windows x64 | [Windows ZIP](https://github.com/joega/yakker/releases/download/v2.0.0/Yakker-2.0.0-windows-x64.zip) | [Windows ZIP](https://github.com/joega/yakker/releases/download/v2.1.0-beta.1/Yakker-2.1.0-beta.1-windows-x64.zip) | Extract the ZIP and open `Yakker.exe`. |
+| Mac with Apple Silicon | [Mac arm64 ZIP](https://github.com/joega/yakker/releases/download/v2.0.0/Yakker-2.0.0-macos-arm64.zip) | [Mac arm64 ZIP](https://github.com/joega/yakker/releases/download/v2.1.0-beta.1/Yakker-2.1.0-beta.1-macos-arm64.zip) | Extract the ZIP and open `Yakker.app`. |
+| Intel Mac | [Mac Intel ZIP](https://github.com/joega/yakker/releases/download/v2.0.0/Yakker-2.0.0-macos-amd64.zip) | [Mac Intel ZIP](https://github.com/joega/yakker/releases/download/v2.1.0-beta.1/Yakker-2.1.0-beta.1-macos-amd64.zip) | Extract the ZIP and open `Yakker.app`. |
+
+[Beta 1 release](https://github.com/joega/yakker/releases/tag/v2.1.0-beta.1) · [Beta 1 checksums](https://github.com/joega/yakker/releases/download/v2.1.0-beta.1/SHA256SUMS) · [Beta 1 upgrade instructions](#try-21-beta-1)
 
 **Updating a standalone copy?** Open **Settings → Updates → Check now**.
-New installations use **Stable** and manual checks. Existing channel choices
-persist. Both Stable and Preview offer 2.0.0. Finish recordings and quit Yakker, including
+Fresh stable installs use **Stable** and fresh betas use **Preview**. Checks are manual by default. Existing channel choices persist. Finish recordings and quit Yakker, including
 the tray or menu bar. Replace the old app with the new download. Keep the
 previous build for rollback. If **Settings → Storage** shows a different
 Linux login recorder version, choose **Update recorder** when idle.
 
-Compare your download with [SHA256SUMS](https://github.com/joega/yakker/releases/download/v2.0.0/SHA256SUMS) before opening it. Use `sha256sum` on Linux, `shasum -a 256` on macOS or `Get-FileHash` in PowerShell followed by the downloaded filename.
+Compare your stable download with [SHA256SUMS](https://github.com/joega/yakker/releases/download/v2.0.0/SHA256SUMS) before opening it. Use `sha256sum` on Linux, `shasum -a 256` on macOS or `Get-FileHash` in PowerShell followed by the downloaded filename.
 
 Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple
 notarization. Your operating system may warn or block launch.
 
-On Linux, run these commands from your download folder.
+For stable on Linux, run these commands from your download folder.
 
 ```sh
 chmod +x Yakker-2.0.0-linux-x86_64.AppImage
@@ -46,6 +49,25 @@ chmod +x Yakker-2.0.0-linux-x86_64.AppImage
 
 See the [AppImage guide](https://github.com/joega/yakker/blob/v2.0.0/tools/desktop/README.md#linux-x86-64-appimage)
 for launcher integration, running without FUSE and building from source.
+
+## Try 2.1 Beta 1
+
+**Missed the start of an interview?** In **New recording**, add the last 5, 10 or 15 minutes, all available rewind or everything since a bookmark. A 15-minute recording with five minutes of history saves up to 20 minutes. You can keep listening where you were.
+
+| While listening | Shortcut |
+| --- | --- |
+| Replay 10, 30 or 60 seconds | **Ctrl+1**, **Ctrl+2**, **Ctrl+3** |
+| Save the last 30 seconds you heard, or a full minute | **Ctrl+S**, **Ctrl+Shift+S** |
+| Bookmark a moment, then jump back to it | **Ctrl+B**, **Ctrl+J** |
+| Mark the start and end of a clip for editing | **I**, then **O** |
+
+![Beta 1 recording from a live bookmark with a 60-minute duration selected](docs/desktop/beta-2.1-record.png)
+
+Quick saves end at your listening position. Recordings include audio up to live and continue from there. Live bookmarks expire as the audio leaves rewind, when you change stations or when the player shuts down. The [Omarchy popup](tools/desktop/omarchy/README.md#live-controls) shares the same marks and replay controls.
+
+**Install this beta directly.** The 2.0.0 Preview checker and managed 1.11.4 widget stay on 2.0.x. Quit the old player completely and keep a copy. If you use a managed Omarchy widget, leave it installed and test the standalone AppImage separately. In Beta 1, choose **Settings → Updates → Preview** for future previews. Check **Settings → Storage** for a Linux login recorder version mismatch after switching.
+
+**Before returning to 2.0**, use **Clips → Remove** in Beta 1 for clips longer than two minutes or larger than 8 MiB. Your audio files stay on disk. Otherwise 2.0 cannot read your clip and bookmark index. [Read the upgrade and rollback notes](docs/desktop/2.1.0-beta.1.md).
 
 ## Listening and recording
 
@@ -58,9 +80,9 @@ A station’s web page usually differs from its audio stream URL.
 In compact view, click the station name or logo to open the picker.
 If you're already listening, choosing another station switches immediately.
 Drag the waveform to revisit a moment, skip 30 seconds at a time, or choose
-**Go live** to catch up. The player below is 9 seconds behind the broadcast.
+**Go live** to catch up. The player below is 20 seconds behind the broadcast.
 
-![Compact player with a 44-second buffer and the playhead 9 seconds behind live](docs/desktop/compact.png)
+![Beta 1 compact player with two bookmarks and the playhead 20 seconds behind live](docs/desktop/beta-2.1-compact.png)
 
 Choose **Compact** or **Full player**, or press **Ctrl+E** to switch views.
 Yakker remembers your last view. In compact mode **…** reveals extra controls.
@@ -101,7 +123,7 @@ with the familiar 1.11 popup, station artwork, library and schedules. The
 widget and the full desktop window share one Go player. You can close the
 window and keep listening from the bar.
 
-**Upgrade from the bar on Linux x86-64**
+**Upgrade to stable 2.0 from the bar on Linux x86-64**
 
 1. Finish recordings, stop playback and close the full player. Open **Settings →
    Listening → App updates** in the original widget, or middle-click a managed
