@@ -54,10 +54,9 @@ case "$1" in
     fi
     if test -s "$HOME/pid";then
         kill -TERM "$(cat "$HOME/pid")"
-        for i in $(seq 1 100);do
-            test -S "$(echo "$HOME"/yakker-recording/*.sock)" || break
-            sleep .03
-        done
+        # The listener closes before the manager releases its library.
+        # systemctl --now waits for shutdown, not just socket removal.
+        flock -w 8 "$LIBRARY/recordings.lock" true
     fi
     test "$1" = restart || exit 0;;
  show) exit 0;;
