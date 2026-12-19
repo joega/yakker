@@ -140,6 +140,11 @@ func (p *panel) transportSnapshot() transportState {
 }
 
 func (p *panel) acceptPreferences(raw string) error {
+	// A child may have read a different file. Its Listening field cannot
+	// authorize a write after the owner failed to load preferences.
+	if p.Listening == nil {
+		return errUnreadablePreferences
+	}
 	var next preferences
 	if len(raw) >= maxPreferencesBytes {
 		return errors.New("oversized preferences")
@@ -150,14 +155,10 @@ func (p *panel) acceptPreferences(raw string) error {
 	old, mode := p.preferences, p.mode
 	p.preferences = next
 	p.applyTheme(next)
-	if err := p.savePreferences(); err != nil {
+	if err := p.saveCatalog(len(old.Custom)); err != nil {
 		p.preferences, p.mode = old, mode
 		return err
 	}
-	p.nextBuffer, p.recordMinutes = next.Buffer, next.Minutes
-	p.r.stations = append(p.r.stations[:len(p.r.stations)-len(old.Custom)], next.Custom...)
-	p.index = max(0, slices.IndexFunc(p.r.stations, func(st station) bool { return st.ID == p.r.current.ID }))
-	p.r.current = p.r.stations[p.index]
 	return nil
 }
 
