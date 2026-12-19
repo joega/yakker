@@ -1,8 +1,10 @@
-# Omarchy 1.11 in-app transition
+# Historical Phase 7 updater rehearsal
 
-**Local rehearsal only.** The live updater still points to 1.11.0. The shipped updater checks GitHub's latest stable release, the matching release lock on main, checksums, inventory, architecture and recording protocol. It expects the original plugin ID and a matching controller version after shell restart. Marking a Desktop beta as a prerelease keeps it off that channel.
+**This experiment predates the shipped updater.** Follow the [1.11.3 instructions](../../../../docs/releases/1.11.3.md) for the current opt-in channel. The proposed 1.12.0 package below was never the production handoff. The rehearsal expects the **1.11.0** pin and refuses the current checkout. To reproduce it, use a separate checkout of `v2.0.0-beta.2` with the original archives. Keep the published pins on main unchanged.
 
-## What an existing user would see
+The shipped updater checks GitHub's latest stable release, the matching release lock on main, checksums, inventory, architecture and recording protocol. It expects the original plugin ID and a matching controller version after shell restart. Marking a Desktop beta as a prerelease keeps it off that channel.
+
+## Historical design
 
 1. Once a transition release is available, open Settings → Listening → App updates on a managed 1.11 widget. Stop listening and choose **Check now**, then **Update and restart**. The existing updater can refuse edits, imminent recordings or incompatible background services. Leave custom installations alone.
 2. Return to App updates. The proposed 1.12.0 package retains the original controller and widget. On x86-64, choose **Install Yakker Desktop** and confirm within 15 seconds. Wait for recordings to finish first. This installs or replaces the separate Desktop widget, with its own executable. It leaves the bar layout alone. No extra download or FUSE mount is needed. The arm64 package retains 1.x functionality without the Desktop offer until a native payload is available.

@@ -124,6 +124,10 @@ versions can reference the same audio files. Schedule each show only once.
 
 ## Build and test
 
+For the stable widget, [build from the 1.11.3 tag](docs/omarchy.md#from-source).
+The root manifest on main belongs to the legacy code used to stage the Desktop widget.
+The Desktop version is in [tools/desktop/VERSION](tools/desktop/VERSION).
+
 See the [Beta 2 test guide](https://github.com/joega/yakker/blob/v2.0.0-beta.2/docs/desktop/beta-2.md) and [Omarchy test results](https://github.com/joega/yakker/blob/v2.0.0-beta.2/tools/desktop/omarchy/README.md).
 Check out `v2.0.0-beta.2` to build the release from source. The desktop app uses Go and Gio. See the [desktop build guide](https://github.com/joega/yakker/blob/v2.0.0-beta.2/tools/desktop/README.md),
 [audio engine and CLI](tools/go-player/README.md) and

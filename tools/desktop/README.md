@@ -179,7 +179,9 @@ reveal a recording or clip over `org.freedesktop.FileManager1`.
 
 ## Optional Omarchy Quickshell companion
 
-**Beta 2 on Linux x86-64** includes the full Quickshell widget. Finish recordings
+**Already using the original bar slot?** Follow the [managed upgrade instructions](../../docs/releases/1.11.3.md). Middle-click opens stable settings and rollback. Use that channel for upgrades. The direct installer below writes to the same Desktop plugin directory and maintains a separate backup.
+
+**Direct AppImage installation on Linux x86-64** includes the full Quickshell widget. Finish recordings
 and quit any older Desktop build before switching. From your download folder, make the AppImage executable and install the widget.
 
 ```sh
@@ -216,7 +218,7 @@ Use `-omarchy-widget rollback` in place of `-omarchy-widget install` to
 restore the previous **Desktop** widget if there was one. The stable
 1.11 widget has its own bar entry and needs no file rollback. Review any
 active schedules before switching. Read the [migration steps](omarchy/migration.md),
-[1.11 updater rehearsal](omarchy/bridge/README.md) and [Phase 7 test notes](omarchy/README.md).
+[historical updater rehearsal](omarchy/bridge/README.md) and [Phase 7 test notes](omarchy/README.md).
 
 ## Recording after closing the window
 

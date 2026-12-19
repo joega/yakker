@@ -1,12 +1,12 @@
 # Phase 7 · Omarchy on the desktop engine
 
-[Install the widget](../README.md#optional-omarchy-quickshell-companion) · [Migrate from 1.11](migration.md) · [Rehearse the in-app update](bridge/README.md) · [Compare resources](bench.md)
+[Install the widget](../README.md#optional-omarchy-quickshell-companion) · [Migrate from 1.11](migration.md) · [Managed updates](../../../docs/releases/1.11.3.md) · [Compare resources](bench.md)
 
 ## Scope
 
 The packaged Desktop widget uses the 1.11 bar, artwork, tooltip, anchored player, keyboard controls and searchable picker. It adds a shortcut to the full window and shares the Go player's station catalog, favorites, volume, live rewind, sleep timer, recording status, library, bookmarks, speed, clip editor and recurring schedules. The popup can rename a clip without renaming its audio file. Use the desktop window for importing 1.11 data and collecting support information. The old mpv diagnostics, app backup and 1.x update cards are omitted from the 2.0 widget. Recording metadata controls remain.
 
-The original QML, manifest, release lock and stable plugin installation are unchanged. The packaging step stages the module under `io.github.joega.yakker-gio` using a zero-fuzz patch against shared QML. Run the staging tests whenever the original widget changes. The older lightweight companion in the desktop source tree remains available for legacy regression tests.
+The Desktop build uses the shared QML on main. For a stable widget build use the release tag `v1.11.3`. Its QML and update service differ from the Desktop staging inputs. The packaging step stages the module under `io.github.joega.yakker-gio` using a zero-fuzz patch against shared QML. Run the staging tests whenever the original widget changes. The older lightweight companion in the desktop source tree remains available for legacy regression tests.
 
 ## Process lifetime
 
@@ -22,7 +22,7 @@ The first response includes the catalog and library. Later responses omit unchan
 - The full Linux Gio suite with local audio, private D-Bus and the hidden scheduled capture passed. Three race-detector passes covered widget, listening and GUI transport tests. The portable Gio tests passed. See the [benchmark conditions](bench.md) before comparing memory.
 - The [updater rehearsal](bridge/README.md) passed with the tagged 1.11.0 updater, both pinned source archives and a simulated GitHub transport. Only x86-64 received the Desktop payload. No release, production pin, user bar or login service was changed.
 
-The test sessions used silent output and disposable homes. A real managed in-place update, physical audio, actual login and the user's daily Omarchy layout remain release checks. A public transition requires a reviewed stable release and matching pins. An ordinary beta release cannot trigger it.
+The test sessions used silent output and disposable homes. These checks predate the [published transition](../../../docs/releases/1.11.3.md). The managed updater now checks a separate beta pin. Physical audio and login behavior still need device-specific testing.
 
 ## Reproduce from the repository root
 
