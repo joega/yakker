@@ -44,6 +44,8 @@ type preferences struct {
 	Custom                []station
 	Details               map[string]stationDetails `json:",omitempty"`
 	Buffer, Minutes       int
+	// Preserve Preview's quick-save length if a user returns to 2.0.1.
+	QuickSeconds int `json:",omitempty"`
 }
 
 func (p *panel) loadPreferences() error {

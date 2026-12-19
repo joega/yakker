@@ -9,6 +9,27 @@ import (
 	"testing"
 )
 
+func TestPreviewPreferenceRollback(t *testing.T) {
+	p := testPanel(t)
+	p.dataDir = t.TempDir()
+	path := filepath.Join(p.dataDir, "desktop.json")
+	if err := recording.ReplacePrivateFile(path, []byte(`{"QuickSeconds":75,"Buffer":15}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.loadPreferences(); err != nil {
+		t.Fatal(err)
+	}
+	p.Buffer = 5
+	if err := p.savePreferences(); err != nil {
+		t.Fatal(err)
+	}
+	q := testPanel(t)
+	q.dataDir = p.dataDir
+	if err := q.loadPreferences(); err != nil || q.QuickSeconds != 75 || q.Buffer != 5 {
+		t.Fatal(q.preferences, err)
+	}
+}
+
 func TestStationPreferences(t *testing.T) {
 	requireRecorder(t)
 	p := testPanel(t)
