@@ -286,7 +286,7 @@ func TestBetaWelcome(t *testing.T) {
 	}
 	h.run(t, true, "welcome")
 	data, err := os.ReadFile(log)
-	if err != nil || strings.Count(string(data), "Welcome to Yakker 2.0") != 1 || !strings.Contains(string(data), "monitor icon") || !strings.Contains(string(data), "middle-click Yakker and choose Roll back Desktop") {
+	if err != nil || strings.Count(string(data), "Welcome to Yakker Desktop") != 1 || !strings.Contains(string(data), "monitor icon") || !strings.Contains(string(data), "middle-click Yakker and choose Roll back Desktop") {
 		t.Fatal(string(data), err)
 	}
 }
@@ -299,6 +299,7 @@ func TestBetaUpgradeReturnsToStable(t *testing.T) {
 	if err := h.u.writeState(welcomeFile, true); err != nil {
 		t.Fatal(err)
 	}
+	var originalSlot string
 	for _, next := range []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0-rc.10", "2.0.0", "2.0.1", "2.0.10",
 		"2.0.9999999", "2.1.0-beta.1", "2.1.0-beta.10", "2.1.0-beta.9999999",
 		"2.1.0-rc.1", "2.1.0-rc.9999999", "2.1.0", "2.1.1", "2.1.10", "2.1.9999999"} {
@@ -322,6 +323,26 @@ func TestBetaUpgradeReturnsToStable(t *testing.T) {
 		h.desktop.holdError = false
 		if s := h.run(t, true, "install", next); !s.InBar || !s.CanRollback || s.Installed != next || s.WelcomePending {
 			t.Fatal(s)
+		}
+		var state betaState
+		if err := h.u.readState(betaFile, &state); err != nil || state.Active == nil {
+			t.Fatal("missing managed receipt", err)
+		}
+		if next == "2.0.0" {
+			originalSlot = state.Active.Slot
+		}
+		if originalSlot != "" && state.Active.Slot != originalSlot {
+			t.Fatalf("%s lost the original rollback slot", next)
+		}
+		if next == "2.1.0-beta.1" {
+			// Simulate an interrupted write after the first cross-minor swap.
+			state.Pending, state.Active = state.Active, nil
+			if err := h.u.writeState(betaFile, state); err != nil {
+				t.Fatal(err)
+			}
+			if s := h.run(t, true, "status"); !s.InBar || !s.CanRollback || s.Installed != next {
+				t.Fatal("cross-minor receipt recovery failed", s)
+			}
 		}
 	}
 	if s := h.run(t, true, "rollback"); s.InBar || s.CanRollback || s.Installed != "" || s.Enabled {

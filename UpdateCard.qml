@@ -151,13 +151,13 @@ Column {
     BetaText {
       visible: !!root.beta?.supported
       text: root.beta?.installed
-        ? (root.beta.inBar ? "Desktop uses this bar slot when you close settings. Middle-click Yakker for stable settings and rollback. Existing schedules stay active."
+        ? (root.beta.inBar ? "Desktop uses this bar slot when you close settings. Middle-click Yakker for widget settings and rollback. Existing schedules stay active."
           : "This separate Desktop install keeps its own bar placement.")
-        : "Installing Desktop switches this bar slot. Middle-click for stable settings and rollback. Checks include prereleases."
+        : "Installing Desktop switches this bar slot. Middle-click for widget settings and rollback. Checks include prereleases."
     }
     BetaText {
       visible: !!root.beta?.enabled
-      text: "Daily checks include betas, release candidates and stable 2.0.x. You confirm each installation."
+      text: "Daily checks include betas, release candidates and stable releases. You confirm each installation."
     }
     BetaText {
       visible: !!text

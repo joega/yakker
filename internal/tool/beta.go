@@ -180,8 +180,8 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 			return err
 		}
 		_, err := updateCommand(ctx, "notify-send", "--app-name=Yakker", "--icon=audio-radio", "--expire-time=15000", "--",
-			"Welcome to Yakker 2.0",
-			"Click Yakker in the bar, then the monitor icon to open the full app.\nTo return to stable, middle-click Yakker and choose Roll back Desktop.")
+			"Welcome to Yakker Desktop",
+			"Click Yakker in the bar, then the monitor icon to open the full app.\nTo restore the original widget, middle-click Yakker and choose Roll back Desktop.")
 		if err != nil {
 			return errors.New("Desktop welcome notification unavailable.")
 		}

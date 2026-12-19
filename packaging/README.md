@@ -43,11 +43,18 @@ it is not a separate signing authority or a reproducible-build attestation.
 The 1.x widget installer accepts only verified 1.x archive pins. When Desktop
 becomes GitHub Latest the widget continues to follow the 1.x pin.
 
-The separate Linux x86-64 Desktop channel uses two files on main. Keep
+The separate Linux x86-64 Desktop channel uses separate files on main. Keep
 `beta-lock.json` compatible with widgets through 1.11.3 by leaving it on
 the last supported numbered beta. Widget 1.11.4 reads `desktop-lock.json`,
 which uses the same schema and accepts 2.0.0-beta.2 onward, 2.0.0-rc.1
-onward and stable 2.0.x. Advance this pin only after verifying the public
+onward and stable 2.0.x. Keep 2.1 offers off both older feeds.
+
+This development branch reads `desktop-preview.json` on main. Publish that
+file with the verified 2.0 release before shipping the updated widget.
+The new reader accepts the same 2.0 versions plus 2.1.0-beta.1 onward,
+2.1.0-rc.1 onward and stable 2.1.x. The original opt-in and rollback
+receipt continue to apply across the transition. Keep the last 2.0 pin
+available to 1.11.4. Advance each pin only after verifying the public
 AppImage size and SHA-256. Never reuse a version for a different build.
 Checks and installation are separate, and installation requires confirmation.
 
