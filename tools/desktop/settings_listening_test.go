@@ -77,12 +77,35 @@ func TestListeningInvalidFile(t *testing.T) {
 	if err := p.loadPreferences(); err == nil {
 		t.Fatal("accepted invalid JSON")
 	}
+	p.toggleFavorite(p.r.current.ID)
+	if p.Favorites[p.r.current.ID] || p.status == "" {
+		t.Fatal("accepted favorite after load failure")
+	}
+	p.Compact = true
+	if !errors.Is(p.savePreferences(), errUnreadablePreferences) {
+		t.Fatal("accepted view change after load failure")
+	}
+	p.openSettings()
+	p.settings.name.SetText("Radio")
+	p.settings.url.SetText("https://radio.example/live")
+	if !errors.Is(p.customStation(false), errUnreadablePreferences) || len(p.Custom) != 0 || len(p.r.stations) != 1 {
+		t.Fatal("accepted station edit after load failure")
+	}
 	p.gain(0)
 	if err := p.flushListening(); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "{" {
 		t.Fatal("overwrote damaged file", err)
+	}
+	if err := os.Rename(path, path+".damaged"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.loadPreferences(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.savePreferences(); err != nil {
+		t.Fatal("could not save after explicit recovery", err)
 	}
 }
 
