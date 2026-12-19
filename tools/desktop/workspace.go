@@ -161,6 +161,23 @@ func (p *panel) stopAudio() {
 	p.check(p.l.stop())
 	p.setTimer(0)
 }
+
+// Keep click targets stable across list reordering, and release both buttons
+// when a temporary bookmark leaves the rolling history.
+func (p *panel) syncLiveRows(marks []liveMark) {
+	if slices.Equal(p.liveRows, marks) {
+		return
+	}
+	for _, old := range p.liveRows {
+		if !slices.Contains(marks, old) {
+			id := fmt.Sprintf("liveMark%d:", old.ID)
+			delete(p.buttons, id+"0")
+			delete(p.buttons, id+"1")
+		}
+	}
+	p.liveRows = append(p.liveRows[:0], marks...)
+}
+
 func (p *panel) bookmarks(g C, y int) {
 	h := p.head()
 	if h.ID != "" && !p.l.clip {
@@ -181,9 +198,10 @@ func (p *panel) bookmarks(g C, y int) {
 		y += 46
 	}
 	var rows []entry
+	marks := p.liveMarks()
+	p.syncLiveRows(marks)
 	if h.ID == "" && p.active() && !p.liveOnly {
 		end, _, _ := p.stats()
-		marks := p.liveMarks()
 		for i := len(marks) - 1; i >= 0; i-- {
 			m := marks[i]
 			id := fmt.Sprintf("liveMark%d:", m.ID)

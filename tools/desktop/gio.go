@@ -45,6 +45,7 @@ type panel struct {
 	skyline                     cityCache
 	librarySearch, compactTools bool
 	liveHeld                    [2]bool
+	liveRows                    []liveMark
 	widgetClients               int
 	widgetRevision              uint64
 	fonts                       windowFonts

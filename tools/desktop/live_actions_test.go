@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/widget"
 	"github.com/joega/yakker/internal/recording"
 	"github.com/joega/yakker/tools/go-player/engine"
 )
@@ -120,5 +121,21 @@ func TestLiveMarksLimitAndExpiryNotice(t *testing.T) {
 	p.read()
 	if p.status != "Separate error" {
 		t.Fatal("lost unrelated error")
+	}
+}
+
+func TestLiveRowsReleaseExpiredButtons(t *testing.T) {
+	p := &panel{buttons: map[string]*widget.Clickable{"liveMark1:0": {}, "liveMark1:1": {}, "liveMark2:0": {}}}
+	marks := []liveMark{{1, 100}, {2, 200}}
+	p.syncLiveRows(marks)
+	// The owner prunes its marks in place.
+	marks[0] = marks[1]
+	p.syncLiveRows(marks[:1])
+	if len(p.buttons) != 1 || p.buttons["liveMark2:0"] == nil {
+		t.Fatal(p.buttons)
+	}
+	p.syncLiveRows(nil)
+	if len(p.buttons) != 0 {
+		t.Fatal(p.buttons)
 	}
 }
