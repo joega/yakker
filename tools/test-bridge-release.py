@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rehearse 1.11.0 and 1.11.1 -> current release in a temporary HOME without contacting GitHub or the shell.
+"""Rehearse 1.11.0, 1.11.1 and 1.11.2 -> current release in a temporary HOME without contacting GitHub or the shell.
 
 Run after building both Linux release archives at HEAD. Only GNU tar, Go, Git and
 the Go module cache are needed. --original-only validates the old inputs alone.
@@ -37,6 +37,10 @@ def main():
     current = json.loads((REPO / "manifest.json").read_text())["version"]
     for tag, commit, digests, folder in [
         ("v1.11.0", OLD, SHA256, args.legacy),
+        ("v1.11.1", "f8ad1128dc4a0a43c1a897113126023a1b20e2d1", {
+            "amd64": "002838ef79e0d980c8fbb831a1f7dd7d5910f84ca596760417e6c99af8e50b3c",
+            "arm64": "b45300b54b777ab837c17d53be6fe77b88617e073799e68130d527bf390291df",
+        }, args.dist),
         (previous["tag"], previous["sourceCommit"],
          {k: v["sha256"] for k, v in previous["archives"].items()}, args.dist),
     ]:
