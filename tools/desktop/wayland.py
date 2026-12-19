@@ -60,3 +60,33 @@ for token, addition in [
 ]:
     code = patch(code, token, addition)
 (target / "os_wayland.go").write_text(code)
+
+# EGL applies the swap interval to the calling thread's current draw
+# surface. At CreateSurface time Gio hasn't made that surface current.
+egl = (source / "egl_wayland.go").read_text()
+egl = patch(egl, """		// We're in charge of the frame callbacks, don't let eglSwapBuffers
+		// wait for callbacks that may never arrive.
+		ctx.EnableVSync(false)
+
+""", "")
+egl = patch(egl, "eglWin *C.struct_wl_egl_window", """eglWin *C.struct_wl_egl_window
+	intervalSet bool""")
+egl = patch(egl, "return c.Context.MakeCurrent()", """if err := c.Context.MakeCurrent(); err != nil {
+		return err
+	}
+	if !c.intervalSet {
+		// Gio already schedules Wayland frame callbacks.
+		c.Context.EnableVSync(false)
+		c.intervalSet = true
+	}
+	return nil
+}
+
+func (c *wlContext) Present() error {
+	// A surface enter can queue a frame just before KWin suspends it.
+	// Do not wait for an invisible surface. Resume configures redraw it.
+	if c.win.suspended {
+		return nil
+	}
+	return c.Context.Present()""")
+(target / "egl_wayland.go").write_text(egl)
