@@ -35,6 +35,12 @@ export GSETTINGS_BACKEND=memory XDG_SESSION_TYPE=wayland
 if [[ ${YAKKER_SOFTWARE:-0} == 1 ]];then export LIBGL_ALWAYS_SOFTWARE=1;fi
 prefix=${YAKKER_QA_PREFIX:-/usr}
 envs=("LD_LIBRARY_PATH=$prefix/lib:$prefix/lib/mutter-51" "XDG_DATA_DIRS=$prefix/share:/usr/share" "QT_PLUGIN_PATH=$prefix/lib/qt6/plugins" "QML_IMPORT_PATH=$prefix/lib/qt6/qml")
+# A long unattended benchmark crosses KDE's idle-lock timeout. Configure
+# only the freshly created test home. Explicit lock tests still work.
+if [[ $desktop == kwin || $desktop == plasma ]]; then
+    mkdir -p "$XDG_CONFIG_HOME"
+    printf '[Daemon]\nAutolock=false\n' >"$XDG_CONFIG_HOME/kscreenlockerrc"
+fi
 case "$desktop" in
     gnome|plasma)
         export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" GIO_USE_VFS=local
