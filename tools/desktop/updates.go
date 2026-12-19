@@ -68,7 +68,8 @@ var invalidRelease = errors.New("invalid release metadata")
 func fetchRelease(ctx context.Context, root string, preview bool) (string, error) {
 	name := "desktop-stable.json"
 	if preview {
-		name = "desktop-lock.json"
+		// The original feed stays on 2.0.x for managed 1.11.4 installs.
+		name = "desktop-preview.json"
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
