@@ -49,11 +49,11 @@ the last supported numbered beta. Widget 1.11.4 reads `desktop-lock.json`,
 which uses the same schema and accepts 2.0.0-beta.2 onward, 2.0.0-rc.1
 onward and stable 2.0.x. Keep 2.1 offers off both older feeds.
 
-This development branch reads `desktop-preview.json` on main. Publish that
-file with the verified 2.0 release before shipping the updated widget.
-The new reader accepts the same 2.0 versions plus 2.1.0-beta.1 onward,
-2.1.0-rc.1 onward and stable 2.1.x. The original opt-in and rollback
-receipt continue to apply across the transition. Keep the last 2.0 pin
+Widget 1.11.5 reads `desktop-stable.json` by default and rejects beta and
+RC offers on Stable. Explicit **Use Preview** selects `desktop-preview.json`
+on main. Channel changes clear cached offers. A newer installed preview stays
+in place until Stable catches up. The original Desktop opt-in and rollback
+receipt carry over from 1.11.4. Keep the last 2.0 pin
 available to 1.11.4. Advance each pin only after verifying the public
 AppImage size and SHA-256. Never reuse a version for a different build.
 Checks and installation are separate, and installation requires confirmation.

@@ -51,10 +51,11 @@ Sports and News stations; Yakker follows your active Omarchy theme._
 
 ## Optional Desktop updates
 
-The [published 1.11.4 widget](docs/releases/1.11.4.md) follows Desktop through
-2.0.x. This development branch adds Preview support for 2.1. The downloads
-below still point to 1.11.4. Existing Desktop preferences and rollback
-receipts carry over.
+[Widget 1.11.5](docs/releases/1.11.5.md) adds optional Desktop 2.1 previews.
+Existing Desktop checks stay on **Stable**. Middle-click a managed Desktop
+widget, or open **Settings → Listening → App updates** in the original player.
+After updating the widget, select **Use Preview → Check Desktop** to try
+the new player. **Use Stable** waits for a newer stable build without downgrading.
 The 1.x updater stays on verified widget releases even if GitHub lists Desktop as
 the latest release.
 
@@ -84,7 +85,7 @@ monitors and does not repeat for each release.
 Middle-click Yakker and choose **Check Desktop**. When a newer verified build is
 available, stop playback, finish recordings and close the full window. Choose
 **Update Desktop**, confirm the offered version and close the panel.
-The stable widget checks its own updates separately. Opted-in users get a daily check for betas, release candidates and stable releases and one notification per new version while the widget is running. **Disable checks** stops these checks. Downloads and installation require confirmation.
+The stable widget checks its own updates separately. Desktop checks run daily on the selected channel with one notification per new version while the widget is running. **Disable checks** stops these checks. Downloads and installation require confirmation.
 **Roll back Desktop** restores the original widget in the managed bar slot, even after
 multiple Desktop updates.
 
@@ -172,11 +173,11 @@ upgrade details.
 ### Compiled download
 
 Get the matching Linux amd64 or arm64 archive and its checksum from
-[the 1.11.4 widget release](https://github.com/joega/yakker/releases/tag/v1.11.4). For example:
+[the 1.11.5 widget release](https://github.com/joega/yakker/releases/tag/v1.11.5). For example:
 
 ```sh
-sha256sum -c yakker-1.11.4-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.11.4-linux-amd64.tar.gz
+sha256sum -c yakker-1.11.5-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.11.5-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -187,7 +188,7 @@ ARM64 is cross-built; playback on physical ARM64 hardware remains unverified.
 ### From source
 
 ```sh
-git clone --branch v1.11.4 https://github.com/joega/yakker.git
+git clone --branch v1.11.5 https://github.com/joega/yakker.git
 cd yakker
 make build
 ./yakker install
