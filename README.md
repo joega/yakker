@@ -18,7 +18,7 @@ before saving. [Explore Beta 4](docs/desktop/beta-4.md).
 
 [Yakker 2.0 Beta 4](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.4)
 includes its own audio engine. You don't need to install mpv or FFmpeg.
-The [Omarchy widget 1.11.3](https://github.com/joega/yakker/releases/tag/v1.11.3)
+The [Omarchy widget 1.11.4](https://github.com/joega/yakker/releases/tag/v1.11.4)
 remains the stable release.
 
 | Platform | Download | Start listening |
@@ -103,10 +103,10 @@ widget and the full desktop window share one Go player. You can close the
 window and keep listening from the bar.
 
 **Updating from Beta 2 or 3 in the original bar slot?** Middle-click Yakker for
-**App updates**. If you're on 1.11.2, first choose **Check now → Update and
-restart** to get 1.11.3. Finish recordings, stop playback and close the full
-window. Choose **Check beta → Update Desktop beta** and confirm Beta 4.
-The widget also checks daily while opted in. **Disable beta** stops checks
+**App updates**. First choose **Check now → Update and
+restart** to get 1.11.4. Finish recordings, stop playback and close the full
+window. Choose **Check Desktop → Update Desktop** and confirm Beta 4.
+The widget also checks daily while opted in. **Disable checks** stops checks
 and leaves Desktop installed.
 
 **Returning to stable?** Pause Desktop schedules, finish recordings, stop
@@ -114,12 +114,12 @@ playback and close the full window. Middle-click Yakker and confirm **Roll
 back Desktop**. The original bar widget returns and both libraries stay intact.
 
 **Already using the stable widget?** Open **Settings → Listening → App updates**.
-Choose **Check now** and **Update and restart** to get 1.11.3. Return to
-**App updates** and choose **Enable beta → Check beta → Install Desktop beta**.
+Choose **Check now** and **Update and restart** to get 1.11.4. Return to
+**App updates** and choose **Enable checks → Check Desktop → Install Desktop**.
 Confirm and optionally copy your listening settings. Close the panel to switch
 the same icon to Desktop. **Middle-click Yakker** to reopen stable settings
 and roll back. Existing separate installs keep their manual placement.
-See [migration and rollback](docs/releases/1.11.3.md). The beta stays off by default.
+See [migration and rollback](docs/releases/1.11.4.md). The beta stays off by default.
 
 **Install directly from the AppImage.** Use this route only for an independent
 Desktop widget. If you opted in through the 1.11 widget, use its update or rollback
@@ -149,7 +149,7 @@ versions can reference the same audio files. Schedule each show only once.
 
 See the [recording migration guide](tools/desktop/omarchy/migration.md) before moving a library.
 
-For the stable widget, [build from the 1.11.3 tag](docs/omarchy.md#from-source).
+For the stable widget, [build from the 1.11.4 tag](docs/omarchy.md#from-source).
 The root manifest on main belongs to the legacy code used to stage the Desktop widget.
 The Desktop version is in [tools/desktop/VERSION](tools/desktop/VERSION).
 

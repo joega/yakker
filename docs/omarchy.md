@@ -1,6 +1,6 @@
 # Yakker 1.x · Omarchy widget and terminal player
 
-Looking for the standalone player? See the [Yakker 2.0 desktop beta](../README.md).
+Looking for the standalone player? See the [Yakker 2.0 desktop player](../README.md).
 
 The stable widget lives in the Quattro bar and follows your Omarchy theme.
 The screenshots, installation steps and reference below cover the widget
@@ -45,21 +45,18 @@ and its Linux terminal tools.
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## Desktop beta channel in 1.11.3
+## Desktop channel in 1.11.4
 
-**Already using Beta 2 or 3 in the original bar slot?** Middle-click Yakker.
-If you still have 1.11.2, choose **Check now → Update and restart** to get
-1.11.3. Finish recordings, stop playback and close the full player. Choose
-**Check beta → Update Desktop beta** and confirm Beta 4. The widget checks for new betas daily while opted in and
-notifies you once per new release. Review the offer and confirm installation
-before the AppImage downloads. **Disable beta** stops beta checks.
+Open **Settings → Listening → App updates** or middle-click a managed
+Desktop icon. Use **Check now → Update and restart** to get 1.11.4 first.
+On Linux x86-64 choose **Enable checks** if needed, then **Check Desktop**.
+Finish recordings, stop playback and close the full player. Choose **Install
+Desktop** or **Update Desktop** and confirm. Checks are daily while opted in.
+**Disable checks** leaves Desktop installed.
 
-On Linux x86-64, open **Settings → Listening → App updates**. Update to
-1.11.3, then choose **Enable beta → Check beta → Install Desktop beta**.
-Confirm and optionally copy your listening settings. Close the panel to
-switch the current icon to Desktop. Middle-click for stable settings and
-rollback. See the [installation, migration and rollback guide](releases/1.11.3.md)
-for existing separate installations and recording safeguards.
+Close the panel to switch the current bar icon to Desktop. Middle-click for
+stable settings and rollback. See the [installation and rollback guide](releases/1.11.4.md)
+for separate installations and recording safeguards.
 
 ## Widget highlights in 1.11.0
 
@@ -153,8 +150,8 @@ Get the matching Linux amd64 or arm64 archive and its checksum from
 [Releases](https://github.com/joega/yakker/releases/latest). For example:
 
 ```sh
-sha256sum -c yakker-1.11.3-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.11.3-linux-amd64.tar.gz
+sha256sum -c yakker-1.11.4-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.11.4-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -165,7 +162,7 @@ ARM64 is cross-built; playback on physical ARM64 hardware remains unverified.
 ### From source
 
 ```sh
-git clone --branch v1.11.3 https://github.com/joega/yakker.git
+git clone --branch v1.11.4 https://github.com/joega/yakker.git
 cd yakker
 make build
 ./yakker install
