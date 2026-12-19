@@ -146,3 +146,43 @@ func TestAppImageBackup(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestAppImageHandoff(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("AppImage")
+	}
+	dir := t.TempDir()
+	old := filepath.Join(dir, "Yakker.AppImage")
+	if err := os.WriteFile(old, []byte("original"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, busy := range []bool{true, false} {
+		tmp, err := os.MkdirTemp(dir, "download-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		staged := filepath.Join(tmp, "next")
+		if err = os.WriteFile(staged, []byte("new"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		backend := &captureRequests{}
+		if busy {
+			backend.err = errVerifyUpdate
+		}
+		result, e := (updateResult{path: staged, current: old, oldDigest: fmt.Sprintf("%x", sha256.Sum256([]byte("original")))}).install(backend)
+		if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+			t.Fatal("staging directory left behind")
+		}
+		b, err := os.ReadFile(old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if busy {
+			if e == nil || string(b) != "original" || backend.last.Action != "reserveHandoff" {
+				t.Fatal("recording not protected", e)
+			}
+		} else if e != nil || !result.installed || string(b) != "new" || backend.last.Action != "releaseHandoff" {
+			t.Fatal(e, result)
+		}
+	}
+}

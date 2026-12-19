@@ -195,7 +195,9 @@ func (p *panel) requestRelease(now time.Time, root string) {
 			next := r.updatePrefs
 			if v != next.Available {
 				r.result = updateResult{}
-				p.confirm = ""
+				if p.confirm == "installRelease" {
+					p.confirm = ""
+				}
 			}
 			next.Available = v
 			if v == "" {
@@ -221,6 +223,13 @@ func (p *panel) downloadRelease(install bool) {
 		result, err := obtainUpdate(ctx, version, preview, install)
 		p.post(func() {
 			r.busy, r.downloading = false, false
+			if err == nil && install {
+				var backend recording.Backend
+				if p.r != nil && !p.changing && !p.serviceDown {
+					backend = p.r.backend
+				}
+				result, err = result.install(backend)
+			}
 			if err != nil {
 				r.message = "Could not save the update. Use Releases."
 				if len(err.Error()) < 58 {
@@ -275,7 +284,9 @@ func (p *panel) updateView(g C, section func(int, []byte, string, string)) {
 			if !r.busy && !r.result.installed && preview != r.Preview && r.save(updatePrefs{Daily: r.Daily, Preview: preview}) {
 				r.message = ""
 				r.result = updateResult{}
-				p.confirm = ""
+				if p.confirm == "installRelease" {
+					p.confirm = ""
+				}
 			}
 		})
 	}
