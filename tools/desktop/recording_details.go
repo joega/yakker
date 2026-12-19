@@ -52,7 +52,7 @@ func (p *panel) recordingDetails(g C) {
 	// Always use the latest snapshot. Jobs can finish or disappear while
 	// this page is open, including in the separate login recorder.
 	idx := &p.libraryRows
-	idx.filter(p.snapshot, idx.query, p.parts)
+	idx.filter(p.snapshot, idx.query, p.parts, idx.status)
 	var parts []recording.Recording
 	at := -1
 	for _, group := range idx.groups {

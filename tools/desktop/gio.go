@@ -43,18 +43,19 @@ type panel struct {
 	widgetRevision uint64
 	fonts          windowFonts
 	hostWindow
-	surfaceSize  image.Point
-	reclaimAfter time.Time
-	peakCache    peakCache
-	cutCancel    context.CancelFunc
-	libraryRows  recordingIndex
-	lastFrame    time.Time
-	endNotices   func()
-	changing     bool
-	handoff      sync.WaitGroup
-	ui           sync.Mutex
-	events       chan func()
-	choosing     bool
+	surfaceSize     image.Point
+	reclaimAfter    time.Time
+	peakCache       peakCache
+	cutCancel       context.CancelFunc
+	libraryRows     recordingIndex
+	recordingStatus int
+	lastFrame       time.Time
+	endNotices      func()
+	changing        bool
+	handoff         sync.WaitGroup
+	ui              sync.Mutex
+	events          chan func()
+	choosing        bool
 	*session
 	preferences
 	settings  *settingsForm

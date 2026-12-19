@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,6 +67,7 @@ func (p *panel) switchTab(tab string) {
 	p.confirm = ""
 	p.parts = ""
 	p.filter.SetText("")
+	p.recordingStatus = 0
 	p.list.Position = layout.Position{}
 }
 func (p *panel) chip(g C, id, label string, x, y, w int, selected bool, fn func()) {
@@ -195,13 +197,13 @@ type recordingGroup struct {
 }
 type recordingRow struct{ group, part int }
 type recordingIndex struct {
-	snapshot        *recording.Snapshot
-	groups          []recordingGroup
-	query, expanded string
-	rows            []recordingRow
+	snapshot                *recording.Snapshot
+	groups                  []recordingGroup
+	query, expanded, status string
+	rows                    []recordingRow
 }
 
-func (idx *recordingIndex) filter(snapshot *recording.Snapshot, q, expanded string) {
+func (idx *recordingIndex) filter(snapshot *recording.Snapshot, q, expanded, status string) {
 	if idx.snapshot != snapshot {
 		*idx = recordingIndex{snapshot: snapshot, groups: make([]recordingGroup, 0, len(snapshot.Recordings))}
 		lookup := make(map[string]int, len(snapshot.Recordings))
@@ -224,14 +226,19 @@ func (idx *recordingIndex) filter(snapshot *recording.Snapshot, q, expanded stri
 			}
 		}
 		idx.rows = make([]recordingRow, 0, len(idx.groups))
-	} else if idx.query == q && idx.expanded == expanded {
+	} else if idx.query == q && idx.expanded == expanded && idx.status == status {
 		return
 	}
-	idx.query, idx.expanded = q, expanded
+	idx.query, idx.expanded, idx.status = q, expanded, status
 	idx.rows = idx.rows[:0]
 	for j, g := range idx.groups {
 		first := g.parts[0]
 		if q != "" && !strings.Contains(strings.ToLower(first.Label+" "+first.StationName), q) {
+			continue
+		}
+		// Keep the whole show when any recovered part matches. Filtering
+		// individual parts would hide gaps and renumber the remaining rows.
+		if status != "" && !slices.ContainsFunc(g.parts, func(r recording.Recording) bool { return r.Status == status }) {
 			continue
 		}
 		if len(g.parts) > 1 {
@@ -246,11 +253,20 @@ func (idx *recordingIndex) filter(snapshot *recording.Snapshot, q, expanded stri
 	}
 }
 func (p *panel) recordings(g C, y int) {
-	p.field(g, &p.filter, 24, y, width(g)-171, "Search by show or station")
+	statuses := [...]struct{ value, label string }{
+		{"", "All statuses"}, {"recording", "Recording"}, {"complete", "Saved"}, {"partial", "Partial"}, {"error", "Failed"}, {"missing", "Missing"}, {"missed", "Missed"},
+	}
+	status := statuses[p.recordingStatus]
+	p.field(g, &p.filter, 24, y, width(g)-302, "Show or station")
+	p.chip(g, "filterStatus", status.label+"  ›", width(g)-268, y+2, 121, p.recordingStatus != 0, func() {
+		p.recordingStatus = (p.recordingStatus + 1) % len(statuses)
+		p.list.Position = layout.Position{}
+		p.parts = ""
+	})
 	p.chip(g, "manualCapture", "Record now…", width(g)-137, y+2, 113, true, p.openCapture)
 	q := strings.ToLower(strings.TrimSpace(p.filter.Text()))
 	idx := &p.libraryRows
-	idx.filter(p.snapshot, q, p.parts)
+	idx.filter(p.snapshot, q, p.parts, status.value)
 	p.lazyRows(g, y+47, len(idx.rows), "No matching recordings. Record a station or schedule a show.", func(n int) entry {
 		row := idx.rows[n]
 		group := idx.groups[row.group]
