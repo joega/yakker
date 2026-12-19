@@ -8,20 +8,25 @@ import (
 // Request is shared by the local recorder and the background service. The
 // widget's controller still resolves station IDs and owns playback.
 type Request struct {
-	Action    string
-	Revision  int64
-	ID        string
-	Settings  *Settings
-	Schedule  *Schedule
-	Minutes   int
-	Path      string
-	BackupID  string
-	Token     string
-	Position  float64
-	Completed bool
-	Enabled   bool
-	Clip      *Clip
-	Bookmark  *Bookmark
+	Action        string
+	HistoryFrames int64      `json:",omitempty"`
+	LiveBookmarks []Bookmark `json:",omitempty"`
+	RetroSeconds  int64      `json:",omitempty"`
+	MarkID        int64      `json:",omitempty"`
+	Generation    uint64     `json:",omitempty"`
+	Revision      int64
+	ID            string
+	Settings      *Settings
+	Schedule      *Schedule
+	Minutes       int
+	Path          string
+	BackupID      string
+	Token         string
+	Position      float64
+	Completed     bool
+	Enabled       bool
+	Clip          *Clip
+	Bookmark      *Bookmark
 }
 
 type Reply struct {

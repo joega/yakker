@@ -32,6 +32,7 @@ type CaptureBackend interface {
 
 type activeJob struct {
 	capture   captureJob
+	bookmarks []Bookmark
 	reason    string
 	resume    bool
 	stopping  bool
@@ -394,6 +395,28 @@ func (m *Manager) UpsertSchedule(revision int64, schedule Schedule) error {
 
 // StartNow starts an independent capture without adding a schedule.
 func (m *Manager) StartNow(revision int64, station Schedule, duration time.Duration) error {
+	return m.startNow(revision, station, duration, nil)
+}
+
+// StartBuffered takes ownership of the input only on success. Minutes
+// describes future airtime, independent of the amount of retained history.
+func (m *Manager) StartBuffered(q Request, input *BufferedCapture) error {
+	if m.config.Backend == nil || q.Schedule == nil || q.Minutes < 1 || q.Minutes > 720 || input == nil || input.Source == nil || input.Frames <= 0 || input.Frames > 1800*48000 {
+		return errors.New("invalid buffered recording")
+	}
+	copyInput := *input
+	copyInput.Bookmarks = append([]Bookmark(nil), input.Bookmarks...)
+	for i := range copyInput.Bookmarks {
+		copyInput.Bookmarks[i].ID = newID()
+	}
+	if err := validateBookmarks(copyInput.Bookmarks, float64(input.Frames)/48000, libraryIndexVersion); err != nil {
+		return err
+	}
+	sort.SliceStable(copyInput.Bookmarks, func(i, j int) bool { return copyInput.Bookmarks[i].Position < copyInput.Bookmarks[j].Position })
+	return m.startNow(q.Revision, *q.Schedule, time.Duration(q.Minutes)*time.Minute, &copyInput)
+}
+
+func (m *Manager) startNow(revision int64, station Schedule, duration time.Duration, input *BufferedCapture) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.writable(revision); err != nil {
@@ -407,7 +430,11 @@ func (m *Manager) StartNow(revision int64, station Schedule, duration time.Durat
 	}
 	station.ID = newID()
 	now := m.config.Now()
-	return m.startLocked(station, occurrence{Key: station.ID + ":" + now.UTC().Format("2006-01-02"), Start: now, End: now.Add(duration)}, now, "")
+	start := now
+	if input != nil {
+		start = now.Add(-time.Duration(input.Frames) * time.Second / 48000)
+	}
+	return m.startWithAudioLocked(station, occurrence{Key: station.ID + ":" + now.UTC().Format("2006-01-02"), Start: start, End: now.Add(duration)}, now, "", input)
 }
 
 // SetPlaybackPosition checkpoints progress without invalidating editing drafts.
@@ -819,6 +846,10 @@ func (m *Manager) scheduleLocked(now time.Time) error {
 }
 
 func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent string) error {
+	return m.startWithAudioLocked(rule, o, now, parent, nil)
+}
+
+func (m *Manager) startWithAudioLocked(rule Schedule, o occurrence, now time.Time, parent string, input *BufferedCapture) error {
 	if len(m.state.Recordings) >= maxRecordings {
 		return boundsError("recording history", maxRecordings)
 	}
@@ -849,13 +880,18 @@ func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent
 		}
 	}
 	if reason != "" {
+		if input != nil {
+			return errors.New(reason)
+		}
 		r.Status = "missed"
 		r.Reason = reason
 		r.EndedAt = timestamp(now)
 	} else {
 		r.Filename = r.ID + ".partial"
 		r.StartedAt = timestamp(now)
-		if now.Sub(o.captureStart()) > 2*time.Second {
+		if input != nil {
+			r.StartedAt = timestamp(o.Start)
+		} else if now.Sub(o.captureStart()) > 2*time.Second {
 			r.Reason = "started after scheduled beginning"
 			if o.captureStart().Before(o.Start) {
 				r.Reason = "started after capture window began"
@@ -881,16 +917,23 @@ func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent
 		return nil
 	}
 	// Persist the identity before creating media or launching any process.
-	job, err := m.startCapture(context.Background(), CaptureOptions{FFmpeg: m.config.FFmpeg, FFprobe: m.config.FFprobe, URL: r.StreamURL, Path: filepath.Join(r.Folder, r.Filename), End: o.captureEnd(), StopGrace: m.config.StopGrace})
+	job, err := m.startCapture(context.Background(), CaptureOptions{Buffered: input, FFmpeg: m.config.FFmpeg, FFprobe: m.config.FFprobe, URL: r.StreamURL, Path: filepath.Join(r.Folder, r.Filename), End: o.captureEnd(), StopGrace: m.config.StopGrace})
 	if err != nil {
 		s = m.state.clone()
 		i := len(s.Recordings) - 1
 		s.Recordings[i].Status = "error"
 		s.Recordings[i].Reason = "cannot start recording encoder"
 		s.Recordings[i].EndedAt = timestamp(now)
-		return m.commit(s)
+		commitErr := m.commit(s)
+		if input != nil {
+			return errors.Join(err, commitErr)
+		}
+		return commitErr
 	}
 	m.jobs[r.ID] = &activeJob{capture: job}
+	if input != nil {
+		m.jobs[r.ID].bookmarks = input.Bookmarks
+	}
 	m.readinessAt = time.Time{}
 	m.syncSleepLocked()
 	m.notify()
@@ -936,6 +979,12 @@ func (m *Manager) finishLocked(id string, job *activeJob, result CaptureResult) 
 	early := endedAt.Before(r.captureEnd().Add(-2 * time.Second))
 	r.Bytes = result.Bytes
 	r.DurationSeconds = result.DurationSeconds
+	for _, mark := range job.bookmarks {
+		if mark.Position <= r.DurationSeconds && r.DurationSeconds > 0 && r.Bytes > 0 {
+			r.Bookmarks = append(r.Bookmarks, mark)
+			s.Version = libraryIndexVersion
+		}
+	}
 	r.Resume = job.resume
 	if job.reason != "" {
 		r.Reason = job.reason
