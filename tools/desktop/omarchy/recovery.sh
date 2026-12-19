@@ -91,6 +91,8 @@ else
 fi
 timeout 22 quickshell --no-color -p "$PWD/shell" >second.log 2>&1
 grep RECOVERED second.log
+grep MARK_CLIP_PASS second.log
+grep LIVE_CLIP_PASS second.log
 grep RECORDING_NOTICE second.log
 grep RECORDING_PASS second.log
 "$exe" -quit-background

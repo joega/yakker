@@ -230,6 +230,9 @@ func (p *panel) hostEvent(event any) {
 func (p *panel) hostCommand(q guiRequest, _ uint32) error {
 	switch q.Op {
 	case "service":
+		if p.quick.Busy {
+			return errors.New("Wait for Quick Save to finish")
+		}
 		if p.changing {
 			return errors.New("recorder handoff already in progress")
 		}

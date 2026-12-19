@@ -32,6 +32,8 @@ def stage(repo, dest, plugin_id, version):
                 continue
             files.add(name)
             print(line, file=out)
+        print("LiveTools 1.0 LiveTools.qml", file=out)
+    shutil.copyfile(HERE / "LiveTools.qml", dest / "LiveTools.qml")
     for name in files:
         shutil.copyfile(repo / name, dest / name)
     subprocess.run(["patch", "-p1", "--batch", "--forward", "--fuzz=0",

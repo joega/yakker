@@ -43,10 +43,15 @@ export YAKKER_MP3="$root/tools/ci/tone.mp3" YAKKER_TEST_BUS=1
 export YAKKER_LINUX_QA_EXE="$tmp/squashfs-root/usr/bin/yakker-gio"
 (cd build/desktop && dbus-run-session --config-file="$root/tools/desktop/test-bus.conf" -- \
     go test -race -count=1 -timeout 8m -tags 'netgo osusergo novulkan gio' -v .) | tee "$out/logs/desktop.txt"
+bash tools/ci/check-live-controls.sh "$out/logs/desktop.txt"
+if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+    (cd build/desktop && go test -count=1 -timeout 6m -tags "netgo osusergo novulkan gio fullrewind" -v -run '^TestRetroFullBuffer$' .) | tee "$out/logs/fullrewind.txt"
+    grep -qF -- '--- PASS: TestRetroFullBuffer ' "$out/logs/fullrewind.txt"
+fi
 # A missing fixture or session bus can silently skip integration tests.
 for test in TestLinuxHiddenSchedule TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip \
             TestPrivatePortal TestLinuxNoticeWire TestLinuxTray TestCaptureDialogsAtMinimumSize \
-            TestWidgetLibraryLegacyExport TestLoginOwnership; do
+            TestWidgetLibraryLegacyExport TestWidgetLiveActions TestLinuxGUITransport TestLoginOwnership; do
     grep -Fq -- "--- PASS: $test " "$out/logs/desktop.txt" || { echo "Missing pass for $test"; exit 1; }
 done
 

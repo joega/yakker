@@ -39,9 +39,10 @@ func (p *panel) stationSubtitle(id string) string {
 	return d.City + " · " + d.Country
 }
 
+// The result is borrowed until the next search. Actions capture station indices, not the scratch buffers.
 func (p *panel) matchStations(query string) []int {
 	terms := strings.Fields(strings.ToLower(query))
-	var favorites, others []int
+	favorites, others := p.stationMatches[:0], p.otherStations[:0]
 	for i, s := range p.r.stations {
 		favorite := p.Favorites[s.ID]
 		if p.starsOnly && !favorite {
@@ -76,7 +77,9 @@ func (p *panel) matchStations(query string) []int {
 			others = append(others, i)
 		}
 	}
-	return append(favorites, others...)
+	p.otherStations = others
+	p.stationMatches = append(favorites, others...)
+	return p.stationMatches
 }
 
 var countryNames = map[string]string{"US": "United States USA", "GB": "United Kingdom UK England", "CA": "Canada", "IE": "Ireland"}
@@ -86,6 +89,9 @@ func (p *panel) chooseStation(index int) {
 	if p.rule != nil {
 		if p.rule.label.Text() == p.rule.station.Name {
 			p.rule.label.SetText(st.Name)
+		}
+		if p.rule.station.ID != st.ID {
+			p.rule.retroMark, p.rule.retroSeconds = 0, 0
 		}
 		p.rule.station = st
 		return

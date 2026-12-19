@@ -161,6 +161,8 @@ func (p *panel) widgetMutation(action string, req, out map[string]any) error {
 		recording.Request
 		StationID       string
 		DurationMinutes int
+		RewindSeconds   int64
+		LiveMarkID      int64
 		RefreshStation  bool
 	}
 	data, err := json.Marshal(req)
@@ -205,7 +207,15 @@ func (p *panel) widgetMutation(action string, req, out map[string]any) error {
 			return nil
 		}
 	}
-	_, err = p.ownerLibrary(q.Request)
+	if action == "startRecording" && (q.RewindSeconds != 0 || q.LiveMarkID != 0) {
+		if source := p.widgetSource(); source == 0 || widgetNumber(req, "source") != float64(source) ||
+			p.head().ID != "" || q.StationID != p.r.current.ID {
+			return errors.New("live audio changed, reopen Record now")
+		}
+		_, err = p.startRetro(q.Request, q.RewindSeconds, q.LiveMarkID)
+	} else {
+		_, err = p.ownerLibrary(q.Request)
+	}
 	if err != nil {
 		return err
 	}
@@ -399,8 +409,9 @@ func (p *panel) widgetCut(action string, req, out map[string]any) {
 	c := &cutEditor{ctx: p.ctx}
 	l := listener{backend: p.l.backend, clip: p.l.clip, items: p.l.items}
 	player, remote, name, folder := p.p, p.remote, p.r.current.Name, p.snapshot.Settings.Folder
+	generation := p.generation
 	work := func() error {
-		if err := c.freeze(c.ctx, player, remote, &l, name, h, a, b); err != nil {
+		if err := c.freeze(c.ctx, player, remote, generation, &l, name, h, a, b); err != nil {
 			return err
 		}
 		if err := c.ctx.Err(); err != nil {

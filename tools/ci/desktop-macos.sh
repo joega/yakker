@@ -74,37 +74,37 @@ export YAKKER_MAC_EXE="$binary" YAKKER_MAC_DIALOG_QA=1
 go test -count=1 -timeout 6m -v ./internal/recording
 (cd tools/go-player && go test -count=1 -timeout 6m -v -tags "$tags" ./engine)
 (cd "$stage" && go test -race -count=1 -timeout 6m -v -tags "$tags" .) | tee "$out/logs/desktop.txt"
+bash tools/ci/check-live-controls.sh "$out/logs/desktop.txt"
+if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+    (cd "$stage" && go test -count=1 -timeout 6m -tags "$tags fullrewind" -v -run '^TestRetroFullBuffer$' .) | tee "$out/logs/fullrewind.txt"
+    grep -qF -- '--- PASS: TestRetroFullBuffer ' "$out/logs/fullrewind.txt"
+fi
 for test in TestMacGUITransport TestMacWindowOwnership TestMacBackgroundPolicy TestMacRecordingAlerts TestMacMediaCommands TestMacNowPlayingUpdates TestDesktopRadio TestListeningRestart TestListeningInvalidFile TestListeningLegacyAndBounds TestListeningCustomStation TestMacDialogPaths TestMacDialogCancellation TestMacPackagedSession TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip \
     TestCaptureDialogsAtMinimumSize TestCaptureRemaining TestScheduleRepeatControls TestSettingsNavigationAndDuration TestIconVariants; do
     grep -Fq -- "--- PASS: $test " "$out/logs/desktop.txt" || { echo "Required Mac test did not pass: $test" >&2; exit 1; }
 done
 # Keep the array nonempty under macOS Bash 3.2 with nounset enabled.
 smoke_args=("$binary")
-if [[ -d build/baseline-6d ]]; then
-    bash build/baseline-6d/tools/ci/stage-desktop.sh
-    # Instrument only the staged reference. Both builds must exercise
-    # the same phase durations and signal after the first Gio submission.
-    ref=build/baseline-6d/build/native-desktop
-    cp tools/desktop/benchmark.go "$ref/"
-    python3 - "$ref/gio.go" <<'PYCODE'
-from pathlib import Path
-import sys
-file = Path(sys.argv[1])
-source = file.read_text()
-if source.count("e.Frame(g.Ops)") != 1:
-    raise SystemExit("review reference frame instrumentation")
-file.write_text(source.replace("e.Frame(g.Ops)", "e.Frame(g.Ops)\n            p.exercise.frameSubmitted()"))
-PYCODE
+if [[ -d build/baseline-2.0 ]]; then
+    bash build/baseline-2.0/tools/ci/stage-desktop.sh
+    # 2.0 already reports first submission and supports long phases.
+    # Keep the reference source untouched and use the same native codecs.
     old=$out/baseline/Yakker.app
     mkdir -p "$out/baseline"
     ditto "$app" "$old"
-    /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 8' "$old/Contents/Info.plist"
-    (cd build/baseline-6d/build/native-desktop && go build -tags "$tags" -trimpath -buildvcs=false \
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 2.0.0' "$old/Contents/Info.plist"
+    (cd build/baseline-2.0/build/native-desktop && go build -tags "$tags" -trimpath -buildvcs=false \
         -ldflags="-s -w -X gioui.org/app.ID=io.github.joega.Yakker" -o "$old/Contents/MacOS/Yakker" .)
     codesign --force --sign - --timestamp=none "$old"
     smoke_args+=("$old/Contents/MacOS/Yakker")
     export YAKKER_BENCH_LONG=1
 fi
-python3 tools/ci/desktop-smoke.py "${smoke_args[@]}"
+python3 tools/ci/desktop-smoke.py "${smoke_args[@]}" | tee "$out/logs/playback.txt"
+if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+    python3 tools/ci/compare-visible.py "$out/logs/playback.txt"
+fi
 unset YAKKER_BENCH_LONG
-python3 tools/ci/mac-background.py "$binary"
+if [[ ${YAKKER_MEASURE_VISIBLE:-0} == 1 ]]; then
+    python3 tools/ci/mac-background.py "$old/Contents/MacOS/Yakker" | tee "$out/logs/background-baseline.txt"
+fi
+python3 tools/ci/mac-background.py "$binary" | tee "$out/logs/background.txt"

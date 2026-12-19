@@ -17,6 +17,8 @@ import (
 )
 
 type scheduleForm struct {
+	generation                                 uint64
+	retroSeconds, retroMark                    int64
 	manual                                     bool
 	minutes                                    widget.Editor
 	station                                    station

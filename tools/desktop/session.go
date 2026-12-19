@@ -37,6 +37,11 @@ type streamRetry struct {
 }
 
 type session struct {
+	marks                                []liveMark
+	nextMark                             int64
+	quick                                quickSaveState
+	liveUntil                            time.Time
+	liveMessage                          string
 	remote                               remotePlayer
 	state                                transportState
 	generation                           uint64
@@ -100,6 +105,7 @@ func (s *session) start(live bool) error {
 	}
 	s.p = p
 	s.generation++
+	s.marks = nil
 	s.reclaimAtFrame = 0
 	if live && s.desktopPolling && !s.liveOnly {
 		s.reclaimAtFrame = int64(duration) * sampleRate
@@ -227,6 +233,7 @@ func (s *session) live() error {
 	s.p.Live()
 	if s.bufferMinutes == -1 {
 		s.liveOnly = true
+		s.marks = nil
 		s.p.SetLiveOnly(true)
 	}
 	s.paused = false
@@ -350,6 +357,12 @@ type view struct {
 
 func clock(n int64) string { return fmt.Sprintf("%02d:%02d", n/sampleRate/60, n/sampleRate%60) }
 func (s *session) read() view {
+	if s.liveMessage != "" && time.Now().After(s.liveUntil) {
+		if s.status == s.liveMessage {
+			s.status = ""
+		}
+		s.liveMessage = ""
+	}
 	if !s.desktopPolling && time.Since(s.lastRead) > 3*time.Second {
 		if err := s.refresh(); err != nil {
 			s.check(err)

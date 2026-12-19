@@ -44,6 +44,16 @@ type panel struct {
 	glowColor                   ink
 	skyline                     cityCache
 	librarySearch, compactTools bool
+	liveHeld                    [2]bool
+	quickMenu                   *quickMenu
+	clipStart                   *livePoint
+	renameMark                  int64
+	markDraft                   widget.Editor
+	liveRows                    []liveMark
+	bookmarkEnds                bookmarkIndex
+	clipMatches                 []int
+	stationMatches              []int
+	otherStations               []int
 	widgetClients               int
 	widgetRevision              uint64
 	fonts                       windowFonts
@@ -444,9 +454,18 @@ func (p *panel) skip(direction string) {
 }
 
 func (p *panel) shortcuts(g C) {
-	if p.settings != nil || p.rule != nil || p.cut != nil || g.Focused(&p.search) || g.Focused(&p.filter) || g.Focused(&p.markName) || g.Focused(&p.clipPath) || g.Focused(&p.clipTitle) {
+	if p.quickMenu != nil && (p.settings != nil || p.rule != nil || p.cut != nil || !p.active() || p.head().ID != "" || p.quickMenu.generation != p.generation || p.liveOnly) {
+		p.quickMenu = nil
+	}
+	if p.quickMenu != nil || g.Focused(&p.markDraft) {
+		p.liveHeld = [2]bool{}
 		return
 	}
+	if p.settings != nil || p.rule != nil || p.cut != nil || g.Focused(&p.search) || g.Focused(&p.filter) || g.Focused(&p.markName) || g.Focused(&p.clipPath) || g.Focused(&p.clipTitle) {
+		p.liveHeld = [2]bool{}
+		return
+	}
+	p.liveShortcuts(g)
 	for {
 		ev, ok := g.Event(key.Filter{Name: "P"}, key.Filter{Name: "M"}, key.Filter{Name: "C"}, key.Filter{Name: "R"}, key.Filter{Name: "G"}, key.Filter{Name: "["}, key.Filter{Name: "]"}, key.Filter{Name: key.NameLeftArrow}, key.Filter{Name: key.NameRightArrow})
 		if !ok {

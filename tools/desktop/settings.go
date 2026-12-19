@@ -44,10 +44,11 @@ type preferences struct {
 	Custom                []station
 	Details               map[string]stationDetails `json:",omitempty"`
 	Buffer, Minutes       int
+	QuickSeconds          int `json:",omitempty"`
 }
 
 func (p *panel) loadPreferences() error {
-	p.preferences = preferences{Favorites: map[string]bool{}, Buffer: 30, Minutes: 60}
+	p.preferences = preferences{Favorites: map[string]bool{}, Buffer: 30, Minutes: 60, QuickSeconds: 30}
 	// First launch has no file. Apply the same defaults to the session
 	// that we display in Settings before the first tune.
 	p.nextBuffer, p.recordMinutes = p.Buffer, p.Minutes
@@ -75,6 +76,7 @@ func (p *panel) loadPreferences() error {
 	if prefs.Minutes < 1 || prefs.Minutes > 720 {
 		prefs.Minutes = 60
 	}
+	prefs.QuickSeconds = prefs.quickSeconds()
 	p.preferences = *prefs
 	p.recordMinutes = p.Minutes
 	p.nextBuffer = p.Buffer
@@ -141,19 +143,19 @@ func (p *panel) selectStation(i int) {
 }
 
 type settingsForm struct {
-	storage                                                 recording.Settings
-	previewPath, previewID                                  string
-	support                                                 supportForm
-	city, country, website, sleep                           widget.Editor
-	page, editing                                           string
-	folder, cap, reserve, slots, minutes, name, url, backup widget.Editor
-	list                                                    widget.List
-	preview                                                 *recording.MetadataRestorePreview
+	storage                                                        recording.Settings
+	previewPath, previewID                                         string
+	support                                                        supportForm
+	city, country, website, sleep                                  widget.Editor
+	page, editing                                                  string
+	folder, cap, reserve, slots, minutes, quick, name, url, backup widget.Editor
+	list                                                           widget.List
+	preview                                                        *recording.MetadataRestorePreview
 }
 
 func (p *panel) openSettings() {
 	s := p.snapshot.Settings
-	p.settings = &settingsForm{storage: s, page: "Listening", city: input(""), country: input(""), website: input(""), sleep: input(""), folder: input(s.Folder), cap: input(fmt.Sprint(s.StorageCapBytes >> 20)), reserve: input(fmt.Sprint(s.FreeSpaceReserveBytes >> 20)), slots: input(fmt.Sprint(s.Concurrency)), minutes: input(fmt.Sprint(p.Minutes)), name: input(""), url: input(""), backup: input("")}
+	p.settings = &settingsForm{storage: s, page: "Listening", city: input(""), country: input(""), website: input(""), sleep: input(""), folder: input(s.Folder), cap: input(fmt.Sprint(s.StorageCapBytes >> 20)), reserve: input(fmt.Sprint(s.FreeSpaceReserveBytes >> 20)), slots: input(fmt.Sprint(s.Concurrency)), minutes: input(fmt.Sprint(p.Minutes)), quick: input(strconv.Itoa(p.quickSeconds())), name: input(""), url: input(""), backup: input("")}
 	p.settings.list.Axis = layout.Vertical
 	p.status = ""
 }
@@ -371,7 +373,24 @@ func (p *panel) settingsView(g C) {
 			title(308, "Changes last until you close the player.")
 			break
 		}
-		section(305, icons.AVFiberManualRecord, "Recording length", "Default duration in minutes (1–720)")
+		p.label(g, 24, 305, w/2-36, 26, 14, p.fg, true, "Recording · minutes (1–720)")
+		p.label(g, w/2, 305, w/2-24, 26, 14, p.fg, true, "Quick save · seconds (1–1800)")
+		p.field(g, &f.quick, w/2, 340, 112, "Seconds")
+		p.chip(g, "saveQuick", "Apply", w/2+122, 342, 90, true, func() {
+			n, err := quickDuration(f.quick.Text())
+			if err != nil {
+				p.check(err)
+				return
+			}
+			old := p.QuickSeconds
+			p.QuickSeconds = n
+			if err := p.savePreferences(); err != nil {
+				p.QuickSeconds = old
+				p.check(err)
+				return
+			}
+			p.status = "Quick save length saved"
+		})
 		p.field(g, &f.minutes, 24, 340, 112, "Minutes")
 		p.chip(g, "saveMinutes", "Apply", 146, 342, 90, true, func() {
 			n, err := strconv.Atoi(f.minutes.Text())
@@ -394,9 +413,10 @@ func (p *panel) settingsView(g C) {
 		for i, shortcut := range []string{
 			"Ctrl+E  Switch player     Ctrl+F  Stations     P  Play / pause     M  Mute",
 			"Search   ↓  Results    Enter  Choose    F  Favorite      ← / →  Seek on timeline",
-			"[ / ]  Skip 30s     G  Live     R  Retry     Ctrl+Shift+C  Clip     I / O  Trim",
+			"[ / ]  Skip 30s     G  Live     R  Retry     Ctrl+Shift+C  Clip     I / O  Mark clip",
+			"Ctrl+S  Quick save     Ctrl+Shift+S  60s     Ctrl+B  Bookmark     Ctrl+J  Jump",
 		} {
-			p.label(g, 50, 404+i*22, w-74, 22, 13, p.sub, false, shortcut)
+			p.label(g, 50, 397+i*19, w-74, 19, 13, p.sub, false, shortcut)
 		}
 		box(g, 24, 477, w-48, 1, 0, p.line)
 		if listeningControls != nil {
@@ -645,6 +665,7 @@ func (p *panel) reloadWidgetPreferences() error {
 		next.Favorites = map[string]bool{}
 	}
 	p.r.stations = append(p.r.stations[:len(p.r.stations)-len(p.Custom)], next.Custom...)
+	next.QuickSeconds = next.quickSeconds()
 	p.preferences = next
 	p.nextBuffer, p.recordMinutes = next.Buffer, next.Minutes
 	if p.index >= 0 && p.index < len(p.r.stations) {
@@ -652,4 +673,18 @@ func (p *panel) reloadWidgetPreferences() error {
 	}
 	p.widgetRevision = p.state.WidgetRevision
 	return nil
+}
+
+func (prefs *preferences) quickSeconds() int {
+	if prefs.QuickSeconds < 1 || prefs.QuickSeconds > 1800 {
+		return 30
+	}
+	return prefs.QuickSeconds
+}
+func quickDuration(text string) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || n < 1 || n > 1800 {
+		return 0, errors.New("Enter 1–1800 whole seconds")
+	}
+	return n, nil
 }

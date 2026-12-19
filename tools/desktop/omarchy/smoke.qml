@@ -36,8 +36,66 @@ ShellRoot {
         break
       case 1:
         if (!widget.opened) return
+        if (root.fixture) {
+          for (const key of [Qt.Key_1, Qt.Key_2, Qt.Key_3, Qt.Key_B, Qt.Key_S]) {
+            if (!panel.testLive.shortcut({key: key, modifiers: Qt.ControlModifier}))
+              throw new Error("Missing live shortcut")
+          }
+          root.step = 20
+          return
+        }
         widget.testButton.pressed(Qt.RightButton)
         break
+      case 20:
+        if (radio.liveMarks.length !== 1 || radio.liveFeedback !== "Saved to Clips") return
+        panel.testLive.shortcut({key: Qt.Key_J, modifiers: Qt.ControlModifier})
+        panel.testLive.activate(66)
+        panel.testLive.shortcut({key: Qt.Key_S, modifiers: Qt.ControlModifier | Qt.ShiftModifier})
+        panel.testLive.activate(70)
+        panel.testLive.testField.text = "123"
+        panel.testLive.applyEdit()
+        panel.testLive.activate(71)
+        panel.testLive.testField.text = "Opening drive"
+        panel.testLive.applyEdit()
+        root.step = 22
+        return
+      case 22:
+        if (radio.liveMarks[0]?.name !== "Opening drive" || !panel.testLive.selected.expiring) return
+        panel.testLive.activate(72)
+        panel.testLive.activate(73)
+        if (!panel.testLibrary.nowEditing || panel.testLibrary.nowHistory !== "mark:5" ||
+            panel.testLibrary.historyOptions.map(choice => choice.value).join(",") !== "0,300,600,900,-1,mark:5")
+          throw new Error("Missing recording history")
+        panel.testLibrary.nowSource++
+        panel.testLibrary.startNow()
+        if (panel.testLibrary.pending || !panel.testLibrary.localError)
+          throw new Error("A stale recording draft was submitted")
+        panel.testLibrary.nowSource = radio.clipSource
+        panel.testLibrary.startNow()
+        root.step = 23
+        return
+      case 23:
+        if (panel.testLibrary.pending || panel.testLibrary.nowEditing) return
+        panel.showPlayer()
+        panel.testLive.activate(68)
+        panel.testLive.shortcut({key: Qt.Key_I, modifiers: Qt.NoModifier})
+        root.step = 24
+        return
+      case 24:
+        if (!panel.testEditor.initialized || panel.testEditor.start !== 71) return
+        panel.testEditor.readPlayhead("end")
+        root.step = 25
+        return
+      case 25:
+        if (!panel.testEditor.canUse || panel.testEditor.end !== 82 || panel.testEditor.start !== 71) return
+        panel.closeClip()
+        root.step = 21
+        return
+      case 21:
+        if (radio.liveMarks.length) return
+        widget.testButton.pressed(Qt.RightButton)
+        root.step = 2
+        return
       case 2:
         if (!panel.testPicker.popupOpen) return
         panel.testPicker.close()

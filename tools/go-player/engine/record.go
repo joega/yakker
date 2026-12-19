@@ -14,6 +14,7 @@ import "C"
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -58,6 +59,9 @@ func (r *Recorder) Start(parent context.Context, o recording.CaptureOptions) (re
 	w, err := newOpusWriter(o.Path)
 	if err != nil {
 		return nil, err
+	}
+	if o.Buffered != nil {
+		return recordBuffered(parent, o, w), nil
 	}
 	window := captureWindow{limit: int64(time.Until(o.End).Seconds() * Rate), write: w.write}
 	ctx, cancel := context.WithDeadline(parent, o.End)
@@ -248,4 +252,44 @@ func (w *captureWindow) emit(samples []int16) error {
 	}
 	w.limit -= frames
 	return w.write(samples[:frames*2])
+}
+
+// A subscription already has a precise boundary and no server startup
+// burst. Drain even on an immediate Stop so the promised prefix survives.
+func recordBuffered(parent context.Context, o recording.CaptureOptions, w *opusWriter) *capture {
+	input := o.Buffered
+	src := input.Source
+	now := time.Now()
+	limit := input.Frames + max(0, int64(o.End.Sub(now).Seconds()*Rate))
+	j := &capture{src.Stop, make(chan recording.CaptureResult, 1), make(chan struct{})}
+	go func() {
+		defer close(j.finished)
+		defer close(j.done)
+		defer src.Close()
+		ctx, cancel := context.WithDeadline(parent, o.End)
+		defer cancel()
+		defer context.AfterFunc(ctx, src.Stop)()
+		buf := make([]int16, 2*4096)
+		var err error
+		for {
+			n, readErr := src.ReadPCM(buf)
+			if n > 0 && w.samples < limit {
+				if err = w.write(buf[:2*min(int64(n), limit-w.samples)]); err != nil {
+					break
+				}
+			}
+			if readErr != nil {
+				if !errors.Is(readErr, io.EOF) {
+					err = readErr
+				}
+				break
+			}
+		}
+		ended := time.Now()
+		result := w.finish()
+		result.EndedAt = ended
+		result.Err = errors.Join(result.Err, err)
+		j.done <- result
+	}()
+	return j
 }

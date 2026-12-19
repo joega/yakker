@@ -120,3 +120,29 @@ func TestLibraryNavigation(t *testing.T) {
 		t.Fatal("stale search state")
 	}
 }
+
+func TestBookmarkIndexRefresh(t *testing.T) {
+	var idx bookmarkIndex
+	r := make([]recording.Recording, 6)
+	r[1].Bookmarks = make([]recording.Bookmark, 2)
+	r[4].Bookmarks = make([]recording.Bookmark, 3)
+	if n := idx.rebuild(r); n != 5 {
+		t.Fatal(n)
+	}
+	for row, want := range [][2]int{{1, 0}, {1, 1}, {4, 0}, {4, 1}, {4, 2}} {
+		i, j := idx.at(row)
+		if i != want[0] || j != want[1] {
+			t.Fatal(row, i, j, want)
+		}
+	}
+	r[1].Bookmarks = nil
+	if n := idx.rebuild(r[:5]); n != 3 {
+		t.Fatal(n)
+	}
+	if i, j := idx.at(0); i != 4 || j != 0 {
+		t.Fatal(i, j)
+	}
+	if n := idx.rebuild(nil); n != 0 || len(idx) != 0 {
+		t.Fatal(idx)
+	}
+}

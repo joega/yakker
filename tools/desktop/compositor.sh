@@ -35,6 +35,12 @@ export GSETTINGS_BACKEND=memory XDG_SESSION_TYPE=wayland
 if [[ ${YAKKER_SOFTWARE:-0} == 1 ]];then export LIBGL_ALWAYS_SOFTWARE=1;fi
 prefix=${YAKKER_QA_PREFIX:-/usr}
 envs=("LD_LIBRARY_PATH=$prefix/lib:$prefix/lib/mutter-51" "XDG_DATA_DIRS=$prefix/share:/usr/share" "QT_PLUGIN_PATH=$prefix/lib/qt6/plugins" "QML_IMPORT_PATH=$prefix/lib/qt6/qml")
+# A long unattended benchmark crosses KDE's idle-lock timeout. Configure
+# only the freshly created test home. Explicit lock tests still work.
+if [[ $desktop == kwin || $desktop == plasma ]]; then
+    mkdir -p "$XDG_CONFIG_HOME"
+    printf '[Daemon]\nAutolock=false\n' >"$XDG_CONFIG_HOME/kscreenlockerrc"
+fi
 case "$desktop" in
     gnome|plasma)
         export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" GIO_USE_VFS=local
@@ -54,7 +60,9 @@ case "$desktop" in
         if [[ $prefix != /usr ]];then cmd+=(--mutter-plugin "$prefix/lib/mutter-51/plugins/libdefault.so");fi;;
     kwin)
         export XDG_CURRENT_DESKTOP=KDE
-        cmd=(env "${envs[@]}" "$prefix/bin/kwin_wayland" --virtual --width 1280 --height 900 --socket wayland-1);;
+        # Keep virtual KWin off the host login manager. Its screen locker
+        # can otherwise cover the test window when the host session locks.
+        cmd=(env "DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" "${envs[@]}" "$prefix/bin/kwin_wayland" --virtual --width 1280 --height 900 --socket wayland-1);;
     hyprland)
         export XDG_CURRENT_DESKTOP=Hyprland
         mkdir -p "$XDG_STATE_HOME/omarchy/current/theme"
@@ -65,7 +73,18 @@ case "$desktop" in
     sway)
         export XDG_CURRENT_DESKTOP=sway
         printf '%s\n' 'output * mode 1280x900' 'xwayland disable' 'for_window [title="Yakker.*"] floating enable' > "$work/sway.conf"
-        cmd=(env WLR_BACKENDS=headless WLR_RENDERER=pixman sway -c "$work/sway.conf");;
+        # Keep the historical software-rendered baseline unless a benchmark
+        # explicitly selects a render node. Never acquire the physical seat.
+        renderer=(WLR_RENDERER=pixman)
+        if [[ -n ${YAKKER_SWAY_RENDER_NODE:-} ]]; then
+            node=$YAKKER_SWAY_RENDER_NODE
+            if [[ ! $node =~ ^/dev/dri/renderD[0-9]+$ || ! -c $node || ! -w $node ]]; then
+                echo "Expected a writable DRM render node, got $node" >&2
+                exit 2
+            fi
+            renderer=(WLR_RENDERER=gles2 "WLR_RENDER_DRM_DEVICE=$node")
+        fi
+        cmd=(env WLR_BACKENDS=headless "${renderer[@]}" sway -c "$work/sway.conf");;
     *) echo "Expected gnome, plasma, mutter, kwin, hyprland or sway" >&2;exit 2;;
 esac
 "${cmd[@]}" >"$work/compositor.log" 2>&1 &

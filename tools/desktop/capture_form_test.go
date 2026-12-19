@@ -71,3 +71,38 @@ func TestCaptureGapUsesActualWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptureRewindBoundToLiveTune(t *testing.T) {
+	p := liveTestPanel(t)
+	b := &captureRequests{}
+	stations := []station{{"a", "Radio A", "https://example.org/a"}, {"b", "Radio B", "https://example.org/b"}}
+	p.r = &recorder{current: stations[0], stations: stations, backend: b}
+	p.l.backend = b
+	p.expanded = true
+	p.openCapture()
+	if !p.canIncludeRewind(p.rule) {
+		t.Fatal("no rewind option for current station")
+	}
+	p.rule.retroMark = 42
+	p.chooseStation(1)
+	if p.rule.retroMark != 0 || p.canIncludeRewind(p.rule) {
+		t.Fatal("bookmark survived station switch")
+	}
+	p.rule.retroSeconds = 300
+	if p.startCapture() == nil || b.last.Action != "" {
+		t.Fatal("cross-station rewind started")
+	}
+	p.chooseStation(0)
+	if p.rule.retroSeconds != 0 || !p.canIncludeRewind(p.rule) {
+		t.Fatal("station selection retained old start")
+	}
+	p.rule.retroSeconds = -1
+	p.generation++
+	if p.startCapture() == nil || b.last.Action != "" || p.rule == nil {
+		t.Fatal("stale rewind started after retune")
+	}
+	p.rule.retroSeconds = 0
+	if err := p.startCapture(); err != nil || b.last.Action != "startRecording" {
+		t.Fatal("ordinary recording unavailable", err)
+	}
+}

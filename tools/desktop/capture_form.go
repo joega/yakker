@@ -42,7 +42,7 @@ func (p *panel) openCapture() {
 		n = 60
 	}
 	// Reuse the schedule's station picker so browsing never retunes playback.
-	p.rule = &scheduleForm{manual: true, station: p.r.current, label: input(p.r.current.Name), minutes: input(strconv.Itoa(n))}
+	p.rule = &scheduleForm{manual: true, generation: p.generation, station: p.r.current, label: input(p.r.current.Name), minutes: input(strconv.Itoa(n))}
 	p.status = ""
 }
 
@@ -70,7 +70,15 @@ func (p *panel) startCapture() error {
 	if err := p.refresh(); err != nil {
 		return err
 	}
-	_, err = p.r.backend.Request(recording.Request{Action: "startRecording", Schedule: &r, Minutes: minutes, Revision: p.snapshot.Revision})
+	q := recording.Request{Action: "startRecording", Schedule: &r, Minutes: minutes, Revision: p.snapshot.Revision}
+	if f.retroSeconds != 0 || f.retroMark != 0 {
+		if !p.canIncludeRewind(f) {
+			return errors.New("Rewind changed · Choose Now or reopen Record")
+		}
+		_, err = p.startRetro(q, f.retroSeconds, f.retroMark)
+	} else {
+		_, err = p.r.backend.Request(q)
+	}
 	if err != nil {
 		return err
 	}
@@ -137,32 +145,100 @@ func (p *panel) captureEditor(g C) {
 		})
 	}
 	p.field(g, &f.minutes, 298, 280, w-324, "Minutes")
-	box(g, 26, 340, w-52, 64, 11, p.surface)
+	summary := 340
+	if p.canIncludeRewind(f) || f.retroSeconds != 0 || f.retroMark != 0 {
+		p.captureRewind(g, f)
+		summary = 409
+	}
+	box(g, 26, summary, w-52, 64, 11, p.surface)
 	split := w/2 + 12
-	box(g, split, 352, 1, 40, 0, p.line)
-	p.label(g, 40, 345, split-54, 23, 13, p.sub, false, "Estimated finish")
+	box(g, split, summary+12, 1, 40, 0, p.line)
+	p.label(g, 40, summary+5, split-54, 23, 13, p.sub, false, "Estimated finish")
 	end := "—"
 	if err == nil {
 		end = time.Now().Add(time.Duration(n) * time.Minute).Format("Mon Jan 2, 15:04 MST")
 	}
-	p.label(g, 40, 368, split-54, 27, 15, p.accent, true, end)
-	p.label(g, split+16, 345, w-split-56, 23, 13, p.sub, false, "Recording slots")
+	p.label(g, 40, summary+28, split-54, 27, 15, p.accent, true, end)
+	p.label(g, split+16, summary+5, w-split-56, 23, 13, p.sub, false, "Recording slots")
 	used, total := p.snapshot.ActiveCount, p.snapshot.Settings.Concurrency
 	color := p.fg
 	if total > 0 && used >= total {
 		color = p.red
 	}
-	p.label(g, split+16, 368, w-split-56, 27, 15, color, true, fmt.Sprintf("%d of %d in use", used, total))
+	p.label(g, split+16, summary+28, w-split-56, 27, 15, color, true, fmt.Sprintf("%d of %d in use", used, total))
 	message := p.status
 	if err != nil {
 		message = err.Error()
 	}
-	p.label(g, 26, 412, w-52, 26, 13, p.red, false, message)
-	p.captureAction(g, "startCapture", "Start recording", 26, 456, 166, icons.AVFiberManualRecord, func() {
+	p.label(g, 26, summary+72, w-52, 26, 13, p.red, false, message)
+	p.captureAction(g, "startCapture", "Start recording", 26, summary+116, 166, icons.AVFiberManualRecord, func() {
 		// Duration errors are shown inline as the draft changes. Do not
 		// persist one as a backend error once the user fixes the field.
 		if _, err := f.durationMinutes(); err == nil {
 			p.check(p.startCapture())
 		}
 	})
+}
+
+func (p *panel) canIncludeRewind(f *scheduleForm) bool {
+	return p.active() && !p.liveOnly && p.head().ID == "" && f.generation == p.generation && f.station.ID == p.r.current.ID
+}
+
+// The requested duration starts now. History is additional audio and can
+// never silently fall back to a normal recording after a retune or expiry.
+func (p *panel) captureRewind(g C, f *scheduleForm) {
+	ok := p.canIncludeRewind(f)
+	hint := "Rewind changed · Select Now to continue"
+	var marks []liveMark
+	if ok {
+		end, _, _ := p.stats()
+		available := p.available(end)
+		marks = p.liveMarks()
+		hint = "Include rewind · " + clock(available) + " available"
+		if f.retroMark != 0 {
+			hint = "Bookmark expired · Choose another start"
+			for _, m := range marks {
+				if m.ID == f.retroMark {
+					hint = "From bookmark · " + clock(max(0, end-m.Frame)) + " ago"
+					if m.Name != "" {
+						hint += " · " + m.Name
+					}
+					break
+				}
+			}
+		} else if f.retroSeconds != 0 {
+			if f.retroSeconds > 0 {
+				available = min(available, f.retroSeconds*sampleRate)
+			}
+			hint = "Include rewind · Adds " + clock(available) + " before the recording"
+		}
+	}
+	p.label(g, 26, 325, width(g)-52, 24, 13, p.sub, true, hint)
+	for i, d := range []int64{0, 300, 600, 900, -1} {
+		if !ok && d != 0 {
+			break
+		}
+		label := [...]string{"Now", "5 min", "10 min", "15 min", "All"}[i]
+		p.chip(g, fmt.Sprint("retro", d), label, 26+77*i, 355, 70, f.retroSeconds == d && f.retroMark == 0, func() {
+			f.retroSeconds, f.retroMark = d, 0
+			p.status = ""
+		})
+	}
+	if len(marks) > 0 {
+		next := marks[len(marks)-1].ID
+		for i, m := range marks {
+			if m.ID == f.retroMark && i > 0 {
+				next = marks[i-1].ID
+				break
+			}
+		}
+		label := "Bookmark"
+		if f.retroMark != 0 && len(marks) > 1 {
+			label = "Next mark"
+		}
+		p.chip(g, "retroMark", label, 411, 355, width(g)-437, f.retroMark != 0, func() {
+			f.retroSeconds, f.retroMark = 0, next
+			p.status = ""
+		})
+	}
 }

@@ -27,7 +27,9 @@ func splitLibrary(s diskState) (diskState, libraryIndex) {
 	if s.Version == libraryIndexVersion {
 		s.Recordings = append([]entry{}, s.Recordings...)
 		for i, rec := range s.Recordings {
-			if len(rec.Bookmarks) > 0 {
+			if rec.Status == "recording" && len(rec.pendingMarks) > 0 {
+				library.Bookmarks[rec.ID] = rec.pendingMarks
+			} else if len(rec.Bookmarks) > 0 {
 				library.Bookmarks[rec.ID] = rec.Bookmarks
 				s.Recordings[i].Bookmarks = nil
 			}
@@ -156,7 +158,11 @@ func (m *Manager) loadLibrary() error {
 	m.state.Version, m.state.Clips = libraryIndexVersion, library.Clips
 	for i := range m.state.Recordings {
 		rec := &m.state.Recordings[i]
-		rec.Bookmarks = mergeBookmarks(nil, library.Bookmarks[rec.ID], rec.DurationSeconds)
+		if rec.Status == "recording" {
+			rec.pendingMarks = library.Bookmarks[rec.ID]
+		} else if rec.DurationSeconds > 0 {
+			rec.Bookmarks = mergeBookmarks(nil, library.Bookmarks[rec.ID], rec.DurationSeconds)
+		}
 	}
 	return nil
 }
@@ -166,15 +172,32 @@ func (m *Manager) persistRecordingIndex(s diskState) error {
 	return m.persist(m.path, core)
 }
 
-func (m *Manager) commitLibrary(s diskState) error {
+func (m *Manager) saveAnnotations(s diskState) error {
 	if m.libraryError != "" {
 		return errors.New(m.libraryError)
 	}
-	if len(mustMetadataJSON(s)) > maxIndexBytes {
+	// Reserve metadata space for every pending mark, including other
+	// simultaneous recordings. Keep them out of the visible snapshot.
+	projected := s
+	copied := false
+	for i, r := range s.Recordings {
+		if r.Status == "recording" && len(r.pendingMarks) > 0 {
+			if !copied {
+				copied = true
+				projected.Recordings = slices.Clone(s.Recordings)
+			}
+			projected.Recordings[i].Bookmarks = r.pendingMarks
+		}
+	}
+	if len(mustMetadataJSON(projected)) > maxIndexBytes {
 		return errIndexFull
 	}
 	_, library := splitLibrary(s)
-	err := m.writeLibrary(library)
+	return m.writeLibrary(library)
+}
+
+func (m *Manager) commitLibrary(s diskState) error {
+	err := m.saveAnnotations(s)
 	var committed committedWriteError
 	if err != nil && !errors.As(err, &committed) {
 		return err

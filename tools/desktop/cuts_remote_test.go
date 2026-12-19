@@ -18,7 +18,7 @@ type cutTransport struct {
 	loop    bool
 }
 
-func (r *cutTransport) Freeze(start, end int64) (*engine.FrozenAudio, error) {
+func (r *cutTransport) Freeze(start, end int64, _ uint64) (*engine.FrozenAudio, error) {
 	a, err := r.source.Freeze(start, end)
 	if err != nil {
 		return nil, err

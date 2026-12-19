@@ -56,6 +56,8 @@ type stereo [block * 2]int16
 
 type Player struct {
 	refresh             chan error
+	captures            map[*LiveCapture]struct{}
+	closed              bool
 	mu                  sync.Mutex
 	encoder             *C.OpusEncoder
 	pending             stereo
@@ -100,6 +102,12 @@ func opusError(rc C.int) error { return fmt.Errorf("opus: %s", C.GoString(C.opus
 
 // Close after the producer and output device have stopped.
 func (p *Player) Close() {
+	p.mu.Lock()
+	p.closed = true
+	for c := range p.captures {
+		c.sealLocked(ErrCaptureInterrupted)
+	}
+	p.mu.Unlock()
 	if p.encoder != nil {
 		C.opus_encoder_destroy(p.encoder)
 		p.encoder = nil
@@ -195,6 +203,9 @@ func (p *Player) encodeBlock(pos int64, pcm []int16) error {
 	return nil
 }
 func (p *Player) publishBlock() {
+	for c := range p.captures {
+		c.publishLocked(&p.pending)
+	}
 	if p.peaks != nil {
 		p.peaks[(p.end/block)%p.packets.slots] = Peak(p.pending[:])
 	}
@@ -297,6 +308,20 @@ func (p *Player) SeekFrames(delta int64) int64 {
 	p.warm()
 	return p.cursor - old
 }
+
+// PlayFrom resumes at an absolute frame in retained history. Check and move
+// under one lock so an expired bookmark cannot jump to unrelated audio.
+func (p *Player) PlayFrom(frame int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.liveOnly || frame < p.first() || frame > p.end {
+		return false
+	}
+	p.cursor, p.paused, p.expired = frame, false, false
+	p.warm()
+	return true
+}
+
 func (p *Player) Live() {
 	p.mu.Lock()
 	defer p.mu.Unlock()

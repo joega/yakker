@@ -1,5 +1,15 @@
 # Yakker 2.0 · Desktop
 
+[Phase 9F performance, recovery and 2.1 beta review](../../docs/desktop/phase-9f.md)
+
+[Phase 9E recording from rewind, clips and live bookmarks](../../docs/desktop/phase-9e.md)
+
+[Phase 9D KWin suspension and recovery](../../docs/desktop/phase-9d.md)
+
+[Phase 9C expanded CPU and native testing](../../docs/desktop/phase-9c.md)
+
+[Phase 9A stable performance, live stations and 2.1 rollout](../../docs/desktop/phase-9a.md)
+
 [Phase 8J notification previews and player polish after RC1](../../docs/desktop/phase-8j.md)
 
 [Startup, CPU and endurance checks](phase6f.md) · [Visible window memory](phase6e.md) · [Mac background playback](phase6d.md)
@@ -322,6 +332,20 @@ build/desktop/yakker-gio -recorder
   the live buffer. The speed control cycles from 0.75× to 2× in 0.25× steps.
   Save a named bookmark or leave the name blank for a timestamp. Jump reopens
   the recording at that point.
+
+## Live controls in the 2.1 development build
+
+Use **Ctrl+1 / 2 / 3** for 10, 30 or 60 seconds of replay. **Ctrl+S**
+saves the length set in **Settings → Listening** (initially 30 seconds).
+**Ctrl+Shift+S** saves one minute. Open the arrow beside Save for a custom
+length or all retained audio through the playhead. Press **I** and **O**
+during live playback to open the editor on a specific range.
+
+**Ctrl+B** marks the playhead and **Ctrl+J** returns to the latest mark.
+Under **Bookmarks**, rename a live mark, save a clip from it or choose
+**Record from here**. **Record now** can also include the last 5, 10 or
+15 minutes or all available rewind. The requested duration starts now.
+See [examples, limits and downgrade guidance](../../docs/desktop/phase-9e.md).
 
 ## Editing clips
 

@@ -3,11 +3,23 @@ package recording
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
+
+type wireBackend struct {
+	testBackend
+	received chan *BufferedCapture
+}
+
+func (backend *wireBackend) Start(ctx context.Context, opts CaptureOptions) (CaptureJob, error) {
+	backend.received <- opts.Buffered
+	return backend.testBackend.Start(ctx, opts)
+}
 
 func TestLinuxRecorderTransport(t *testing.T) {
 	if !BackgroundSupported() {
@@ -61,7 +73,8 @@ func TestLinuxRecorderTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m, err := Open(Config{DataDir: data, DefaultFolder: filepath.Join(base, "music"), Backend: &testBackend{}})
+	backend := &wireBackend{received: make(chan *BufferedCapture, 1)}
+	m, err := Open(Config{DataDir: data, DefaultFolder: filepath.Join(base, "music"), Backend: backend})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,5 +112,51 @@ func TestLinuxRecorderTransport(t *testing.T) {
 	}
 	if info, err := os.Lstat(path); err != nil || info.Mode()&os.ModeSocket == 0 || info.Mode().Perm() != 0600 {
 		t.Fatal(info, err)
+	}
+
+	// A client that has not sent a header must not monopolize the service.
+	idle, err := client.connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer idle.Close()
+	station := rule("radio")
+	req := Request{Schedule: &station, Revision: m.Snapshot().Revision, Minutes: 1}
+	pcm := []int16{-32768, 32767, -441, 42, 9, 10}
+	source := &wireInput{frames: pcm, err: io.EOF, stopped: make(chan struct{}), closed: make(chan struct{})}
+	input := &BufferedCapture{Source: source, Frames: 0, Bookmarks: []Bookmark{{Name: "intro", Position: 0}}}
+	if err := client.StartBuffered(req, input); err == nil || errors.Is(err, ErrServiceUnavailable) {
+		t.Fatalf("invalid start: %v", err)
+	}
+	select {
+	case <-source.closed:
+		t.Fatal("rejected input was consumed")
+	default:
+	}
+	input.Frames = 3
+	if err := client.StartBuffered(req, input); err != nil {
+		t.Fatal(err)
+	}
+	received := <-backend.received
+	defer received.Source.Close()
+	if received.Frames != 3 || len(received.Bookmarks) != 1 || received.Bookmarks[0].Name != "intro" {
+		t.Fatalf("metadata: %+v", received)
+	}
+	reply, err := client.Request(Request{Action: "snapshot"})
+	if err != nil || reply.Snapshot == nil || reply.Snapshot.ActiveCount != 1 {
+		t.Fatal("service unavailable mid-stream", err)
+	}
+	received.Source.Stop()
+	var dst [6]int16
+	if n, err := received.Source.ReadPCM(dst[:]); err != nil || n != 3 || !slices.Equal(dst[:], pcm) {
+		t.Fatal("PCM mismatch", n, err, dst)
+	}
+	if _, err := received.Source.ReadPCM(dst[:]); err != io.EOF {
+		t.Fatal("missing clean stop", err)
+	}
+	select {
+	case <-source.closed:
+	case <-time.After(time.Second):
+		t.Fatal("client source leaked")
 	}
 }

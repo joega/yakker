@@ -1,5 +1,9 @@
-"""Run on a dedicated display with a 128 kb/s MP3 fixture."""
+"""Run on a dedicated display with a 128 kb/s MP3 fixture.
+
+Pass staged UI names or absolute paths to extracted release executables.
+"""
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -43,9 +47,14 @@ def sample(pid):
 
 
 def measure(name):
-    exe = build / "desktop" / ("yakker-" + name)
+    exe = Path(name)
+    if exe.is_absolute():
+        name = exe.name
+    else:
+        exe = build / "desktop" / ("yakker-" + name)
     data = exe.read_bytes()
-    result = dict(ui=name, bytes=len(data), gzip=len(gzip.compress(data, 9)))
+    result = dict(ui=name, bytes=len(data), gzip=len(gzip.compress(data, 9)),
+                  sha256=hashlib.sha256(data).hexdigest())
     with tempfile.TemporaryDirectory() as root:
         args = [exe, "-null", "-data", root, "-bench", "-stream",
                 f"http://127.0.0.1:{server.server_port}/radio.mp3"]

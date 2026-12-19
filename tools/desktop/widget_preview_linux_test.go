@@ -19,7 +19,7 @@ type delayedPreview struct {
 	played  []int
 }
 
-func (d *delayedPreview) Freeze(a, b int64) (*engine.FrozenAudio, error) {
+func (d *delayedPreview) Freeze(a, b int64, _ uint64) (*engine.FrozenAudio, error) {
 	d.started <- b - a
 	<-d.release
 	return d.audio.Freeze(a, b)

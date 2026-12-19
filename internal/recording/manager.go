@@ -32,6 +32,7 @@ type CaptureBackend interface {
 
 type activeJob struct {
 	capture   captureJob
+	discard   func()
 	reason    string
 	resume    bool
 	stopping  bool
@@ -180,7 +181,7 @@ func (m *Manager) persistenceFailed(s diskState, err error) error {
 		// Capacity rejection happens before any disk replacement. Keep deletion
 		// available so the user can make room, while stopping further media growth.
 		for _, job := range m.jobs {
-			m.requestStop(job, "recording history index is full", false)
+			m.stopForStorage(job, "recording history index is full")
 		}
 		m.fail(err)
 		return err
@@ -197,6 +198,7 @@ func (m *Manager) persistenceFailed(s diskState, err error) error {
 	captures := make([]captureJob, 0, len(m.jobs))
 	for id, job := range m.jobs {
 		jobs[id] = job
+		job.discardBacklog()
 		captures = append(captures, job.capture)
 		job.stopping = true
 	}
@@ -394,6 +396,28 @@ func (m *Manager) UpsertSchedule(revision int64, schedule Schedule) error {
 
 // StartNow starts an independent capture without adding a schedule.
 func (m *Manager) StartNow(revision int64, station Schedule, duration time.Duration) error {
+	return m.startNow(revision, station, duration, nil)
+}
+
+// StartBuffered takes ownership of the input only on success. Minutes
+// describes future airtime, independent of the amount of retained history.
+func (m *Manager) StartBuffered(q Request, input *BufferedCapture) error {
+	if m.config.Backend == nil || q.Schedule == nil || q.Minutes < 1 || q.Minutes > 720 || input == nil || input.Source == nil || input.Frames <= 0 || input.Frames > 1800*48000 {
+		return errors.New("invalid buffered recording")
+	}
+	copyInput := *input
+	copyInput.Bookmarks = append([]Bookmark(nil), input.Bookmarks...)
+	for i := range copyInput.Bookmarks {
+		copyInput.Bookmarks[i].ID = newID()
+	}
+	if err := validateBookmarks(copyInput.Bookmarks, float64(input.Frames)/48000, libraryIndexVersion); err != nil {
+		return err
+	}
+	sort.SliceStable(copyInput.Bookmarks, func(i, j int) bool { return copyInput.Bookmarks[i].Position < copyInput.Bookmarks[j].Position })
+	return m.startNow(q.Revision, *q.Schedule, time.Duration(q.Minutes)*time.Minute, &copyInput)
+}
+
+func (m *Manager) startNow(revision int64, station Schedule, duration time.Duration, input *BufferedCapture) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.writable(revision); err != nil {
@@ -407,7 +431,11 @@ func (m *Manager) StartNow(revision int64, station Schedule, duration time.Durat
 	}
 	station.ID = newID()
 	now := m.config.Now()
-	return m.startLocked(station, occurrence{Key: station.ID + ":" + now.UTC().Format("2006-01-02"), Start: now, End: now.Add(duration)}, now, "")
+	start := now
+	if input != nil {
+		start = now.Add(-time.Duration(input.Frames) * time.Second / 48000)
+	}
+	return m.startWithAudioLocked(station, occurrence{Key: station.ID + ":" + now.UTC().Format("2006-01-02"), Start: start, End: now.Add(duration)}, now, "", input)
 }
 
 // SetPlaybackPosition checkpoints progress without invalidating editing drafts.
@@ -478,6 +506,10 @@ func (m *Manager) DeleteSchedule(revision int64, id string) error {
 	return errors.New("schedule not found")
 }
 
+// This reason is already durable in the v1 recording index while a
+// stopped encoder is draining. Preserve its meaning across upgrades.
+const userStopReason = "stopped by user"
+
 func (m *Manager) StopRecording(revision int64, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -491,14 +523,14 @@ func (m *Manager) StopRecording(revision int64, id string) error {
 	s := m.state.clone()
 	for i := range s.Recordings {
 		if s.Recordings[i].ID == id {
-			s.Recordings[i].Reason = "stopped by user"
+			s.Recordings[i].Reason = userStopReason
 			s.Recordings[i].Resume = false
 		}
 	}
 	if err := m.commit(s); err != nil {
 		return err
 	}
-	m.requestStop(job, "stopped by user", false)
+	m.requestStop(job, userStopReason, false)
 	return nil
 }
 
@@ -546,6 +578,21 @@ func (m *Manager) RecordingPath(id string) (Recording, string, error) {
 		}
 	}
 	return Recording{}, "", errors.New("recording not found")
+}
+
+// Normal stops finish encoding queued history, which can mean minutes of
+// audio. On storage failure discard the backlog even when a graceful stop
+// is already draining. The encoder still finalizes its retained pages.
+func (j *activeJob) discardBacklog() {
+	if j.discard != nil {
+		go j.discard()
+		j.discard = nil
+	}
+}
+
+func (m *Manager) stopForStorage(job *activeJob, reason string) {
+	job.discardBacklog()
+	m.requestStop(job, reason, false)
 }
 
 func (m *Manager) requestStop(job *activeJob, reason string, resume bool) {
@@ -697,7 +744,7 @@ func (m *Manager) tickLocked() {
 	}
 	if m.usedLocked() >= m.state.Settings.StorageCapBytes {
 		for _, j := range m.jobs {
-			m.requestStop(j, "library storage cap reached", false)
+			m.stopForStorage(j, "library storage cap reached")
 		}
 	}
 	for id, j := range m.jobs {
@@ -709,13 +756,13 @@ func (m *Manager) tickLocked() {
 				m.requestStop(j, "", false)
 			}
 			if _, _, err := managedInfo(r); err != nil {
-				m.requestStop(j, "recording file became unavailable", false)
+				m.stopForStorage(j, "recording file became unavailable")
 			}
 			free, err := m.freeBytes(r.Folder)
 			if err != nil {
-				m.requestStop(j, "cannot inspect recording free space", false)
+				m.stopForStorage(j, "cannot inspect recording free space")
 			} else if free <= m.state.Settings.FreeSpaceReserveBytes {
-				m.requestStop(j, "free-space reserve reached", false)
+				m.stopForStorage(j, "free-space reserve reached")
 			}
 		}
 	}
@@ -819,6 +866,10 @@ func (m *Manager) scheduleLocked(now time.Time) error {
 }
 
 func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent string) error {
+	return m.startWithAudioLocked(rule, o, now, parent, nil)
+}
+
+func (m *Manager) startWithAudioLocked(rule Schedule, o occurrence, now time.Time, parent string, input *BufferedCapture) error {
 	if len(m.state.Recordings) >= maxRecordings {
 		return boundsError("recording history", maxRecordings)
 	}
@@ -836,7 +887,14 @@ func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent
 	if reason == "" && len(m.jobs) >= m.state.Settings.Concurrency {
 		reason = "simultaneous recording limit reached"
 	}
-	if reason == "" && m.usedLocked() >= m.state.Settings.StorageCapBytes {
+	// An entire rewind prefix may be encoded in a few scheduler ticks.
+	// Estimate the immediate cost using the same nominal VBR rate as
+	// schedule preflight. The periodic checks still guard actual usage.
+	var prefixBytes int64
+	if input != nil {
+		prefixBytes = (input.Frames*(captureBitsPerSecond/8) + 47999) / 48000
+	}
+	if reason == "" && m.usedLocked() >= m.state.Settings.StorageCapBytes-prefixBytes {
 		reason = "library storage cap reached"
 	}
 	if reason == "" {
@@ -844,18 +902,23 @@ func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent
 			reason = "recording folder is unavailable or unwritable"
 		} else if free, err := m.freeBytes(r.Folder); err != nil {
 			reason = "cannot inspect recording free space"
-		} else if free <= m.state.Settings.FreeSpaceReserveBytes {
+		} else if free <= m.state.Settings.FreeSpaceReserveBytes+prefixBytes {
 			reason = "free-space reserve reached"
 		}
 	}
 	if reason != "" {
+		if input != nil {
+			return errors.New(reason)
+		}
 		r.Status = "missed"
 		r.Reason = reason
 		r.EndedAt = timestamp(now)
 	} else {
 		r.Filename = r.ID + ".partial"
 		r.StartedAt = timestamp(now)
-		if now.Sub(o.captureStart()) > 2*time.Second {
+		if input != nil {
+			r.StartedAt = timestamp(o.Start)
+		} else if now.Sub(o.captureStart()) > 2*time.Second {
 			r.Reason = "started after scheduled beginning"
 			if o.captureStart().Before(o.Start) {
 				r.Reason = "started after capture window began"
@@ -872,8 +935,19 @@ func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent
 			}
 		}
 	}
+	if input != nil && len(input.Bookmarks) > 0 {
+		s.Version = libraryIndexVersion
+		r.pendingMarks = input.Bookmarks
+	}
 	s.Recordings = append(s.Recordings, r)
 	s.Seen[o.Key] = true
+	// Stage annotations before creating the audio. If the scheduler write
+	// fails, the unused ID is ignored and dropped on the next library write.
+	if len(r.pendingMarks) > 0 {
+		if err := m.saveAnnotations(s); err != nil {
+			return err
+		}
+	}
 	if err := m.commit(s); err != nil {
 		return err
 	}
@@ -881,16 +955,23 @@ func (m *Manager) startLocked(rule Schedule, o occurrence, now time.Time, parent
 		return nil
 	}
 	// Persist the identity before creating media or launching any process.
-	job, err := m.startCapture(context.Background(), CaptureOptions{FFmpeg: m.config.FFmpeg, FFprobe: m.config.FFprobe, URL: r.StreamURL, Path: filepath.Join(r.Folder, r.Filename), End: o.captureEnd(), StopGrace: m.config.StopGrace})
+	job, err := m.startCapture(context.Background(), CaptureOptions{Buffered: input, FFmpeg: m.config.FFmpeg, FFprobe: m.config.FFprobe, URL: r.StreamURL, Path: filepath.Join(r.Folder, r.Filename), End: o.captureEnd(), StopGrace: m.config.StopGrace})
 	if err != nil {
 		s = m.state.clone()
 		i := len(s.Recordings) - 1
 		s.Recordings[i].Status = "error"
 		s.Recordings[i].Reason = "cannot start recording encoder"
 		s.Recordings[i].EndedAt = timestamp(now)
-		return m.commit(s)
+		commitErr := m.commit(s)
+		if input != nil {
+			return errors.Join(err, commitErr)
+		}
+		return commitErr
 	}
 	m.jobs[r.ID] = &activeJob{capture: job}
+	if input != nil {
+		m.jobs[r.ID].discard = input.Source.Close
+	}
 	m.readinessAt = time.Time{}
 	m.syncSleepLocked()
 	m.notify()
@@ -1001,6 +1082,7 @@ func (m *Manager) finishLocked(id string, job *activeJob, result CaptureResult) 
 			r.Reason = "recording produced no recoverable audio"
 		}
 	}
+	r.finishMarks()
 	// Retain the active runtime until the durable transition succeeds. Its Done
 	// result is cached by replacing the completed capture below on write failure.
 	if err := m.commit(s); err != nil {
@@ -1025,6 +1107,15 @@ func resultChannel(r CaptureResult) chan CaptureResult {
 func (c *finishedCapture) Done() <-chan CaptureResult { return c.done }
 func (c *finishedCapture) Stop()                      {}
 
+// The saved audio may be shorter than the requested history, particularly
+// after an abrupt exit. The same filter runs when reopening the library.
+func (r *entry) finishMarks() {
+	if len(r.pendingMarks) > 0 && r.DurationSeconds > 0 && (r.Status == "complete" || r.Status == "partial") {
+		r.Bookmarks = mergeBookmarks(nil, r.pendingMarks, r.DurationSeconds)
+	}
+	r.pendingMarks = nil
+}
+
 func (m *Manager) recoverLocked() {
 	s := m.state.clone()
 	changed := false
@@ -1045,7 +1136,7 @@ func (m *Manager) recoverLocked() {
 		}
 		info, path, err := managedInfo(*r)
 		if err != nil {
-			wasRecording := r.Status == "recording"
+			wasRecording := r.Status == "recording" && r.Reason != userStopReason
 			if r.Status != "missing" {
 				r.Status = "missing"
 				r.Reason = "recorded audio file is missing or unsafe"
@@ -1065,17 +1156,20 @@ func (m *Manager) recoverLocked() {
 			}
 			cancel()
 			r.Status = "partial"
-			r.Reason = "plugin interrupted; recovered retained audio"
+			r.Resume = r.Reason != userStopReason
+			if r.Resume {
+				r.Reason = "plugin interrupted; recovered retained audio"
+			}
 			// Recovery happens after the reader died. Its restart/probe time is
 			// not the capture end. Preserve a durable end if present; otherwise
 			// leave it unknown instead of inventing audio coverage during downtime.
 			r.Bytes = info.Size()
 			r.DurationSeconds = result.DurationSeconds
-			r.Resume = true
 			if probeErr != nil || result.DurationSeconds <= 0 {
 				r.Status = "error"
 				r.Reason = "interrupted output could not be validated"
 			}
+			r.finishMarks()
 			if filepath.Ext(path) == ".opus" {
 				r.Filename = r.ID + ".opus"
 			}
