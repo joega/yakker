@@ -8,24 +8,37 @@ The packaged Desktop widget uses the 1.11 bar, artwork, tooltip, anchored player
 
 The Desktop build uses the shared QML on main. For a stable widget build use the release tag `v1.11.4`. Its QML and update service differ from the Desktop staging inputs. The packaging step stages the module under `io.github.joega.yakker-gio` using a zero-fuzz patch against shared QML. Run the staging tests whenever the original widget changes. The older lightweight companion in the desktop source tree remains available for legacy regression tests.
 
-## Phase 9B live controls
+## Live controls
 
 With the Listen popup focused, use **Ctrl+1**, **Ctrl+2** or **Ctrl+3** to
-replay 10, 30 or 60 seconds from the playhead. **Ctrl+S** saves up to
-30 seconds before the playhead directly to Clips. **C** still opens the
-editor with a recent selection, and **Clip…** opens the full selection.
-These actions require available rewind audio.
+replay 10, 30 or 60 seconds from the playhead. **Ctrl+S** saves the
+duration configured in the desktop window (30 seconds by default).
+**Ctrl+Shift+S** saves 60 seconds. Choose **…** beside Save for a one-off
+length of 1–1800 seconds or **All heard**. These clips end at the playhead
+and include only audio still in rewind.
+
+**C** opens the editor with the last 30 seconds selected. Press **I** to
+start at the playhead, then **O** to set the end as playback advances.
+The manual editor supports selections from half a second to two minutes.
 
 **Ctrl+B** adds a temporary bookmark. **Ctrl+J** plays from the newest
 one. Use the arrows to select another mark, press its time to jump, or
-choose **Remove**. Marks belong to the live player and expire with the
-buffer. The newest 32 survive a Quickshell restart while the owner stays
+choose **Rename**, **Save from mark**, **Record from mark…** or **Remove**.
+The popup warns when a mark has a minute or less left in rewind. The newest 32 survive a Quickshell restart while the owner stays
 on the same station. The desktop window sees the same marks.
 
-The fixture smoke test exercises all six shortcuts and the bookmark buttons.
-The packaged recovery test adds a mark during recording, kills Quickshell,
-closes the GUI, then reattaches, jumps to that mark, saves a playable clip,
-removes the mark and replays ten seconds before finishing the recording.
+Choose **Record** to include up to 5, 10 or 15 minutes of the current
+station, all available rewind, or the audio since a live bookmark.
+The selected duration counts forward from now. Rewind is extra and ends
+at the live edge even while listening on delay. Included bookmarks
+become part of the saved recording.
+
+The fixture smoke test exercises shortcuts, custom quick saves, the clip
+editor, live bookmark actions and the Record now dialog.
+The packaged recovery test starts recording from a named live bookmark,
+kills Quickshell, closes the GUI and reattaches. It saves from that mark,
+jumps back, quick saves, removes the live mark and replays ten seconds.
+The saved recording must still contain the named bookmark at its start.
 
 ## Process lifetime
 
