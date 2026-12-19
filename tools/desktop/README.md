@@ -325,6 +325,13 @@ build/desktop/yakker-gio -recorder
   Save a named bookmark or leave the name blank for a timestamp. Jump reopens
   the recording at that point.
 
+## Live controls in the 2.1 development build
+
+Use **Ctrl+1 / 2 / 3** for 10, 30 or 60 seconds of replay, **Ctrl+S** to
+save up to 30 seconds before the playhead, **Ctrl+B** to mark a moment
+and **Ctrl+J** to jump to the latest mark. The desktop and Omarchy popup
+share the same temporary marks. See the [illustrated controls and limits](../../docs/desktop/phase-9b.md).
+
 ## Editing clips
 
 Press Ctrl+Shift+C during live, recording or clip playback. The editor freezes
