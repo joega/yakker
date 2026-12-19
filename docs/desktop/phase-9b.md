@@ -58,3 +58,22 @@ continue to persist separately.
   widget found the same recording and bookmark, jumped, saved a playable
   5.03-second clip, removed the mark, replayed and stopped the recording.
   The completion notification included the Yakker artwork.
+
+## Linux playback comparison
+
+Two short runs per executable in isolated Sway, ordered 2.0, 9B, 9B, 2.0.
+The [comparison script](../../tools/desktop/compare.py) used a timed local
+128 kb/s MP3, silent output and fresh profiles. Values average the two
+per-run RSS medians and CPU percentages of one core.
+
+| Playback | 2.0 RSS | 9B RSS | 2.0 CPU | 9B CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Compact | 124.4 MiB | 121.8 MiB | 2.84% | 2.96% |
+| Expanded | 140.6 MiB | 136.5 MiB | 4.27% | 4.93% |
+
+The first 2.0 sample used about 10 MiB more expanded memory than its
+repeat. Memory differences fall inside that spread. Expanded CPU was
+higher in both 9B runs. Recheck it over longer intervals before release.
+These samples cover ordinary playback without saving or adding marks.
+The AppImage grew from 8,497,656 to 8,776,184 bytes since 2.0, including
+the intervening Phase 9A changes.
