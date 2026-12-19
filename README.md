@@ -1,39 +1,39 @@
-# Yakker 2.0 · Desktop beta
+# Yakker 2.0 · Desktop RC1
 
 Yakker is a native radio player for **Linux, Windows and macOS**. Pause a live
 broadcast, rewind a play you missed, or record a weekly show and pick up where
 you left off. Choose from [37 sports, news and talk stations](stations.json)
 across the US, Canada, the UK and Ireland, or add your own stream URL.
 
-[Get the beta](#get-the-beta) · [Listening and recording](#listening-and-recording) · [Omarchy](#omarchy) · [Build and test](#build-and-test)
+[Get RC1](#get-rc1) · [Listening and recording](#listening-and-recording) · [Omarchy](#omarchy) · [Build and test](#build-and-test)
 
 ![Yakker playing and recording 98.5 The Sports Hub, with station favorites, a live waveform and the recording library](docs/desktop/player.png)
 
-**New in Beta 4** — Switch between redesigned full and compact players,
-preview a moment on the waveform and drag the handles to trim a clip.
-Plan a weekday show and check its recording window and estimated disk use
-before saving. [Explore Beta 4](docs/desktop/beta-4.md).
+**New in RC1** — Choose **Settings → Updates** to check for new versions.
+Select **Stable** or **Preview** and keep checks manual or turn on daily
+checks. Downloads and installation always require your action.
+[Read the RC1 guide](docs/desktop/rc-1.md).
 
-## Get the beta
+## Get RC1
 
-[Yakker 2.0 Beta 4](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.4)
+[Yakker 2.0 RC1](https://github.com/joega/yakker/releases/tag/v2.0.0-rc.1)
 includes its own audio engine. You don't need to install mpv or FFmpeg.
 The [Omarchy widget 1.11.4](https://github.com/joega/yakker/releases/tag/v1.11.4)
 remains the stable release.
 
 | Platform | Download | Start listening |
 | --- | --- | --- |
-| Linux x86-64 | [AppImage](https://github.com/joega/yakker/releases/download/v2.0.0-beta.4/Yakker-2.0.0-beta.4-linux-x86_64.AppImage) | Make the file executable and run it. |
-| Windows x64 | [Windows ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.4/Yakker-2.0.0-beta.4-windows-x64.zip) | Extract the ZIP and open `Yakker.exe`. |
-| Mac with Apple Silicon | [Mac arm64 ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.4/Yakker-2.0.0-beta.4-macos-arm64.zip) | Extract the ZIP and open `Yakker.app`. |
-| Intel Mac | [Mac Intel ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-beta.4/Yakker-2.0.0-beta.4-macos-amd64.zip) | Extract the ZIP and open `Yakker.app`. |
+| Linux x86-64 | [AppImage](https://github.com/joega/yakker/releases/download/v2.0.0-rc.1/Yakker-2.0.0-rc.1-linux-x86_64.AppImage) | Make the file executable and run it. |
+| Windows x64 | [Windows ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-rc.1/Yakker-2.0.0-rc.1-windows-x64.zip) | Extract the ZIP and open `Yakker.exe`. |
+| Mac with Apple Silicon | [Mac arm64 ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-rc.1/Yakker-2.0.0-rc.1-macos-arm64.zip) | Extract the ZIP and open `Yakker.app`. |
+| Intel Mac | [Mac Intel ZIP](https://github.com/joega/yakker/releases/download/v2.0.0-rc.1/Yakker-2.0.0-rc.1-macos-amd64.zip) | Extract the ZIP and open `Yakker.app`. |
 
 **Updating a standalone copy?** Finish recordings and quit Yakker, including
 the tray or menu bar. Replace the old app with the new download. Keep the
 previous build for rollback. If **Settings → Storage** shows a different
 Linux login recorder version, choose **Update recorder** when idle.
 
-Compare your download with [SHA256SUMS](https://github.com/joega/yakker/releases/download/v2.0.0-beta.4/SHA256SUMS) before opening it. Use `sha256sum` on Linux, `shasum -a 256` on macOS or `Get-FileHash` in PowerShell followed by the downloaded filename.
+Compare your download with [SHA256SUMS](https://github.com/joega/yakker/releases/download/v2.0.0-rc.1/SHA256SUMS) before opening it. Use `sha256sum` on Linux, `shasum -a 256` on macOS or `Get-FileHash` in PowerShell followed by the downloaded filename.
 
 Windows builds are unsigned. Mac builds are ad hoc signed and have no Apple
 notarization. Your operating system may warn or block launch.
@@ -41,11 +41,11 @@ notarization. Your operating system may warn or block launch.
 On Linux, run these commands from your download folder.
 
 ```sh
-chmod +x Yakker-2.0.0-beta.4-linux-x86_64.AppImage
-./Yakker-2.0.0-beta.4-linux-x86_64.AppImage
+chmod +x Yakker-2.0.0-rc.1-linux-x86_64.AppImage
+./Yakker-2.0.0-rc.1-linux-x86_64.AppImage
 ```
 
-See the [AppImage guide](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/README.md#linux-x86-64-appimage)
+See the [AppImage guide](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/README.md#linux-x86-64-appimage)
 for launcher integration, running without FUSE and building from source.
 
 ## Listening and recording
@@ -89,48 +89,47 @@ and resumes from the oldest audio still available.
 
 Keep the computer awake and the recorder running when a show is due.
 On Linux, a standalone window exits by default. A player started by the Omarchy widget keeps running. Choose **Keep if busy** or
-**Always keep** in [background settings](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/phase5h.md) and restart
-once, or set up the [separate recorder](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/README.md#recording-after-closing-the-window).
-On Windows, use the [system tray](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/phase5f.md). On Mac, use
-[Close to menu bar](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/phase6d.md) to keep the engine running.
+**Always keep** in [background settings](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/phase5h.md) and restart
+once, or set up the [separate recorder](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/README.md#recording-after-closing-the-window).
+On Windows, use the [system tray](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/phase5f.md). On Mac, use
+[Close to menu bar](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/phase6d.md) to keep the engine running.
 Quitting the background player stops its local schedules.
 
 ## Omarchy
 
-Beta 4 includes a [Quickshell widget](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/README.md#optional-omarchy-quickshell-companion)
+RC1 includes a [Quickshell widget](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/README.md#optional-omarchy-quickshell-companion)
 with the familiar 1.11 popup, station artwork, library and schedules. The
 widget and the full desktop window share one Go player. You can close the
 window and keep listening from the bar.
 
-**Updating from Beta 2 or 3 in the original bar slot?** Middle-click Yakker for
-**App updates**. First choose **Check now → Update and
-restart** to get 1.11.4. Finish recordings, stop playback and close the full
-window. Choose **Check Desktop → Update Desktop** and confirm Beta 4.
-The widget also checks daily while opted in. **Disable checks** stops checks
-and leaves Desktop installed.
+**Already on a managed Desktop beta?** Middle-click Yakker for **App updates**.
+Finish recordings, stop playback and close the full player. Use **Check now →
+Update and restart** to get the original widget to **1.11.4** first. Reopen
+**App updates**, choose **Check Desktop → Update Desktop** and confirm RC1.
+Your existing opt-in carries over. The last Desktop release available through 1.11.3 is Beta 4.
+
+**Starting with the original widget?** Open **Settings → Listening → App updates**.
+Update the widget to 1.11.4, then choose **Enable checks → Check Desktop →
+Install Desktop** on Linux x86-64. Confirm and optionally copy listening
+settings. Close the panel to switch the current bar icon to Desktop.
+Separate installations keep their manual placement. **Disable checks**
+stops daily checks and leaves Desktop installed.
 
 **Returning to stable?** Pause Desktop schedules, finish recordings, stop
 playback and close the full window. Middle-click Yakker and confirm **Roll
 back Desktop**. The original bar widget returns and both libraries stay intact.
-
-**Already using the stable widget?** Open **Settings → Listening → App updates**.
-Choose **Check now** and **Update and restart** to get 1.11.4. Return to
-**App updates** and choose **Enable checks → Check Desktop → Install Desktop**.
-Confirm and optionally copy your listening settings. Close the panel to switch
-the same icon to Desktop. **Middle-click Yakker** to reopen stable settings
-and roll back. Existing separate installs keep their manual placement.
-See [migration and rollback](docs/releases/1.11.4.md). The beta stays off by default.
+See [migration and rollback](docs/releases/1.11.4.md).
 
 **Install directly from the AppImage.** Use this route only for an independent
 Desktop widget. If you opted in through the 1.11 widget, use its update or rollback
-controls first. Beta 4 blocks direct replacement of a managed copy to protect rollback.
+controls first. RC1 blocks direct replacement of a managed copy to protect rollback.
 
 Finish recordings and quit any older Desktop
 build. From the download folder, run the following commands.
 
 ```sh
-chmod +x Yakker-2.0.0-beta.4-linux-x86_64.AppImage
-./Yakker-2.0.0-beta.4-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
+chmod +x Yakker-2.0.0-rc.1-linux-x86_64.AppImage
+./Yakker-2.0.0-rc.1-linux-x86_64.AppImage --appimage-extract-and-run -omarchy-widget install
 ```
 
 Add **Yakker Desktop** in Omarchy bar settings. Left-click for the player,
@@ -138,7 +137,7 @@ right-click to pick a station, middle-click to rewind 30 seconds, or scroll
 to change the volume. The monitor button opens the full desktop window.
 
 Installing directly leaves your stable widget and bar layout in place. The two versions
-have separate settings and schedules. [Review the migration steps](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/omarchy/migration.md)
+have separate settings and schedules. [Review the migration steps](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/omarchy/migration.md)
 before importing a library. Imported schedules start paused, and both
 versions can reference the same audio files. Schedule each show only once.
 
@@ -153,10 +152,10 @@ For the stable widget, [build from the 1.11.4 tag](docs/omarchy.md#from-source).
 The root manifest on main belongs to the legacy code used to stage the Desktop widget.
 The Desktop version is in [tools/desktop/VERSION](tools/desktop/VERSION).
 
-See the [Beta 4 guide](https://github.com/joega/yakker/blob/v2.0.0-beta.4/docs/desktop/beta-4.md) and [Omarchy test results](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/omarchy/README.md).
-Check out `v2.0.0-beta.4` to build the release from source. The desktop app uses Go and Gio. See the [desktop build guide](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/README.md),
+See the [RC1 guide](https://github.com/joega/yakker/blob/v2.0.0-rc.1/docs/desktop/rc-1.md) and [Omarchy test results](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/omarchy/README.md).
+Check out `v2.0.0-rc.1` to build the release from source. The desktop app uses Go and Gio. See the [desktop build guide](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/README.md),
 [audio engine and CLI](tools/go-player/README.md) and
-[35-minute playback and recovery tests](https://github.com/joega/yakker/blob/v2.0.0-beta.4/tools/desktop/phase6f.md).
+[35-minute playback and recovery tests](https://github.com/joega/yakker/blob/v2.0.0-rc.1/tools/desktop/phase6f.md).
 To [report a problem](https://github.com/joega/yakker/issues), include the
 build version, operating system, station and steps to reproduce it.
 Some broadcasts are subject to regional restrictions or sports blackouts.
@@ -165,7 +164,8 @@ Some broadcasts are subject to regional restrictions or sports blackouts.
 
 No account or analytics. Playback and recording connect to the selected
 broadcaster and its stream providers. Preferences, custom stations, clips
-and recordings stay on your computer.
+and recordings stay on your computer. Standalone update checks contact GitHub
+only when requested or enabled.
 
 Yakker's code is [MIT licensed](LICENSE). Station logos and marks belong to
 their owners and are excluded from the code license. See [artwork credits](assets/README.md).
