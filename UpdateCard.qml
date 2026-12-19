@@ -105,7 +105,7 @@ Column {
   readonly property bool betaReady: !updater.backupBusy && !betaBusy && !updater.updating && !updater.checking
   readonly property bool betaIdle: idle && radio.ready === true && Number(radio.recordings.activeCount || 0) === 0
   readonly property bool offerImport: !!beta?.enabled && beta.canRollback
-  readonly property var betaControls: [channelButton, betaCheck, betaInstall, betaImport, betaRollback]
+  readonly property var betaControls: [channelButton, betaCheck, betaInstall, betaImport, betaRollback, previewButton]
   property string confirmation: ""
   function refreshBeta() {
     if (visible && typeof updater.runBeta === "function") updater.runBeta("status")
@@ -153,11 +153,13 @@ Column {
       text: root.beta?.installed
         ? (root.beta.inBar ? "Desktop uses this bar slot when you close settings. Middle-click Yakker for widget settings and rollback. Existing schedules stay active."
           : "This separate Desktop install keeps its own bar placement.")
-        : "Installing Desktop switches this bar slot. Middle-click for widget settings and rollback. Checks include prereleases."
+        : "Installing Desktop switches this bar slot. Middle-click for widget settings and rollback."
     }
     BetaText {
       visible: !!root.beta?.enabled
-      text: "Daily checks include betas, release candidates and stable releases. You confirm each installation."
+      text: root.beta?.preview
+        ? "Preview · Daily checks include betas and release candidates. You confirm each installation."
+        : "Stable · Daily checks exclude betas. Choose Use Preview to try 2.1. You confirm each installation."
     }
     BetaText {
       visible: !!text
@@ -174,6 +176,14 @@ Column {
         text: root.beta?.enabled ? "Disable checks" : "Enable checks"
         enabled: root.betaReady
         onClicked: root.updater.runBeta(root.beta.enabled ? "disable" : "enable")
+      }
+      UpdateButton {
+        id: previewButton
+        hasCursor: root.virtualFocus && root.cursor === 65
+        visible: !!root.beta?.enabled
+        text: root.beta?.preview ? "Use Stable" : "Use Preview"
+        enabled: root.betaReady
+        onClicked: root.updater.runBeta(root.beta.preview ? "stable" : "preview")
       }
       UpdateButton {
         id: betaCheck
@@ -218,7 +228,7 @@ Column {
     }
     BetaText {
       visible: !!root.beta?.canRollback
-      text: root.beta?.inBar ? "Finish recordings and close the Desktop window. Rollback returns this slot to stable and keeps both libraries."
+      text: root.beta?.inBar ? "Finish recordings and close the Desktop window. Rollback restores the 1.x widget and keeps both libraries."
         : "Remove the separate Desktop widget from the bar, finish recordings and close its window before rollback."
     }
     UpdateButton {

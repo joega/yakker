@@ -120,6 +120,7 @@ def run(home, local):
     notify.write_text('#!/bin/sh\necho "$@" >> "$HOME/notifications"\n')
     notify.chmod(0o700)
     beta = json.loads((ROOT / "packaging/desktop-preview.json").read_text())["version"]
+    stable = json.loads((ROOT / "packaging/desktop-stable.json").read_text())["version"]
     env = {k: v for k, v in os.environ.items() if k.lower() in (
         "https_proxy", "http_proxy", "no_proxy", "ssl_cert_file", "ssl_cert_dir", "lang")}
     env.update(HOME=str(home), PATH=f"{stub.parent}:{OMARCHY}/bin:/usr/bin:/bin",
@@ -127,7 +128,7 @@ def run(home, local):
                XDG_STATE_HOME=str(home / "state"), XDG_DATA_HOME=str(home / "data"),
                XDG_CACHE_HOME=str(home / "cache"), OMARCHY_PATH=str(OMARCHY),
                WLR_BACKENDS="headless", WLR_RENDERER="pixman", QT_QPA_PLATFORM="wayland",
-               QT_QUICK_BACKEND="software", LIVE_VERSION=beta, LIVE_CLI=str(plugin / "yakker"))
+               QT_QUICK_BACKEND="software", LIVE_VERSION=beta, LIVE_STABLE=stable, LIVE_CLI=str(plugin / "yakker"))
     bus = home / "bus.conf"
     bus.write_text(BUS.replace("unix:tmpdir=/tmp", f"unix:path={home}/bus"))
     sway = home / "sway.conf"

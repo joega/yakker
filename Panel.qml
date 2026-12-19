@@ -451,7 +451,10 @@ Ui.Panel {
         if (updatesCard.controls[0].enabled) order.push(44)
         if (updatesCard.installControl.visible && updatesCard.installControl.enabled) order.push(45)
         if (updatesCard.controls[2].enabled) order.push(46)
-        updatesCard.betaControls.forEach((control, i) => {
+        // Keep stable control IDs while following the visible button order.
+        const desktopOrder = [0, 5, 1, 2, 3, 4]
+        desktopOrder.forEach(i => {
+          const control = updatesCard.betaControls[i]
           if (control.visible && control.enabled) order.push(60 + i)
         })
       }
@@ -949,10 +952,10 @@ Ui.Panel {
                     id: updatesCard
                     onBetaChanged: {
                       // Keep virtual focus on a visible control after an install or rollback.
-                      if (!visible || !beta || root.cursor < 60 || root.cursor > 64) return
+                      if (!visible || !beta || root.cursor < 60 || root.cursor > 65) return
                       if (root.cursor === 62 && beta.installed && beta.installed === beta.version)
                         root.cursor = beta.canRollback && beta.enabled ? 63 : 60
-                      else if (root.cursor === 64 && !beta.canRollback) root.cursor = 60
+                      else if ((root.cursor === 64 && !beta.canRollback) || (root.cursor === 65 && !beta.enabled)) root.cursor = 60
                       Qt.callLater(root.ensureCursorVisible)
                     }
                     width: parent.width

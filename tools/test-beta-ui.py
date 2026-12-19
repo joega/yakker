@@ -25,9 +25,12 @@ data = json.loads(state.read_text()) if state.exists() else dict(
     ok=True, enabled=False, supported=True, version="", installed="", message="", canRollback=False)
 data.update(message=op, ok=True)
 if op == "enable" or op == "disable":
-    data.update(enabled=op == "enable", version="")
-elif op == "check":
+    data.update(enabled=op == "enable", preview=False, version="")
+elif op == "preview" or op == "stable":
     assert data["enabled"]
+    data.update(preview=op == "preview", version="")
+elif op == "check":
+    assert data["enabled"] and data["preview"]
     data.update(version="2.1.0-beta.1", message="<b>Beta checked</b>")
 elif op == "install":
     assert data["enabled"] and sys.argv[3] == data["version"]
@@ -84,7 +87,7 @@ def main():
                 s in result.stdout for s in ("TypeError", "ReferenceError", "Unable to assign", "FAIL!")):
             raise SystemExit(result.stdout)
         actions = (base / "actions").read_text().splitlines()
-        assert actions == ["status", "enable", "check", "install 2.1.0-beta.1", "import", "disable", "rollback", "status"], actions
+        assert actions == ["status", "enable", "preview", "check", "stable", "preview", "check", "install 2.1.0-beta.1", "import", "disable", "rollback", "status"], actions
         assert json.loads((base / "import.json").read_text()) == dict(
             station="wfan", volume=41, muted=True, buffer=15, favorites=["wfan"],
             notifications=True, starts=False)

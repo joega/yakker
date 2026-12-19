@@ -168,7 +168,7 @@ Item {
   function runBeta(action, detail) {
     if (betaBusy || updating || ((backupBusy || checking) && action !== "status")) return
     if (action !== "status" && (!betaInfo || !betaInfo.supported)) return
-    if ((action === "automatic" || action === "check" || action === "install") && !betaInfo.enabled) return
+    if (["automatic", "check", "install", "preview", "stable"].includes(action) && !betaInfo.enabled) return
     if (action === "install" && (!detail || detail !== betaInfo.version)) return
     if (action === "rollback" && !betaInfo.canRollback) return
     if (action === "import" && !(betaInfo.enabled && betaInfo.canRollback)) return
