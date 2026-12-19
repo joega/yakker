@@ -124,6 +124,8 @@ versions can reference the same audio files. Schedule each show only once.
 
 ## Build and test
 
+Read the [Phase 8A feature comparison and known issues](docs/desktop/phase-8a.md) before moving a recording library.
+
 For the stable widget, [build from the 1.11.3 tag](docs/omarchy.md#from-source).
 The root manifest on main belongs to the legacy code used to stage the Desktop widget.
 The Desktop version is in [tools/desktop/VERSION](tools/desktop/VERSION).

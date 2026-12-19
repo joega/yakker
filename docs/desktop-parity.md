@@ -1,5 +1,7 @@
 # Yakker desktop feature parity
 
+For the current [1.11.3 versus Desktop Beta 2 review](desktop/phase-8a.md), see Phase 8A. The comparison below is the historical Beta 1 baseline.
+
 **Scope** — [1.11.0 Omarchy widget](https://github.com/joega/yakker/tree/v1.11.0) compared with the [2.0.0-beta.1 Linux AppImage](https://github.com/joega/yakker/releases/tag/v2.0.0-beta.1). The checkout at c09df2b differs from the beta tag only in documentation. This is a user workflow audit. A working engine alone doesn't establish desktop parity.
 
 ## Where are the stations?
