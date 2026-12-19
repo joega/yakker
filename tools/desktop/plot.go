@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -15,16 +16,21 @@ import (
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/widget"
+	"gioui.org/widget/material"
 	"github.com/joega/yakker/tools/go-player/engine"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 // Decode once on a separate reader. An abandoned seek or part never owns
 // the audio device or publishes a result into a newer recording.
 type savedWave struct {
-	id     string
-	cancel context.CancelFunc
-	result chan []uint16
-	peaks  []uint16
+	id           string
+	cancel       context.CancelFunc
+	result       chan []uint16
+	peaks        []uint16
+	bins, detail []uint16
+	over         bool
+	hoverX       float32
 }
 
 func (w *savedWave) stop() {
@@ -102,7 +108,6 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 	if n == 0 {
 		return
 	}
-	peaks := make([]uint16, n)
 	w := &p.wave
 	if w.id != h.ID {
 		p.pendingSeek = false
@@ -123,77 +128,248 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 			}()
 		}
 	}
+	// Reuse the downsample buffers while the window is visible. History
+	// supplies four measurements per bar to retain gaps between phrases.
+	if cap(w.bins) < n {
+		w.bins = make([]uint16, n)
+	}
+	peaks := w.bins[:n]
+	clear(peaks)
+	var available, behind int64
 	if h.ID != "" {
 		select {
 		case w.peaks = <-w.result:
 			w.result = nil
 		default:
 		}
-		for i, a := range w.peaks {
-			idx := i * n / len(w.peaks)
-			peaks[idx] = max(peaks[idx], a)
-		}
+		waveBins(peaks, w.peaks)
+		available = h.Length
 	} else if p.active() {
+		end, pos, _ := p.stats()
+		available, behind = p.available(end), max(0, end-pos)
 		if !p.liveOnly {
 			if p.remote != nil {
-				for i, a := range p.state.Peaks {
-					idx := i * n / len(p.state.Peaks)
-					peaks[idx] = max(peaks[idx], a)
-				}
+				waveBins(peaks, p.state.Peaks)
 			} else {
-				p.p.WaveformFrom(peaks, p.historyFloor)
+				if cap(w.detail) < n*4 {
+					w.detail = make([]uint16, n*4)
+				}
+				p.p.WaveformFrom(w.detail[:n*4], p.historyFloor)
+				waveBins(peaks, w.detail[:n*4])
 			}
 		}
 	}
-	seekable := h.ID != ""
-	if !seekable && p.active() && !p.liveOnly {
-		end, _, _ := p.stats()
-		seekable = p.available(end) > 0
+	// Keep the caption buttons outside the drag target, including at the
+	// live edge. A short, waveform-only strip can still receive keyboard input.
+	hh := height(g)
+	captions := hh >= 64
+	if captions {
+		hh -= 27
 	}
+	at(g, 0, 0, width(g), hh, func(g C) {
+		p.waveStrip(g, v, h, peaks, available, behind)
+	})
+	if captions {
+		p.waveCaption(g, v, h, hh, available, behind)
+	}
+}
+
+// Blend the peak and mean of each bin. A single loud instant should
+// remain visible without making every spoken syllable look equally loud.
+func waveBins(dst, src []uint16) {
+	if len(src) == 0 {
+		return
+	}
+	for i := range dst {
+		start := i * len(src) / len(dst)
+		end := max(start+1, (i+1)*len(src)/len(dst))
+		var peak, total int
+		for _, a := range src[start:end] {
+			peak = max(peak, int(a))
+			total += int(a)
+		}
+		dst[i] = uint16((peak + 2*total/(end-start)) / 3)
+	}
+}
+
+func (p *panel) waveStrip(g C, v view, h engine.Playhead, peaks []uint16, available, behind int64) {
+	w, hh := width(g), height(g)
+	seekable := available > 0
 	if seekable {
 		p.timelineFocus(g, h)
+		p.wave.pointer(g)
+	} else {
+		p.wave.over = false
 	}
-	if p.timeline.Update(g) {
-		if seekable {
-			g.Execute(key.FocusCmd{Tag: &p.timeline})
-		}
+	changed := p.timeline.Update(g)
+	if changed && seekable {
+		g.Execute(key.FocusCmd{Tag: &p.timeline})
 		if h.ID == "" || !p.timeline.Dragging() {
 			p.check(p.seek(float64(p.timeline.Value)))
 		} else {
 			p.pendingSeek = true
 		}
 	} else if !p.timeline.Dragging() {
-		if p.pendingSeek {
-			p.pendingSeek = false
+		if p.pendingSeek && seekable {
 			p.check(p.seek(float64(p.timeline.Value)))
 		} else {
-			p.timeline.Value = float32(v.fraction)
+			p.timeline.Value = float32(min(1, max(0, v.fraction)))
 		}
+		p.pendingSeek = false
 	}
-	pos := int(p.timeline.Value * float32(width(g)))
+	pos := min(w-2, int(p.timeline.Value*float32(w)))
+	top := 2
+	if hh >= 70 {
+		top = 23
+	}
+	center := (hh + top) / 2
+	maxHeight := hh - top - 8
 	high := uint16(4000)
 	for _, a := range peaks {
 		high = max(high, a)
 	}
+	dim := blend(p.bg, p.fg, 33)
+	if !seekable {
+		dim = blend(p.bg, p.fg, 17)
+	}
 	for i, a := range peaks {
-		size := 2 + int(math.Pow(float64(a)/float64(high), .7)*float64(height(g)-6))
-		x := i * width(g) / n
-		c := blend(p.bg, p.fg, 28)
-		if x < pos {
+		x := i * w / len(peaks)
+		c := dim
+		if x < pos && seekable {
 			c = p.accent
 		}
-		box(g, x, (height(g)-size)/2, 2, size, 0, c)
+		// Distribute the crest across neighbours but leave actual silence
+		// untouched. Linear scaling keeps dynamic range on loud streams.
+		level := int(a)
+		if level > 0 && i > 0 && i < len(peaks)-1 {
+			level = (int(peaks[i-1]) + 4*level + int(peaks[i+1])) / 6
+		}
+		size := 2 + maxHeight*level/int(high)
+		box(g, x, center-size/2, 2, size, 0, c)
 	}
-	if p.active() {
-		box(g, min(width(g)-2, pos), 0, 2, height(g), 1, p.fg)
+	if !seekable {
+		return
 	}
-	if seekable {
-		pointer.CursorPointer.Add(g.Ops)
-		p.timeline.Layout(g, layout.Horizontal, 0)
-		if g.Focused(&p.timeline) {
-			widget.Border{Width: 2, Color: p.accent, CornerRadius: 4}.Layout(g, func(g C) D { return D{Size: g.Constraints.Max} })
+	if h.ID != "" && !p.l.clip && p.snapshot != nil {
+		for i := range p.snapshot.Recordings {
+			r := &p.snapshot.Recordings[i]
+			if r.ID != h.ID {
+				continue
+			}
+			c := hex("#f3c66b")
+			if on(p.bg).R < 100 {
+				c = hex("#8e5100")
+			}
+			for _, m := range r.Bookmarks {
+				x := int(float64(w) * m.Position / seconds(h.Length))
+				p.icon(g, max(0, min(w-14, x-7)), 0, 14, c, icons.ActionBookmark)
+			}
+			break
 		}
 	}
+	box(g, pos, top, 2, hh-top-1, 0, p.fg)
+	if p.th != nil {
+		f := p.timeline.Value
+		x := pos
+		preview := p.wave.over || p.timeline.Dragging()
+		if p.wave.over && !p.timeline.Dragging() {
+			f = p.wave.hoverX
+			x = min(w-1, int(float32(w)*f))
+			box(g, x, top, 1, hh-top, 0, p.sub)
+		}
+		if preview || (top > 2 && h.ID == "" && behind > sampleRate && p.status == "" && !v.reconnecting) {
+			value := timelineTime(available, f, h.ID == "", preview)
+			p.waveTip(g, x, value)
+		}
+	}
+	pointer.CursorPointer.Add(g.Ops)
+	p.timeline.Layout(g, layout.Horizontal, 0)
+	if g.Focused(&p.timeline) {
+		widget.Border{Width: 2, Color: p.accent, CornerRadius: 4}.Layout(g, func(g C) D { return D{Size: g.Constraints.Max} })
+	}
+}
+
+func (w *savedWave) pointer(g C) {
+	// Observe movement without stealing the slider's press or drag.
+	defer pointer.PassOp{}.Push(g.Ops).Pop()
+	event.Op(g.Ops, &w.over)
+	for {
+		ev, ok := g.Event(pointer.Filter{Target: &w.over, Kinds: pointer.Enter | pointer.Move | pointer.Leave | pointer.Cancel})
+		if !ok {
+			break
+		}
+		e := ev.(pointer.Event)
+		w.over = (e.Kind == pointer.Enter || e.Kind == pointer.Move) && e.Source == pointer.Mouse
+		if w.over {
+			w.hoverX = min(1, max(0, e.Position.X/float32(g.Constraints.Max.X)))
+		}
+	}
+}
+
+func timelineTime(length int64, f float32, live, precise bool) string {
+	frac := float64(f)
+	if live {
+		frac = 1 - frac
+	}
+	n := int64(math.Round(frac * float64(length)))
+	if precise {
+		tenths := (n + sampleRate/20) / (sampleRate / 10)
+		s := fmt.Sprintf("%d:%02d.%d", tenths/600, tenths/10%60, tenths%10)
+		if live {
+			return "−" + s
+		}
+		return s
+	}
+	return fmt.Sprintf("%d:%02d behind", n/sampleRate/60, n/sampleRate%60)
+}
+
+func (p *panel) waveTip(g C, x int, value string) {
+	l := material.Label(p.th, 12, value)
+	l.Color = p.fg
+	w := min(width(g), len([]rune(value))*7+18)
+	left := max(0, min(width(g)-w, x-w/2))
+	fill := blend(p.bg, p.fg, 13)
+	box(g, left, 0, w, 21, 6, fill)
+	at(g, left, 0, w, 21, func(g C) { layout.Center.Layout(g, l.Layout) })
+	for i := range 4 {
+		box(g, min(width(g)-8, max(x-4, 0))+i, 21+i, 8-i*2, 1, 0, fill)
+	}
+}
+
+func (p *panel) waveCaption(g C, v view, h engine.Playhead, y int, available, behind int64) {
+	w := width(g)
+	box(g, 0, y, w, 1, 0, p.line)
+	label := v.detail
+	active := p.active() && h.ID == "" && v.play == "Pause" && (p.liveOnly && v.played > 0 || available > 0 && behind <= sampleRate)
+	if h.ID == "" && !v.reconnecting && p.status == "" {
+		if p.historyExpired() {
+			label = "Earlier audio expired · At oldest available audio"
+		} else if available > 0 {
+			label = "−" + clock(available)
+			if y < 70 && behind > sampleRate {
+				// Compact mode keeps the entire waveform clear.
+				left := min(w-180, max(73, int(float32(w)*p.timeline.Value)-43))
+				p.label(g, left, y+1, 96, 26, 13, p.fg, false, timelineTime(available, p.timeline.Value, true, false))
+			}
+		}
+	}
+	p.label(g, 0, y+1, w-94, 26, 13, p.sub, false, label)
+	if v.reconnecting {
+		p.hit(g, "retryStream", "Retry now", w-88, y+1, 88, 26, 7, func() { p.check(p.retryStream()) }, func(g C) {
+			box(g, 0, 0, 88, 26, 7, blend(p.bg, p.accent, 14))
+			p.label(g, 12, 0, 76, 26, 13, p.accent, true, "Retry now")
+		})
+		return
+	}
+	p.hit(g, "live", "Go live", w-82, y+1, 82, 26, 7, func() { p.check(p.live()) }, func(g C) {
+		if active {
+			box(g, 33, 10, 6, 6, 3, p.accent)
+			p.label(g, 45, 0, 36, 26, 13, p.accent, true, "LIVE")
+		} else {
+			p.label(g, 17, 0, 48, 26, 13, p.accent, true, "Go live")
+			p.icon(g, 65, 5, 16, p.accent, icons.CommunicationCallMade)
+		}
+	})
 }
 
 func (p *panel) timelineFocus(g C, h engine.Playhead) {
