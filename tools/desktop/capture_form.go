@@ -9,7 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/widget/material"
 	"github.com/joega/yakker/internal/recording"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 // The player button stops only the capture it displayed. If that capture
@@ -42,10 +46,12 @@ func (p *panel) openCapture() {
 	p.status = ""
 }
 
+var errCaptureMinutes = errors.New("enter a duration from 1 to 720 whole minutes")
+
 func (f *scheduleForm) durationMinutes() (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(f.minutes.Text()))
 	if err != nil || n < 1 || n > 720 {
-		return 0, errors.New("enter a duration from 1 to 720 whole minutes")
+		return 0, errCaptureMinutes
 	}
 	return n, nil
 }
@@ -76,16 +82,55 @@ func (p *panel) startCapture() error {
 	return p.refresh()
 }
 
+// The same station card identifies the source for immediate and scheduled
+// recordings. It never reads the player station, which may be different.
+func (p *panel) captureStation(g C, y, h int, id, name, subtitle string) {
+	w := width(g)
+	box(g, 26, y, w-52, h, 12, blend(p.bg, p.accent, 8))
+	p.listArt(g, id, 38, y+(h-44)/2, 44)
+	p.label(g, 95, y+h/2-24, w-133, 25, 17, p.fg, true, name)
+	p.label(g, 95, y+h/2+1, w-133, 22, 13, p.sub, false, subtitle)
+}
+
+func (p *panel) captureAction(g C, id, caption string, x, y, w int, icon []byte, fn func()) {
+	p.hit(g, id, caption, x, y, w, 38, 10, fn, func(g C) {
+		c := p.accent
+		if p.buttons[id].Pressed() {
+			c = blend(c, p.bg, 20)
+		} else if p.buttons[id].Hovered() {
+			c = blend(c, p.fg, 14)
+		}
+		// Leave a gap between the filled button and the keyboard focus ring.
+		inset := 0
+		if g.Focused(p.buttons[id]) {
+			inset = 4
+			box(g, 0, 0, w, 38, 10, p.bg)
+		}
+		box(g, inset, inset, w-2*inset, 38-2*inset, 10-inset, c)
+		fg := on(c)
+		p.fonts.check(p.th, caption)
+		label := material.Label(p.th, 14, caption)
+		label.Font.Weight, label.Color, label.MaxLines = font.Bold, fg, 1
+		layout.Center.Layout(g, func(g C) D {
+			return (layout.Flex{Alignment: layout.Middle}).Layout(g,
+				layout.Rigid(func(g C) D {
+					p.icon(g, 0, 0, 18, fg, icon)
+					return layout.Spacer{Width: 24, Height: 18}.Layout(g)
+				}),
+				layout.Rigid(label.Layout))
+		})
+	})
+}
+
 func (p *panel) captureEditor(g C) {
 	f, w := p.rule, width(g)
 	p.label(g, 26, 15, w-150, 36, 22, p.fg, true, "Record now")
 	p.chip(g, "cancelCapture", "Cancel", w-112, 18, 86, false, func() { p.rule = nil; p.status = "" })
-	p.label(g, 26, 64, w-52, 24, 14, p.sub, false, "Choose a station on the left. Your listening position stays the same.")
-	p.listArt(g, f.station.ID, 26, 99, 44)
-	p.label(g, 84, 99, w-110, 44, 18, p.fg, true, f.station.Name)
-	p.label(g, 26, 164, w-52, 24, 14, p.sub, false, "Show title")
-	p.field(g, &f.label, 26, 191, w-52, "Show title")
-	p.label(g, 26, 251, w-52, 24, 14, p.sub, false, "Record for (1–720 minutes)")
+	p.captureStation(g, 67, 76, f.station.ID, f.station.Name, "Choose a station on the left without changing playback.")
+	p.label(g, 26, 164, w-52, 24, 14, p.fg, true, "Show title")
+	p.field(g, &f.label, 26, 191, w-52, f.station.Name)
+	p.label(g, 26, 251, 260, 24, 14, p.fg, true, "Duration")
+	p.label(g, 298, 251, w-324, 24, 13, p.sub, false, "Custom minutes (1–720)")
 	n, err := f.durationMinutes()
 	for i, preset := range []int{15, 30, 60} {
 		p.chip(g, "capture"+strconv.Itoa(preset), fmt.Sprintf("%d min", preset), 26+i*89, 282, 81, n == preset, func() {
@@ -94,11 +139,28 @@ func (p *panel) captureEditor(g C) {
 		})
 	}
 	p.field(g, &f.minutes, 298, 280, w-324, "Minutes")
+	box(g, 26, 340, w-52, 64, 11, p.surface)
+	split := w/2 + 12
+	box(g, split, 352, 1, 40, 0, p.line)
+	p.label(g, 40, 345, split-54, 23, 13, p.sub, false, "Estimated finish")
+	end := "—"
 	if err == nil {
-		end := time.Now().Add(time.Duration(n) * time.Minute)
-		p.label(g, 26, 337, w-52, 26, 14, p.accent, true, "Ends about "+end.Format("Mon Jan 2, 15:04 MST"))
+		end = time.Now().Add(time.Duration(n) * time.Minute).Format("Mon Jan 2, 15:04 MST")
 	}
-	p.label(g, 26, 370, w-52, 26, 14, p.sub, false, fmt.Sprintf("%d of %d recording slots in use", p.snapshot.ActiveCount, p.snapshot.Settings.Concurrency))
-	p.label(g, 26, 408, w-52, 26, 13, p.red, false, p.status)
-	p.chip(g, "startCapture", "Start recording", 26, 456, 160, true, func() { p.check(p.startCapture()) })
+	p.label(g, 40, 368, split-54, 27, 15, p.accent, true, end)
+	p.label(g, split+16, 345, w-split-56, 23, 13, p.sub, false, "Recording slots")
+	used, total := p.snapshot.ActiveCount, p.snapshot.Settings.Concurrency
+	color := p.fg
+	if total > 0 && used >= total {
+		color = p.red
+	}
+	p.label(g, split+16, 368, w-split-56, 27, 15, color, true, fmt.Sprintf("%d of %d in use", used, total))
+	message := p.status
+	if err != nil {
+		message = err.Error()
+	} else if message == errCaptureMinutes.Error() {
+		p.status, message = "", ""
+	}
+	p.label(g, 26, 412, w-52, 26, 13, p.red, false, message)
+	p.captureAction(g, "startCapture", "Start recording", 26, 456, 166, icons.AVFiberManualRecord, func() { p.check(p.startCapture()) })
 }
