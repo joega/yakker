@@ -5,6 +5,11 @@ on:
     branches: [main, codex/phase-5i-native-ci]
   pull_request:
   workflow_dispatch:
+    inputs:
+      measure_visible:
+        description: Measure settled compact and expanded playback on Windows and both Macs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +24,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     env:
+      YAKKER_MEASURE_VISIBLE: ${{ inputs.measure_visible && '1' || '0' }}
       YAKKER_DESKTOP_SOAK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/codex/phase-5i-native-ci' && '1' || '0' }}
     strategy:
       fail-fast: false

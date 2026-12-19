@@ -11,6 +11,10 @@ import tempfile
 import threading
 import time
 
+# Scope the long exercise to this process and its children. Other packaged
+# tests rely on the normal 20-second duration.
+if os.getenv("YAKKER_MEASURE_VISIBLE") == "1":
+    os.environ["YAKKER_BENCH_LONG"] = "1"
 long_run = os.getenv("YAKKER_BENCH_LONG") == "1"
 timeout = 150 if long_run else 75
 audio = (Path(__file__).parent / "tone.mp3").read_bytes()
@@ -120,7 +124,9 @@ def run(exe, url, data, build, trial):
 if len(sys.argv) not in (2, 3):
     raise SystemExit("usage: desktop-smoke.py CANDIDATE [BASELINE]")
 candidate = Path(sys.argv[1]).resolve()
-runs = [(None, candidate)]
+# Manual long runs can measure a packaged candidate without checking out
+# a historical build. Keep the normal short smoke test free of OS probes.
+runs = [("candidate" if long_run else None, candidate)]
 if len(sys.argv) == 3:
     # ABBA balances drift during the run. Start each process with fresh settings.
     pair = [("baseline", Path(sys.argv[2]).resolve()), ("candidate", candidate)]
