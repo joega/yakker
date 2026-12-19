@@ -130,7 +130,7 @@ Item {
     }
   }
 
-  // The Desktop beta is a separate, manual channel. Share its worker between
+  // Desktop updates use a separate opt-in channel. Share its worker between
   // monitors so closing the panel cannot interrupt installation or rollback.
   // Keep settings available for the optional import until the installer closes.
   property int openPanels: 0
@@ -235,7 +235,7 @@ Item {
       } catch (e) {
         // Older helpers have no beta command. Keep the stable controls usable.
         root.betaInfo = root.betaInfo ? Object.assign({}, root.betaInfo,
-          {ok: false, version: "", message: "Desktop beta did not respond. Reopen settings to refresh."}) : null
+          {ok: false, version: "", message: "Desktop did not respond. Reopen settings to refresh."}) : null
       }
       root.betaRequest = ""
       root.betaBuffer = ""

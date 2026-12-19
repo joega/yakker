@@ -49,10 +49,15 @@ bar. Listen live, pause and rewind, or save a show for later—without a browser
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## Desktop beta channel in 1.11.3
+## Optional Desktop updates in 1.11.4
 
-On Linux x86-64, choose **Settings → Listening → App updates → Enable beta → Check beta**.
-Confirm **Install Desktop beta** and optionally **Copy listening settings**.
+The [1.11.4 bridge](docs/releases/1.11.4.md) is in development. The downloads below
+still point to the published widget. Your existing beta preference carries over.
+The 1.x updater stays on verified widget releases even if GitHub lists Desktop as
+the latest release.
+
+On Linux x86-64, choose **Settings → Listening → App updates → Yakker Desktop → Enable checks → Check Desktop**.
+Confirm **Install Desktop** and optionally **Copy listening settings**.
 Close the panel to switch the current bar slot to Desktop. Left-click opens
 the player and right-click opens stations. The original scheduler remains
 available, so schedule each show in only one recorder.
@@ -61,25 +66,25 @@ available, so schedule each show in only one recorder.
 `omarchy-shell io.github.joega.yakker showUpdates`. Finish recordings,
 stop playback and close the Desktop window before choosing **Roll back Desktop**
 and confirming. The original widget returns in the same position. Both libraries
-and any edits you made to your bar layout are kept. **Disable beta** only stops
-beta checks.
+and any edits you made to your bar layout are kept. **Disable checks** only stops
+Desktop checks.
 
 This automatic switch applies to new installations through this build.
 Existing separate installations and the [published 1.11.1 workflow](docs/releases/1.11.1.md)
 keep their manual placement.
 
-### Daily Desktop beta checks
+### Daily Desktop checks
 
 The first time the managed Desktop player is ready, a one-time welcome explains
 the monitor button and middle-click rollback. The welcome is shared across
-monitors and does not repeat for each beta.
+monitors and does not repeat for each release.
 
-Middle-click Yakker and choose **Check beta**. When a newer verified build is
+Middle-click Yakker and choose **Check Desktop**. When a newer verified build is
 available, stop playback, finish recordings and close the full window. Choose
-**Update Desktop beta**, confirm the offered version and close the panel.
-The stable widget checks its own updates separately. Opted-in users get a daily beta check and one notification per new version while the widget is running. **Disable beta** stops these checks. Downloads and installation require confirmation.
+**Update Desktop**, confirm the offered version and close the panel.
+The stable widget checks its own updates separately. Opted-in users get a daily check for betas, release candidates and stable 2.0.x updates and one notification per new version while the widget is running. **Disable checks** stops these checks. Downloads and installation require confirmation.
 **Roll back Desktop** returns the managed bar slot to stable, even after
-multiple beta updates.
+multiple Desktop updates.
 
 ## What’s new in 1.11.0
 
@@ -165,7 +170,7 @@ upgrade details.
 ### Compiled download
 
 Get the matching Linux amd64 or arm64 archive and its checksum from
-[Releases](https://github.com/joega/yakker/releases/latest). For example:
+[the 1.11.3 widget release](https://github.com/joega/yakker/releases/tag/v1.11.3). For example:
 
 ```sh
 sha256sum -c yakker-1.11.3-linux-amd64.tar.gz.sha256

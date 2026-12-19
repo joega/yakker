@@ -49,7 +49,7 @@ ShellRoot {
         keyClick(Qt.Key_Tab)
         compare(panel.cursor, 61)
         keyClick(Qt.Key_Return)
-        tryVerify(() => card.beta.version === "2.0.0-beta.2" && !card.betaBusy, 3000)
+        tryVerify(() => card.beta.version === "2.0.0-rc.1" && !card.betaBusy, 3000)
         compare(card.beta.message, "<b>Beta checked</b>")
         keyClick(Qt.Key_Tab)
         compare(panel.cursor, 62)

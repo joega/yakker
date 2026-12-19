@@ -37,3 +37,27 @@ Do not build the archives again after generating their pin. A new archive
 requires a new verification and pin review. Preserve the old pin if publication
 or verification fails. The release pin is repository-controlled verification;
 it is not a separate signing authority or a reproducible-build attestation.
+
+## Desktop channel for the Omarchy widget
+
+The 1.x widget installer accepts only verified 1.x archive pins. When Desktop
+becomes GitHub Latest the widget continues to follow the 1.x pin.
+
+The separate Linux x86-64 Desktop channel uses two files on main. Keep
+`beta-lock.json` compatible with widgets through 1.11.3 by leaving it on
+the last supported numbered beta. Widget 1.11.4 reads `desktop-lock.json`,
+which uses the same schema and accepts 2.0.0-beta.2 onward, 2.0.0-rc.1
+onward and stable 2.0.x. Advance this pin only after verifying the public
+AppImage size and SHA-256. Never reuse a version for a different build.
+Checks and installation are separate, and installation requires confirmation.
+
+To rehearse the pinned AppImage before publishing a channel change on an
+Omarchy x86-64 host, run the following with an absolute path to your download.
+
+```sh
+YAKKER_TEST_DESKTOP_APPIMAGE=/absolute/path/to/Yakker.AppImage go test -count=1 -run '^TestPinnedDesktopArchive$' ./internal/tool
+```
+
+This uses a temporary HOME, the real Omarchy validator and embedded controller,
+a local HTTP fixture and simulated desktop holds. It checks installation and
+rollback without changing the live bar.

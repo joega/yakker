@@ -146,22 +146,22 @@ Column {
     spacing: Style.space(6)
     BetaText {
       font.weight: Font.DemiBold
-      text: "Yakker Desktop beta" + (root.beta?.installed ? " · " + root.beta.installed : "")
+      text: "Yakker Desktop" + (root.beta?.installed ? " · " + root.beta.installed : "")
     }
     BetaText {
       visible: !!root.beta?.supported
       text: root.beta?.installed
         ? (root.beta.inBar ? "Desktop uses this bar slot when you close settings. Middle-click Yakker for stable settings and rollback. Existing schedules stay active."
           : "This separate Desktop install keeps its own bar placement.")
-        : "Installing Desktop switches this bar slot. Middle-click for stable settings and rollback. Enabling beta turns on daily checks."
+        : "Installing Desktop switches this bar slot. Middle-click for stable settings and rollback. Checks include prereleases."
     }
     BetaText {
       visible: !!root.beta?.enabled
-      text: "Daily beta checks are on. You’ll be notified when a new version is available. Installation requires confirmation."
+      text: "Daily checks include betas, release candidates and stable 2.0.x. You confirm each installation."
     }
     BetaText {
       visible: !!text
-      text: root.betaBusy ? ({"automatic":"Checking beta…", "check":"Checking beta…", "install":"Installing Desktop…", "rollback":"Restoring Desktop…", "import":"Copying listening settings…"})[root.updater.betaAction] || "Updating beta settings…"
+      text: root.betaBusy ? ({"automatic":"Checking Desktop…", "check":"Checking Desktop…", "install":"Installing Desktop…", "rollback":"Restoring Desktop…", "import":"Copying listening settings…"})[root.updater.betaAction] || "Updating Desktop settings…"
         : root.beta?.message || ""
     }
     Flow {
@@ -171,7 +171,7 @@ Column {
       UpdateButton {
         id: channelButton
         hasCursor: root.virtualFocus && root.cursor === 60
-        text: root.beta?.enabled ? "Disable beta" : "Enable beta"
+        text: root.beta?.enabled ? "Disable checks" : "Enable checks"
         enabled: root.betaReady
         onClicked: root.updater.runBeta(root.beta.enabled ? "disable" : "enable")
       }
@@ -179,7 +179,7 @@ Column {
         id: betaCheck
         hasCursor: root.virtualFocus && root.cursor === 61
         visible: !!root.beta?.enabled
-        text: "Check beta"
+        text: "Check Desktop"
         enabled: root.betaReady
         onClicked: root.updater.runBeta("check")
       }
@@ -196,7 +196,7 @@ Column {
       id: betaInstall
       hasCursor: root.virtualFocus && root.cursor === 62
       visible: !!root.beta?.enabled && !!root.beta.version && root.beta.installed !== root.beta.version
-      text: root.confirmation === "install" ? "Confirm beta install" : root.beta?.installed ? "Update Desktop beta" : "Install Desktop beta"
+      text: root.confirmation === "install" ? "Confirm install" : root.beta?.installed ? "Update Desktop" : "Install Desktop"
       enabled: root.betaReady && root.betaIdle
       onClicked: root.confirmBeta("install")
     }

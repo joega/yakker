@@ -27,7 +27,9 @@ echo "$2" >> "$HOME/holds"
 case "$2" in
     checkUpdate) echo 7 ;;
     status)
-      if [ "$(wc -l < "$HOME/holds")" = 6 ]; then
+      # Startup backup checks may independently poll status.
+      if [ "$(grep -c '^checkUpdate$' "$HOME/holds")" = 3 ] && [ ! -f "$HOME/blocked" ]; then
+        touch "$HOME/blocked"
         echo '{"ready":true,"wanted":true,"controllerSerial":7,"activeRecordings":0,"updateHold":""}'
         exit 0
       fi
@@ -117,7 +119,7 @@ def run(home, local):
     notify = stub.with_name("notify-send")
     notify.write_text('#!/bin/sh\necho "$@" >> "$HOME/notifications"\n')
     notify.chmod(0o700)
-    beta = json.loads((ROOT / "packaging/beta-lock.json").read_text())["version"]
+    beta = json.loads((ROOT / "packaging/desktop-lock.json").read_text())["version"]
     env = {k: v for k, v in os.environ.items() if k.lower() in (
         "https_proxy", "http_proxy", "no_proxy", "ssl_cert_file", "ssl_cert_dir", "lang")}
     env.update(HOME=str(home), PATH=f"{stub.parent}:{OMARCHY}/bin:/usr/bin:/bin",
@@ -167,7 +169,10 @@ def run(home, local):
     [retired] = (home / ".config/omarchy").glob(".yakker-desktop-*/widget/manifest.json")
     desktop = json.loads(retired.read_text())
     check(desktop["id"] == PLUGIN + "-gio" and desktop["version"] == beta, "wrong rolled-back widget")
-    check((home / "holds").read_text().splitlines() == ["checkUpdate", "status"] * 4, "unexpected hold checks")
+    calls = (home / "holds").read_text().splitlines()
+    check(calls.count("checkUpdate") == 4 and (home / "blocked").exists()
+          and all(calls[i+1:i+2] == ["status"] for i, op in enumerate(calls) if op == "checkUpdate"),
+          "unexpected hold checks")
     print(f"Live beta passed: {version} -> {beta}, preferences copied, stable widget retained after rollback")
 
 

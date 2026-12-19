@@ -28,7 +28,7 @@ if op == "enable" or op == "disable":
     data.update(enabled=op == "enable", version="")
 elif op == "check":
     assert data["enabled"]
-    data.update(version="2.0.0-beta.2", message="<b>Beta checked</b>")
+    data.update(version="2.0.0-rc.1", message="<b>Beta checked</b>")
 elif op == "install":
     assert data["enabled"] and sys.argv[3] == data["version"]
     data.update(installed=data["version"], canRollback=True)
@@ -84,7 +84,7 @@ def main():
                 s in result.stdout for s in ("TypeError", "ReferenceError", "Unable to assign", "FAIL!")):
             raise SystemExit(result.stdout)
         actions = (base / "actions").read_text().splitlines()
-        assert actions == ["status", "enable", "check", "install 2.0.0-beta.2", "import", "disable", "rollback", "status"], actions
+        assert actions == ["status", "enable", "check", "install 2.0.0-rc.1", "import", "disable", "rollback", "status"], actions
         assert json.loads((base / "import.json").read_text()) == dict(
             station="wfan", volume=41, muted=True, buffer=15, favorites=["wfan"],
             notifications=True, starts=False)

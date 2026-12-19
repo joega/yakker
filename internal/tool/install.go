@@ -46,6 +46,7 @@ var installFiles = []string{
 	"docs/releases/1.11.1.md",
 	"docs/releases/1.11.2.md",
 	"docs/releases/1.11.3.md",
+	"docs/releases/1.11.4.md",
 	"docs/yakker-popup.png", "docs/yakker-stations.png", "docs/yakker-dvr.png",
 	"docs/yakker-recordings.png", "docs/yakker-schedule.png", "docs/yakker-settings.png",
 	"docs/yakker-recording-player.png", "docs/yakker-storage.png", "docs/screenshots.md",
