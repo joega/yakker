@@ -45,17 +45,18 @@ and its Linux terminal tools.
 _Select an image to enlarge it. Screenshots use illustrative data and a mix of
 Sports and News stations; Yakker follows your active Omarchy theme._
 
-## Desktop channel in 1.11.4
+## Desktop channel in 1.11.5
 
 Open **Settings → Listening → App updates** or middle-click a managed
-Desktop icon. Use **Check now → Update and restart** to get 1.11.4 first.
-On Linux x86-64 choose **Enable checks** if needed, then **Check Desktop**.
+Desktop icon. Use **Check now → Update and restart** to get 1.11.5 first.
+On Linux x86-64 choose **Enable checks** if needed. Stay on Stable for
+2.0.1 or choose **Use Preview** for Beta 1. Select **Check Desktop**.
 Finish recordings, stop playback and close the full player. Choose **Install
 Desktop** or **Update Desktop** and confirm. Checks are daily while opted in.
 **Disable checks** leaves Desktop installed.
 
 Close the panel to switch the current bar icon to Desktop. Middle-click for
-stable settings and rollback. See the [installation and rollback guide](releases/1.11.4.md)
+stable settings and rollback. See the [installation and rollback guide](releases/1.11.5.md)
 for separate installations and recording safeguards.
 
 ## Widget highlights in 1.11.0
@@ -147,14 +148,14 @@ upgrade details.
 ### Compiled download
 
 Get the matching Linux amd64 or arm64 archive and its checksum from
-[Yakker 1.11.4](https://github.com/joega/yakker/releases/tag/v1.11.4).
+[Yakker 1.11.5](https://github.com/joega/yakker/releases/tag/v1.11.5).
 GitHub Latest now points to the standalone player. For an existing installation,
 try the in-app updater first. If reinstalling manually, use the original source
 directory and preserve local edits. For a fresh x86-64 installation:
 
 ```sh
-sha256sum -c yakker-1.11.4-linux-amd64.tar.gz.sha256
-tar -xzf yakker-1.11.4-linux-amd64.tar.gz
+sha256sum -c yakker-1.11.5-linux-amd64.tar.gz.sha256
+tar -xzf yakker-1.11.5-linux-amd64.tar.gz
 cd yakker
 ./yakker install
 ```
@@ -165,7 +166,7 @@ ARM64 is cross-built; playback on physical ARM64 hardware remains unverified.
 ### From source
 
 ```sh
-git clone --branch v1.11.4 https://github.com/joega/yakker.git
+git clone --branch v1.11.5 https://github.com/joega/yakker.git
 cd yakker
 make build
 ./yakker install
