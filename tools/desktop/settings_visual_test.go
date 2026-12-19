@@ -53,7 +53,19 @@ func TestSettingsNavigationAndDuration(t *testing.T) {
 		}
 	}
 	p.releases.load(p.dataDir, "Yakker")
+	p.releases.Preview = true
+	p.releases.Available = "999.0.0-rc.1"
 	activate("releases")
+	activate("dismissUpdate")
+	var saved releaseChecks
+	saved.load(p.dataDir, "Yakker")
+	if saved.alert() || saved.Dismissed != "999.0.0-rc.1" || saved.Daily {
+		t.Fatal("dismissal must only silence this version", saved)
+	}
+	p.releases.busy = true
+	frame()
+	p.releases.busy = false
+	frame()
 	activate("channelStable")
 	activate("frequencyDaily")
 	if p.settings.page != "Updates" || p.releases.Preview || !p.releases.Daily {

@@ -1199,7 +1199,13 @@ func (m *Manager) NoticeSnapshot(last *Snapshot) Snapshot {
 	}
 	s.Recordings = make([]Recording, 0, len(m.state.Recordings))
 	for _, r := range m.state.Recordings {
-		rec := Recording{ID: r.ID, StationID: r.StationID, Label: r.Label, Reason: r.Reason, Status: r.Status}
+		// Use only committed duration. Live progress must not wake idle
+		// notification consumers or require probing the audio.
+		rec := Recording{
+			ID: r.ID, ParentID: r.ParentID, Status: r.Status, Reason: r.Reason,
+			StationID: r.StationID, StationName: r.StationName, Label: r.Label,
+			DurationSeconds: r.DurationSeconds,
+		}
 		if r.Status == "recording" && m.readOnly && m.jobs[r.ID] == nil {
 			rec.Status = "partial"
 			rec.Reason = "Capture stopped because recording metadata could not be saved"

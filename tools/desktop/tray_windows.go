@@ -51,6 +51,11 @@ static void trayDispose(uintptr_t hwnd) {
     Shell_NotifyIconW(NIM_DELETE, &n);
     DestroyWindow(n.hWnd);
 }
+// LoadIcon returns a shared, system-sized icon from the multi-resolution
+// executable resource. It stays valid when the player window closes.
+static HICON yakkerWaveform(void) {
+    return LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(32512));
+}
 static BOOL trayIcon(uintptr_t hwnd, DWORD op, const WCHAR *tip) {
     NOTIFYICONDATAW n = {0};
     n.cbSize = sizeof(n);
@@ -61,7 +66,7 @@ static BOOL trayIcon(uintptr_t hwnd, DWORD op, const WCHAR *tip) {
     if (op == NIM_ADD) {
         n.uFlags |= NIF_MESSAGE | NIF_ICON;
         n.uCallbackMessage = trayCallback;
-        n.hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(32512));
+        n.hIcon = yakkerWaveform();
         if (!n.hIcon) n.hIcon = LoadIconW(NULL, IDI_APPLICATION);
     }
     return Shell_NotifyIconW(op, &n);
@@ -72,7 +77,9 @@ static BOOL trayNotice(uintptr_t hwnd, const WCHAR *title, const WCHAR *body) {
     n.hWnd = (HWND)hwnd;
     n.uID = 1;
     n.uFlags = NIF_INFO;
-    n.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+    n.hBalloonIcon = yakkerWaveform();
+    n.dwInfoFlags = NIIF_RESPECT_QUIET_TIME |
+        (n.hBalloonIcon ? (NIIF_USER | NIIF_LARGE_ICON) : NIIF_INFO);
     lstrcpynW(n.szInfoTitle, title, ARRAYSIZE(n.szInfoTitle));
     lstrcpynW(n.szInfo, body, ARRAYSIZE(n.szInfo));
     return Shell_NotifyIconW(NIM_MODIFY, &n);

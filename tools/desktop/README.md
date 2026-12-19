@@ -1,5 +1,7 @@
 # Yakker 2.0 · Desktop RC1
 
+[Phase 8J notification previews and player polish after RC1](../../docs/desktop/phase-8j.md)
+
 [Startup, CPU and endurance checks](phase6f.md) · [Visible window memory](phase6e.md) · [Mac background playback](phase6d.md)
 
 [Phase 8G settings, scheduling, recording and performance](../../docs/desktop/phase-8g.md)

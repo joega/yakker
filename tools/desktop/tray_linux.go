@@ -40,31 +40,6 @@ type trayTip struct {
 	Title, Description string
 }
 
-// Render the six strokes from yakker.svg in StatusNotifierItem's network
-// byte order. Standalone AppImages need no installed icon theme or SVG parser.
-func trayIcon() []trayPixmap {
-	const size = 64
-	pixels := make([]byte, 4*size*size)
-	for y := range size {
-		for x := range size {
-			dx, dy := max(0, 15-x, x-48), max(0, 15-y, y-48)
-			if dx*dx+dy*dy > 14*14 {
-				continue
-			}
-			pixel := pixels[(y*size+x)*4:][:4]
-			copy(pixel, []byte{255, 16, 20, 30})
-			for i, h := range [...]int{3, 11, 17, 8, 14, 4} {
-				dx, dy = x-(12+8*i), max(0, 32-y-h, y-32-h)
-				if dx*dx+dy*dy <= 4 {
-					copy(pixel, []byte{255, 124, 228, 197})
-					break
-				}
-			}
-		}
-	}
-	return []trayPixmap{{size, size, pixels}}
-}
-
 func (m *mediaBus) exportTrayObject(path dbus.ObjectPath, iface string, object any, props map[string]*prop.Prop, signals ...introspect.Signal) (*prop.Properties, error) {
 	if err := m.bus.Export(object, path, iface); err != nil {
 		return nil, err

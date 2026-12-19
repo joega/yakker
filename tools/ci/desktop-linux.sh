@@ -45,7 +45,7 @@ export YAKKER_LINUX_QA_EXE="$tmp/squashfs-root/usr/bin/yakker-gio"
     go test -race -count=1 -timeout 8m -tags 'netgo osusergo novulkan gio' -v .) | tee "$out/logs/desktop.txt"
 # A missing fixture or session bus can silently skip integration tests.
 for test in TestLinuxHiddenSchedule TestDesktopScheduledRecovery TestDesktopLibraryRoundTrip \
-            TestPrivatePortal TestLinuxTray TestCaptureDialogsAtMinimumSize \
+            TestPrivatePortal TestLinuxNoticeWire TestLinuxTray TestCaptureDialogsAtMinimumSize \
             TestWidgetLibraryLegacyExport TestLoginOwnership; do
     grep -Fq -- "--- PASS: $test " "$out/logs/desktop.txt" || { echo "Missing pass for $test"; exit 1; }
 done

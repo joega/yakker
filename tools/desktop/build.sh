@@ -38,6 +38,7 @@ for ui in "$@"; do
         go mod edit -dropreplace=gioui.org
         go mod download gioui.org
         if [[ $(go env GOOS) == linux ]]; then
+            go run "$src/appicon/main.go" -linux yakker.svg .
             module=$(go list -m -f '{{.Dir}}' gioui.org)
             [[ -n "$module" && -f "$module/app/os_wayland.go" ]] || exit 1
             mkdir -p gio

@@ -25,9 +25,9 @@ func (p *panel) auxiliaryTransport(g C, v view) {
 		data = icons.AVPause
 	}
 	p.label(g, 248, 10, x-260, 34, 13, p.sub, false, v.title)
-	p.symbol(g, "auxBack", "Rewind 30 seconds", x, 9, 36, 19, p.sub, icons.AVReplay30, func() { p.skip("back") })
+	p.skipButton(g, v.canSkip, "auxBack", "back", x, 9, 36, 19, p.sub)
 	p.symbol(g, "auxPlay", v.play+" "+v.title, x+40, 9, 36, 23, p.accent, data, func() { p.check(p.toggle()) })
-	p.symbol(g, "auxForward", "Forward 30 seconds", x+80, 9, 36, 19, p.sub, icons.AVForward30, func() { p.skip("forward") })
+	p.skipButton(g, v.canSkip, "auxForward", "forward", x+80, 9, 36, 19, p.sub)
 	data = icons.AVVolumeUp
 	if p.muted || p.volume == 0 {
 		data = icons.AVVolumeOff

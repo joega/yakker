@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/joega/yakker/internal/recording"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 type updatePrefs struct {
@@ -173,7 +174,7 @@ func (p *panel) requestRelease(now time.Time, root string) {
 		return
 	}
 	r.busy = true
-	r.message = "Checking GitHub…"
+	r.message = ""
 	ctx := p.ctx
 	go func() {
 		v, err := fetchRelease(ctx, root, next.Preview)
@@ -185,10 +186,6 @@ func (p *panel) requestRelease(now time.Time, root string) {
 			}
 			next := r.updatePrefs
 			next.Available = v
-			r.message = "You’re up to date on this channel."
-			if newerRelease(v, desktopVersion, r.Preview) {
-				r.message = "Open Releases to download the update."
-			}
 			if v == "" {
 				r.message = "No stable desktop release yet."
 			}
@@ -208,33 +205,40 @@ func (p *panel) showUpdates() {
 	p.status = ""
 }
 
-func (p *panel) updateView(g C) {
-	r := &p.releases
-	line := func(y int, s string) { p.label(g, 24, y, width(g)-48, 28, 14, p.sub, false, s) }
-	p.label(g, 24, 122, width(g)-48, 32, 17, p.fg, true, "Desktop updates")
-	p.chip(g, "releaseList", "Releases ↗", width(g)-160, 120, 136, false, func() { p.check(openReleases()) })
+func (p *panel) updateView(g C, section func(int, []byte, string, string)) {
+	r, w := &p.releases, width(g)
+	p.label(g, 24, 120, w-196, 34, 17, p.fg, true, "Yakker "+desktopVersion)
+	open := func() { p.check(openReleases()) }
+	if r.alert() {
+		p.captureAction(g, "releaseList", "Releases", w-160, 118, 136, icons.ActionOpenInNew, open)
+	} else {
+		p.chip(g, "releaseList", "Releases ↗", w-160, 120, 136, false, open)
+	}
 	if r.managed {
-		line(178, "Use the Omarchy widget for managed updates and rollback.")
-		line(213, "For a manual installation, download the AppImage from Releases.")
+		section(173, icons.ActionInfo, "Omarchy widget", "Managed updates and rollback")
+		p.label(g, 24, 206, w-48, 26, 14, p.sub, false, "Middle-click the managed bar icon and open App updates.")
+		p.label(g, 24, 232, w-48, 26, 14, p.sub, false, "For a manual install, get the AppImage from Releases.")
 		return
 	}
 	if r.path == "" {
-		line(178, r.message)
+		p.icon(g, 24, 181, 20, p.red, icons.AlertErrorOutline)
+		p.label(g, 52, 177, w-76, 28, 14, p.fg, false, r.message)
 		return
 	}
-	line(170, "Preview includes betas, release candidates and stable versions.")
+	span := (w - 56) / 2
+	section(170, icons.ActionSystemUpdateAlt, "Channel", "Preview includes betas, release candidates and stable builds.")
 	for i, label := range []string{"Stable", "Preview"} {
 		preview := i == 1
-		p.chip(g, "channel"+label, label, 24+144*i, 204, 136, r.Preview == preview, func() {
+		p.chip(g, "channel"+label, label, 24+(span+8)*i, 204, span, r.Preview == preview, func() {
 			if !r.busy && preview != r.Preview && r.save(updatePrefs{Daily: r.Daily, Preview: preview}) {
 				r.message = ""
 			}
 		})
 	}
-	line(258, "Daily checks contact GitHub while the player window is open.")
+	section(258, icons.ActionSchedule, "Check frequency", "Daily checks run while the player window is open.")
 	for i, label := range []string{"Manual", "Daily"} {
 		daily := i == 1
-		p.chip(g, "frequency"+label, label, 24+144*i, 292, 136, r.Daily == daily, func() {
+		p.chip(g, "frequency"+label, label, 24+(span+8)*i, 292, span, r.Daily == daily, func() {
 			if !r.busy {
 				next := r.updatePrefs
 				next.Daily = daily
@@ -242,22 +246,43 @@ func (p *panel) updateView(g C) {
 			}
 		})
 	}
-	line(343, "Downloads and installation always require your action.")
-	if !r.busy {
-		p.chip(g, "updateNow", "Check now", 24, 390, 136, true, func() { p.checkRelease(time.Now()) })
-	}
+	// Keep the result and the action in place across checks, errors and restarts.
+	title, icon, tint := "Check GitHub for updates", icons.ActionUpdate, p.sub
+	detail := "Downloads and installation are always manual."
 	if !r.Attempt.IsZero() {
-		p.label(g, 176, 390, width(g)-200, 34, 13, p.sub, false, "Last attempt · "+r.Attempt.Local().Format("Jan 2, 2006 15:04"))
+		detail = "Last attempt · " + r.Attempt.Local().Format("Jan 2, 2006 15:04")
 	}
-	line(438, r.message)
-	if newerRelease(r.Available, desktopVersion, r.Preview) {
-		p.label(g, 24, 477, width(g)-190, 34, 15, p.accent, true, "Available · Yakker "+r.Available)
-		if r.alert() && !r.busy {
-			p.chip(g, "dismissUpdate", "Dismiss", width(g)-160, 477, 136, false, func() {
-				next := r.updatePrefs
-				next.Dismissed = next.Available
-				r.save(next)
-			})
+	switch {
+	case r.busy:
+		title, icon, tint = "Checking GitHub…", icons.NotificationSync, p.accent
+	case r.message != "":
+		title = r.message
+	case newerRelease(r.Available, desktopVersion, r.Preview):
+		title, icon, tint = "Yakker "+r.Available+" available", icons.ActionGetApp, p.accent
+		if r.alert() {
+			detail = "Open Releases to download the update."
+		} else {
+			detail = "Alert dismissed. New versions will still be shown."
 		}
+	case r.Available != "":
+		title, icon, tint = "You’re up to date", icons.ActionCheckCircle, p.accent
+	}
+	box(g, 24, 352, w-48, 100, 12, blend(p.bg, tint, 8))
+	p.icon(g, 40, 371, 22, tint, icon)
+	p.label(g, 72, 367, w-112, 30, 16, p.fg, true, title)
+	p.label(g, 72, 399, w-112, 28, 13, p.sub, false, detail)
+	check := func() { p.checkRelease(time.Now()) }
+	switch {
+	case r.busy:
+		p.chip(g.Disabled(), "updateNow", "Checking…", 24, 477, 146, false, check)
+	case r.alert():
+		p.chip(g, "updateNow", "Check now", 24, 477, 146, false, check)
+		p.chip(g, "dismissUpdate", "Dismiss", w-160, 477, 136, false, func() {
+			next := r.updatePrefs
+			next.Dismissed = next.Available
+			r.save(next)
+		})
+	default:
+		p.captureAction(g, "updateNow", "Check now", 24, 475, 146, icons.ActionUpdate, check)
 	}
 }
