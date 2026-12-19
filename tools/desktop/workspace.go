@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget/material"
@@ -372,6 +373,27 @@ func (p *panel) recordingLine(g C, r entry) D {
 	return D{Size: image.Pt(g.Constraints.Max.X, px(g, 66))}
 }
 
+func (p *panel) emptyRecordings(g C, y int) {
+	w := width(g)
+	y += (height(g) - y - 108) / 2
+	box(g, w/2-23, y, 46, 46, 23, blend(p.bg, p.accent, 9))
+	for i, h := range [...]int{8, 15, 24, 11, 18, 8} {
+		box(g, w/2-11+i*4, y+23-h/2, 2, h, 1, p.accent)
+	}
+	at(g, 16, y+54, w-32, 24, func(g C) {
+		l := material.Label(p.th, 16, "No recordings yet")
+		l.Font.Weight = font.Bold
+		l.Color = p.fg
+		layout.Center.Layout(g, l.Layout)
+	})
+	at(g, 16, y+81, w-32, 24, func(g C) {
+		l := material.Label(p.th, 14, "Record a station now or schedule a show for later.")
+		l.Color = p.sub
+		l.MaxLines = 1
+		layout.Center.Layout(g, l.Layout)
+	})
+}
+
 func (p *panel) recordings(g C, y int) {
 	status := recordingStatuses[p.recordingStatus]
 	if p.librarySearch {
@@ -382,7 +404,11 @@ func (p *panel) recordings(g C, y int) {
 	idx := &p.libraryRows
 	idx.filter(p.snapshot, q, p.parts, status.value)
 	empty := "No matching recordings. Try a different station or filter."
-	if len(p.snapshot.Recordings) == 0 {
+	if len(p.snapshot.Recordings) == 0 && q == "" && status.value == "" {
+		if height(g)-y >= 118 {
+			p.emptyRecordings(g, y)
+			return
+		}
 		empty = "Record a station now or schedule a show for later."
 	}
 	p.lazyRows(g, y, len(idx.rows), empty, func(n int) entry {
