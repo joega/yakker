@@ -6,6 +6,35 @@ scheduled redraws each. On this host the process counters advance in
 10 ms ticks, so one tick changes a three-second result by 0.33 percentage
 points. We repeated the test with 30 seconds per playback mode.
 
+## Linux result
+
+The original 0.66 percentage point increase did not repeat at that size.
+Keep the controls and existing refresh rate. The GPU comparison found no
+consistent penalty from the new row. The software-rendered difference was
+smaller than the spread of the two 9B runs (4.73% and 5.00%).
+
+| Sway client rendering | Build | Compact CPU | Expanded CPU | Expanded RSS |
+| --- | --- | ---: | ---: | ---: |
+| llvmpipe | 2.0 | 2.69% | 4.76% | 145.7 MiB |
+| llvmpipe | 9B | 2.76% | 4.87% | 147.5 MiB |
+| AMD GPU | 2.0 | 2.51% | 2.92% | 106.8 MiB |
+| AMD GPU | 9B | 2.31% | 2.91% | 103.7 MiB |
+| AMD GPU | 9B without live row | 2.39% | 2.94% | 103.5 MiB |
+
+Each row averages two completed runs, with CPU as a percentage of one
+logical core and RSS averaged from the per-run medians. See the
+[individual samples and binary hashes](phase-9c-linux.csv). The 9B build
+had the same application code as 9C. The diagnostic Go build overlay
+omitted only the call to `p.liveControls(g, y+1)` in the waveform caption.
+Rebuilding without that overlay reproduced the 9B executable byte for byte.
+
+The software order was 2.0, 9B, 9B, 2.0. On the GPU the two diagnostic
+launches went between the 9B launches. The last 2.0 process received
+SIGTERM during playback, so its replacement ran in a fresh Sway session.
+Both 2.0 GPU samples therefore include a cold compositor. These small
+samples cannot establish a speedup or identify a unique cause for the
+earlier short-run difference.
+
 ## What the controls cost
 
 [BenchmarkLiveLayout](../../tools/desktop/live_performance_test.go) runs
