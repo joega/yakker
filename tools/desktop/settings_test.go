@@ -59,6 +59,9 @@ func TestDesktopMetadataReview(t *testing.T) {
 }
 func TestTemporaryReplay(t *testing.T) {
 	p := testPanel(t)
+	if p.read().canSkip {
+		t.Fatal("skip controls enabled while stopped")
+	}
 	player, err := engine.New(15 * 60)
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +75,9 @@ func TestTemporaryReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	player.SeekFrames(sampleRate)
+	if p.read().canSkip {
+		t.Fatal("skip controls enabled in Live only")
+	}
 	p.skip("back")
 	if _, pos, _ := player.Stats(); pos != sampleRate {
 		t.Fatal(pos)
@@ -83,6 +89,9 @@ func TestTemporaryReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.seek(1)
+	if !p.read().canSkip {
+		t.Fatal("rewind controls still disabled with temporary history")
+	}
 	p.skip("back")
 	if _, pos, _ := player.Stats(); pos != sampleRate {
 		t.Fatal(pos)

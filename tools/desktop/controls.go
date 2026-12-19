@@ -82,6 +82,22 @@ func (p *panel) toolsRow(g C, v view, id string, y int) {
 	p.indicators(g, 240, y+23)
 	p.symbol(g, "closeTools", "Return to timeline", w-64, y+22, 36, 20, p.fg, icons.NavigationClose, func() { p.compactTools = false })
 }
+
+// Preserve the transport layout when stopped or listening without history.
+// Unavailable controls have no pointer or keyboard target.
+func (p *panel) skipButton(g C, enabled bool, id, direction string, x, y, n, size int, c ink) {
+	label, icon := "Rewind 30 seconds", icons.AVReplay30
+	if direction == "forward" {
+		label, icon = "Forward 30 seconds", icons.AVForward30
+	}
+	if !enabled {
+		offset := (n - size) / 2
+		p.icon(g, x+offset, y+offset, size, blend(p.bg, p.fg, 32), icon)
+		return
+	}
+	p.symbol(g, id, label, x, y, n, size, c, icon, func() { p.skip(direction) })
+}
+
 func (p *panel) transport(g C, v view, y int, big bool) {
 	w := width(g)
 	center := w / 2
@@ -94,8 +110,8 @@ func (p *panel) transport(g C, v view, y int, big bool) {
 		p.stationButtons(g, center, outer, y+size/2-18)
 	}
 	mid := y + size/2
-	p.symbol(g, "back", "Rewind 30 seconds", center-skip-22, mid-22, 44, 30, p.fg, icons.AVReplay30, func() { p.skip("back") })
-	p.symbol(g, "forward", "Forward 30 seconds", center+skip-22, mid-22, 44, 30, p.fg, icons.AVForward30, func() { p.skip("forward") })
+	p.skipButton(g, v.canSkip, "back", "back", center-skip-22, mid-22, 44, 30, p.fg)
+	p.skipButton(g, v.canSkip, "forward", "forward", center+skip-22, mid-22, 44, 30, p.fg)
 	p.hit(g, "play", v.play, center-size/2, y, size, size, size/2, func() { p.check(p.toggle()) }, func(g C) {
 		color := p.accent
 		if p.buttons["play"].Hovered() {

@@ -345,7 +345,7 @@ type view struct {
 	title, detail, play, rec, mute string
 	fraction                       float64
 	played                         int64
-	reconnecting                   bool
+	reconnecting, canSkip          bool
 }
 
 func clock(n int64) string { return fmt.Sprintf("%02d:%02d", n/sampleRate/60, n/sampleRate%60) }
@@ -388,6 +388,7 @@ func (s *session) read() view {
 				}
 			}
 		}
+		v.canSkip = h.Length > 0
 		v.detail = "Saved   " + clock(h.Frame) + " / " + clock(h.Length)
 		v.fraction = float64(h.Frame) / float64(max(1, h.Length))
 		if !h.Paused && !h.Completed {
@@ -401,6 +402,7 @@ func (s *session) read() view {
 			v.play = "Pause"
 		}
 		size := s.available(end)
+		v.canSkip = size > 0
 		v.detail = "Connecting…"
 		if s.liveOnly && end > 0 {
 			v.detail = "Live only   ·   Pause to start rewind"

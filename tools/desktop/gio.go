@@ -391,6 +391,9 @@ func (p *panel) playerView(g C, v view, big bool) {
 		textWidth = w - x - margin - 42
 	} else if h.ID != "" {
 		textWidth += 16
+	} else {
+		// Keep long live titles clear of the station picker chevron.
+		textWidth -= 22
 	}
 	if !big && w < 490 {
 		title = 16
