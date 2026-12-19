@@ -7,7 +7,7 @@ for test in TestLiveReplayAtHeardPosition TestLiveMarksExpireOutOfOrder \
     TestLiveMarksLimitAndExpiryNotice TestLiveRowsReleaseExpiredButtons \
     TestLiveKeyboardActions TestLiveControlsAtMinimumSize \
     TestQuickSaveHeardAudio TestQuickSaveTemporaryHistoryAndFailures \
-    TestRetroFromBookmark TestQuickSaveRangeAndAll; do
+    TestRetroFromBookmark TestQuickSaveRangeAndAll TestLiveClipRange TestCaptureRewindBoundToLiveTune; do
     grep -q "^--- PASS: $test " "$log" || {
         echo "Missing live control test pass: $test" >&2
         exit 1

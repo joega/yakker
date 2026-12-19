@@ -4,6 +4,7 @@ package main
 
 import (
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -109,7 +110,23 @@ func checkRetro(t *testing.T, p *panel) {
 	}
 }
 
-func TestRetroFromBookmark(t *testing.T) { checkRetro(t, rewindFixture(t, 8)) }
+func TestRetroFromBookmark(t *testing.T) {
+	p := rewindFixture(t, 8)
+	checkRetro(t, p)
+	folder := p.snapshot.Settings.Folder
+	if err := p.r.manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	m, err := recording.Open(recording.Config{DataDir: filepath.Dir(folder), DefaultFolder: folder, Backend: &engine.Recorder{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	recordings := m.Snapshot().Recordings
+	if len(recordings) != 1 || len(recordings[0].Bookmarks) != 2 || recordings[0].Bookmarks[1].Name != "Second" {
+		t.Fatalf("live bookmarks lost after restart: %+v", recordings)
+	}
+}
 
 func TestQuickSaveRangeAndAll(t *testing.T) {
 	p := rewindFixture(t, 125)

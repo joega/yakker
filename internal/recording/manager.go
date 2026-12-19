@@ -979,12 +979,6 @@ func (m *Manager) finishLocked(id string, job *activeJob, result CaptureResult) 
 	early := endedAt.Before(r.captureEnd().Add(-2 * time.Second))
 	r.Bytes = result.Bytes
 	r.DurationSeconds = result.DurationSeconds
-	for _, mark := range job.bookmarks {
-		if mark.Position <= r.DurationSeconds && r.DurationSeconds > 0 && r.Bytes > 0 {
-			r.Bookmarks = append(r.Bookmarks, mark)
-			s.Version = libraryIndexVersion
-		}
-	}
 	r.Resume = job.resume
 	if job.reason != "" {
 		r.Reason = job.reason
@@ -1048,6 +1042,24 @@ func (m *Manager) finishLocked(id string, job *activeJob, result CaptureResult) 
 		r.Status = "error"
 		if r.Reason == "" {
 			r.Reason = "recording produced no recoverable audio"
+		}
+	}
+	// Bookmarks live in a separate index. Write them first so a normal
+	// scheduler commit cannot report success while leaving them only in RAM.
+	// On recovery, loadLibrary filters offsets against the actual duration.
+	if len(job.bookmarks) > 0 && (r.Status == "complete" || r.Status == "partial") {
+		for _, mark := range job.bookmarks {
+			if mark.Position <= r.DurationSeconds {
+				r.Bookmarks = append(r.Bookmarks, mark)
+			}
+		}
+		if len(r.Bookmarks) > 0 {
+			s.Version = libraryIndexVersion
+			_, library := splitLibrary(s)
+			if m.libraryError != "" || len(mustMetadataJSON(s)) > maxIndexBytes || m.writeLibrary(library) != nil {
+				r.Bookmarks = nil
+				r.Reason = strings.TrimPrefix(r.Reason+"; could not save live bookmarks", "; ")
+			}
 		}
 	}
 	// Retain the active runtime until the durable transition succeeds. Its Done
