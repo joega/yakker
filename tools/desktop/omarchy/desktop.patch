@@ -56,14 +56,13 @@
 +    Radio.RadioService.acquire()
    })
 -  Component.onDestruction: { if (attached) { Radio.RadioService.release(); Radio.UpdateService.release() } }
--
++  Component.onDestruction: { if (attached) { Radio.RadioService.release() } }
+
 -  Connections {
 -    target: Radio.RadioService
 -    function onPreferencesChanged(volume, muted, stationId, bufferMinutes) { root.savePreferences(volume, muted, stationId, bufferMinutes) }
 -    function onFavoritesUpdated() { root.savePreferences(Radio.RadioService.volume, Radio.RadioService.muted, Radio.RadioService.stationId, Radio.RadioService.bufferMinutes) }
 -  }
-+  Component.onDestruction: { if (attached) { Radio.RadioService.release() } }
-+
    Loader {
      id: panelLoader
      active: true
@@ -153,11 +152,10 @@
      if (text.toLowerCase() === "c" && !auxiliaryView && canClipRecent) openClip(true)
    }
    function openSettings() {
-@@ -221,19 +220,6 @@
-     cursor = 30
+@@ -222,19 +221,6 @@
      keyboardNavigation = true
      keyCatcher.forceActiveFocus()
--  }
+   }
 -  function showUpdates() {
 -    open()
 -    if (stationMutationPending || recordingsView.pending) return
@@ -170,9 +168,10 @@
 -      keyCatcher.forceActiveFocus()
 -      root.ensureCursorVisible()
 -    })
-   }
+-  }
    function closeSettings() {
      if (stationMutationPending || recordingsView.pending) return
+     scrollTarget = null
 @@ -444,14 +430,12 @@
    function advanceCursor(direction) {
      keyboardNavigation = true
@@ -190,16 +189,24 @@
        }
        if (captureIndicator.visible) order.push(58)
        if (dockBack.enabled) order.push(54)
-@@ -492,7 +476,7 @@
+@@ -469,6 +453,7 @@
+       }
+       if (timelineSlider.visible && timelineSlider.enabled) order.push(22)
+       if (liveButton.visible && liveButton.enabled) order.push(9)
++      liveTools.cursorOrder(order)
+       if (fileTimeline.visible && fileTimeline.enabled) order.push(15)
+       if (clipButton.visible && clipButton.enabled) order.push(25)
+       if (recentClipButton.visible && recentClipButton.enabled) order.push(26)
+@@ -492,7 +477,7 @@
      const targets = [stationPicker, playButton, volumeSlider, muteButton, root.settingsOpen ? settingsCloseButton : settingsButton,
                       bufferPicker, stopButton, backButton, forwardButton, liveButton,
                       addStationButton, addStationButton, deleteStationButton, favoriteButton, recordingsButton, fileTimeline, returnLiveButton, addStationButton, speedPicker, sleepButton, listenButton, schedulesButton, timelineSlider, recordNowButton, addStationButton, clipButton, recentClipButton, bookmarkButton]
 -    ensureItemVisible(cursor >= 44 && cursor <= 46 ? updatesCard.controls[cursor - 44] : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
-+    ensureItemVisible(cursor === 59 ? desktopShortcut : cursor === 44 ? desktopButton : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
++    ensureItemVisible(cursor >= 60 && cursor <= 69 ? liveTools.controls[cursor - 60] : cursor === 59 ? desktopShortcut : cursor === 44 ? desktopButton : cursor === 58 ? captureIndicator : cursor >= 54 && cursor <= 57 ? [dockBack, dockPlay, dockForward, dockStop][cursor - 54] : cursor === 53 ? dockRetry : cursor >= 50 && cursor <= 52 ? [connectionState.primaryControl, connectionState.secondaryControl, connectionState.detailsControl][cursor - 50] : cursor >= 40 && cursor <= 43 ? bufferPresets.itemAt(cursor - 40) : cursor >= 30 && cursor <= 33 ? settingsTabs.itemAt(cursor - 30) : targets[cursor])
    }
    Connections {
      target: keyCatcher.Window.window
-@@ -523,11 +507,8 @@
+@@ -523,11 +508,9 @@
      }
    }
    function activate() {
@@ -208,19 +215,31 @@
 -      if (control.visible && control.enabled) control.clicked()
 -      return
 -    }
++    if (cursor >= 60 && cursor <= 69) { liveTools.activate(cursor); return }
 +    if (cursor === 59 && desktopShortcut.enabled) { desktopShortcut.clicked(); return }
 +    if (cursor === 44 && desktopButton.enabled) { desktopButton.clicked(); return }
      if (cursor === 0) stationPicker.toggle()
      else if (cursor === 1 && playButton.enabled) playButton.clicked()
      else if (cursor === 3) radio.toggleMute()
-@@ -782,8 +763,22 @@
+@@ -701,6 +684,10 @@
+         id: sliderKeys
+         Keys.onPressed: event => {
+           event.accepted = false
++          if (!keyCatcher.blocked && !root.auxiliaryView && liveTools.shortcut(event)) {
++            event.accepted = true
++            return
++          }
+           if (root.virtualFocus && [Qt.Key_Home,Qt.Key_End,Qt.Key_PageUp,Qt.Key_PageDown].indexOf(event.key) >= 0)
+             keyCatcher.sliderKey(event)
+         }
+@@ -782,9 +769,23 @@
                onClicked: root.openSchedules()
              }
              Item {
 -              width: Math.max(0, parent.width - listenButton.width - recordingsButton.width - schedulesButton.width - settingsButton.width - parent.spacing * 4)
 +              width: Math.max(0, parent.width - listenButton.width - recordingsButton.width - schedulesButton.width - settingsButton.width - desktopShortcut.width - parent.spacing * 5)
                height: 1
-+            }
+             }
 +            Radio.FocusButton {
 +              id: desktopShortcut
 +              anchors.verticalCenter: parent.verticalCenter
@@ -234,10 +253,11 @@
 +              hasCursor: root.virtualFocus && root.cursor === 59
 +              onHovered: hovered => { if (hovered) { root.keyboardNavigation = false; root.cursor = 59 } }
 +              onClicked: if (root.radio.send({action: "openDesktop"})) root.close()
-             }
++            }
              SettingsControl {
                id: settingsButton
-@@ -924,9 +919,9 @@
+               anchors.verticalCenter: parent.verticalCenter
+@@ -924,9 +925,9 @@
                      SettingLabel { id: bufferSummary; text: root.radio.bufferMinutes ? root.radio.bufferMinutes + " minutes of replay" : "Live only" }
                      SettingHint {
                        id: bufferDescription
@@ -250,7 +270,7 @@
                      }
                    }
                  }
-@@ -935,15 +930,13 @@
+@@ -935,15 +936,13 @@
                  Column {
                    width: parent.width
                    spacing: Style.space(8)
@@ -272,7 +292,57 @@
                    }
                    Ui.PanelSeparator { width: parent.width }
                    SettingLabel { text: "Keyboard shortcuts" }
-@@ -1444,7 +1437,7 @@
+@@ -954,7 +953,9 @@
+                     columnSpacing: Style.space(12)
+                     rowSpacing: Style.space(6)
+                     Repeater {
+-                      model: [{key:"P",action:"Pause/resume"}, {key:"[  ]",action:"Skip 30 sec"}, {key:"G",action:"Go live"}, {key:"M",action:"Mute/unmute"}, {key:"←  →",action:"Volume / tabs"}, {key:"R",action:"Play"}, {key:"C",action:"Clip last 30 sec"}]
++                      model: [{key:"P",action:"Pause/resume"}, {key:"[  ]",action:"Skip 30 sec"}, {key:"G",action:"Go live"}, {key:"M",action:"Mute/unmute"}, {key:"←  →",action:"Volume / tabs"}, {key:"R",action:"Play"}, {key:"C",action:"Clip last 30 sec"},
++                              {key:"Ctrl+1/2/3", action:strings.t("replayKeys")}, {key:"Ctrl+S", action:strings.t("quickSave")},
++                              {key:"Ctrl+B", action:strings.t("markKeys")}, {key:"Ctrl+J", action:strings.t("jumpKeys")}]
+                       Row {
+                         required property var modelData
+                         width: (shortcutGrid.width - shortcutGrid.columnSpacing) / 2
+@@ -962,7 +963,7 @@
+                         spacing: Style.space(8)
+                         Rectangle {
+                           id: shortcutKey
+-                          width: Style.space(44)
++                          width: Style.space(modelData.key.length > 5 ? 78 : 44)
+                           height: Style.space(24)
+                           anchors.verticalCenter: parent.verticalCenter
+                           radius: Style.space(4)
+@@ -1178,7 +1179,7 @@
+               onChooseFile: root.presentPicker(clipSaveDialog, null)
+               onDismissed: {
+                 root.closeClip()
+-                root.cursor = !root.canClip ? 1 : root.canClipRecent ? root.clipReturnCursor : 25
++                root.cursor = !root.canClip ? 1 : liveTools.live ? 69 : root.canClipRecent ? root.clipReturnCursor : 25
+                 root.keyboardNavigation = true
+                 keyCatcher.forceActiveFocus()
+                 root.ensureCursorVisible()
+@@ -1336,6 +1337,11 @@
+                   Text { width: parent.width / 2; text: "−" + root.radio.clock(root.radio.bufferEnd - root.radio.bufferStart); textFormat: Text.PlainText; color: root.barForeground; opacity: 0.75; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1) }
+                   Text { width: parent.width / 2; text: "LIVE"; textFormat: Text.PlainText; color: root.barForeground; opacity: 0.75; horizontalAlignment: Text.AlignRight; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1) }
+                 }
++                Radio.LiveTools {
++                  id: liveTools
++                  width: parent.width
++                  panelRoot: root
++                }
+                 Radio.FocusSlider {
+                   id: fileTimeline
+                   width: parent.width
+@@ -1364,7 +1370,7 @@
+                 Flow {
+                   width: parent.width
+                   spacing: Style.space(6)
+-                  visible: root.canClip
++                  visible: root.canClip && root.radio.playbackKind === "recording"
+                   Radio.FocusButton {
+                     id: clipButton
+                     text: "Clip"
+@@ -1444,7 +1450,7 @@
                  visible: root.connectionIssue
                  title: !root.radio.ready ? "Playback unavailable" : root.radio.playbackState === "retrying" ? "Reconnecting to station" : "Can’t connect to this station"
                  description: root.radio.playbackState === "retrying"
@@ -281,7 +351,7 @@
                    : "This stream didn’t start. Try again, or choose another station."
                  iconName: "radio"
                  iconColor: Commons.Color.urgent
-@@ -1797,7 +1790,7 @@
+@@ -1797,7 +1803,7 @@
              width: parent.width
              visible: root.auxiliaryView && root.connectionIssue
              spacing: Style.space(8)
@@ -498,19 +568,19 @@
        }
        Hint { visible: !!root.radio.backgroundError; text: root.radio.backgroundError }
        Radio.FocusButton {
-@@ -1786,12 +1824,6 @@
-       ensureVisible: root.ensureVisible
+@@ -1787,12 +1825,6 @@
        pathFromUrl: root.pathFromFolderUrl
        presentPicker: root.presentPicker
--    }
+     }
 -    Radio.BackupCard {
 -      id: backupSettings
 -      width: parent.width
 -      foreground: root.foreground
 -      ensureVisible: root.ensureVisible
-     }
+-    }
    }
    Column {
+     id: notificationSettings
 --- a/RadioService.qml
 +++ b/RadioService.qml
 @@ -1,13 +1,11 @@
@@ -527,7 +597,7 @@
    property int serial: 0
    property int latestIntent: 0
    property int latestStationIntent: 0
-@@ -26,8 +24,9 @@
+@@ -26,9 +24,25 @@
    property bool wanted: false
    property bool paused: false
    property int bufferMinutes: 0
@@ -536,9 +606,25 @@
 -  readonly property bool bufferActive: bufferMinutes > 0 || temporaryBuffer
 +  readonly property bool bufferActive: activeBufferMinutes > 0 || temporaryBuffer
    property bool dvr: false
++  property var liveMarks: []
++  property bool quickBusy: false
++  property double quickSerial: -1
++  property string liveFeedback: ""
++  property bool liveFailed: false
++  function liveAction(action, value) {
++    if (!dvr || playbackKind !== "live" || !clipSource) return
++    send({action: action, source: clipSource, value: value})
++  }
++  function liveNotice(message, failed) {
++    liveFeedback = String(message || "").slice(0, 240)
++    liveFailed = failed
++    clearLiveNotice.restart()
++  }
++  Timer { id: clearLiveNotice; interval: 4000; onTriggered: root.liveFeedback = "" }
    property real position: 0
    property real bufferStart: 0
-@@ -77,8 +76,6 @@
+   property real bufferEnd: 0
+@@ -77,8 +91,6 @@
    property string backgroundRecording: ""
    property string backgroundError: ""
    property string backgroundRefresh: ""
@@ -547,7 +633,7 @@
    property string customStationError: ""
    property string customCatalogError: ""
    property int customMutationSerial: 0
-@@ -120,21 +117,19 @@
+@@ -120,21 +132,19 @@
    property int retryDelay: 0
    property int playerPid: 0
    property string stationId: ""
@@ -570,7 +656,7 @@
    signal statusReceived(int serial)
 
    function noteIssue(category) {
-@@ -160,7 +155,7 @@
+@@ -160,7 +170,7 @@
        next.push(id)
      } else next.splice(index, 1)
      favoriteIds = next
@@ -579,7 +665,7 @@
    }
 
    function clock(seconds) {
-@@ -168,20 +163,13 @@
+@@ -168,20 +178,13 @@
      return Math.floor(value / 60) + ":" + (value % 60 < 10 ? "0" : "") + (value % 60)
    }
 
@@ -602,7 +688,15 @@
    }
    function release() {
      clients = Math.max(0, clients - 1)
-@@ -197,28 +185,8 @@
+@@ -190,35 +193,15 @@
+   function send(command) {
+     if (!ready || !helper.running) return 0
+     command.serial = ++serial
+-    if (["play", "stop", "pause", "seek", "skip", "live", "playRecording", "playClip", "seekRecording", "speed", "sleepTimer"].indexOf(command.action) >= 0) latestIntent = serial
++    if (["play", "stop", "pause", "seek", "skip", "live", "replay", "jumpLive", "playRecording", "playClip", "seekRecording", "speed", "sleepTimer"].indexOf(command.action) >= 0) latestIntent = serial
+     if (command.action === "configure") latestStationIntent = serial
+     if (command.action === "volume") latestVolumeIntent = serial
+     if (command.action === "mute") latestMuteIntent = serial
      helper.write(JSON.stringify(command) + "\n")
      return command.serial
    }
@@ -632,7 +726,7 @@
    }
    function selectStation(id) {
      if (id === stationId) { if (playbackKind === "recording") goLive(); return }
-@@ -255,10 +223,6 @@
+@@ -255,10 +238,6 @@
    function setBufferMinutes(minutes) {
      if ([0,5,15,30].indexOf(minutes) < 0 || minutes === bufferMinutes) return
      bufferMinutes = minutes
@@ -643,7 +737,7 @@
      configure()
      preferencesChanged(volume, muted, stationId, bufferMinutes)
    }
-@@ -307,13 +271,11 @@
+@@ -307,13 +286,11 @@
    function setSleepTimer(minutes) { return send({action: "sleepTimer", minutes: minutes}) }
    function setRecordingNotifications(value) {
      recordingNotifications = value === true
@@ -659,11 +753,10 @@
    }
    function setRecordingSleepProtection(value) {
      if (backgroundRecording === "off") {
-@@ -324,32 +286,6 @@
-   }
+@@ -325,32 +302,6 @@
    function changeBackgroundRecording(operation) {
      send({action: "backgroundRecording", operation: operation})
--  }
+   }
 -  function observeRecordings(snapshot) {
 -    const result = RecordingNotices.update(noticeState, snapshot, recordingNotifications, recordingStartNotifications, backgroundRecording === "unavailable")
 -    if (result.failed) noteIssue("recording")
@@ -689,10 +782,11 @@
 -    id: noticeTimeout
 -    interval: 5000
 -    onTriggered: { notifier.running = false; Qt.callLater(root.pumpNotice) }
-   }
+-  }
    function saveCustomStation(station) {
      if (!ready || !helper.running) { customStationError = "Station manager is unavailable. Try again when Yakker reconnects."; return 0 }
-@@ -399,17 +335,15 @@
+     customStationError = ""
+@@ -399,17 +350,15 @@
    }
    Process {
      id: helper
@@ -713,7 +807,21 @@
        if (root.pendingPlay) { root.pendingPlay = false; root.send({action: "play"}) }
      }
      stdout: SplitParser {
-@@ -434,21 +368,19 @@
+@@ -421,7 +370,12 @@
+           root.updateHold = String(next.updateHold || "")
+           root.updateReady = next.updateReady === true
+           root.updateError = String(next.updateError || "")
+-          root.clipSource = Number(next.clipSource) || 0
++          root.quickBusy = next.quickBusy === true
++          const quick = Number(next.quickSerial) || 0
++          if (root.quickSerial >= 0 && quick !== root.quickSerial && next.quickMessage)
++            root.liveNotice(next.quickMessage, next.quickFailed === true)
++          root.quickSerial = quick
++          if (next.liveError || next.liveMessage) root.liveNotice(next.liveError || next.liveMessage, !!next.liveError)
+           root.clipPreview = next.clipPreview === true
+           root.clipEdgePreview = next.clipEdgePreview === true
+           root.clipPreviewError = String(next.clipPreviewError || "")
+@@ -434,21 +388,19 @@
            root.clipSaved = next.clipSaved === true
            root.clipInLibrary = next.clipInLibrary === true
            root.clipError = String(next.clipError || "")
@@ -731,19 +839,28 @@
 -              }
 -            }
 -            root.observeRecordings(next.recordings)
--          }
 +            root.recordingSleepProtection = next.recordings.sleepProtectionEnabled === true
 +          }
 +          if (Array.isArray(next.favorites)) {
 +            const ids = root.normalizeFavorites(next.favorites)
 +            if (JSON.stringify(ids) !== JSON.stringify(root.favoriteIds)) root.favoriteIds = ids
-+          }
+           }
 +          if (typeof next.recordingNotifications === "boolean") root.recordingNotifications = next.recordingNotifications
 +          if (typeof next.recordingStartNotifications === "boolean") root.recordingStartNotifications = next.recordingStartNotifications
            if (typeof next.schedulePreviewSerial === "number" && next.schedulePreviewSerial > root.schedulePreviewSerial) {
              root.schedulePreview = next.schedulePreview || ({})
              root.schedulePreflight = next.schedulePreflight || null
-@@ -489,6 +421,7 @@
+@@ -475,6 +427,9 @@
+             root.paused = next.paused === true
+             root.temporaryBuffer = next.temporaryBuffer === true
+             root.dvr = next.dvr === true
++            root.clipSource = Number(next.clipSource) || 0
++            const marks = Array.isArray(next.liveMarks) ? next.liveMarks.slice(-32) : []
++            if (JSON.stringify(root.liveMarks) !== JSON.stringify(marks)) root.liveMarks = marks
+             root.playbackKind = next.playbackKind || "live"
+             root.recordingId = next.recordingId || ""
+             root.playingClip = next.playingClip === true
+@@ -489,6 +444,7 @@
              root.bufferEnd = Number(next.bufferEnd) || 0
              root.bufferExpired = next.bufferExpired === true
              if ([0,5,15,30].indexOf(next.bufferMinutes) >= 0) root.bufferMinutes = next.bufferMinutes
@@ -751,7 +868,18 @@
              root.error = next.error || ""
              root.title = next.title || ""
              const selectedStation = next.station && next.station.id ? next.station : root.noStation
-@@ -524,7 +457,6 @@
+@@ -515,6 +471,10 @@
+       root.paused = false
+       root.temporaryBuffer = false
+       root.dvr = false
++      root.liveMarks = []
++      root.quickSerial = -1
++      root.quickBusy = false
++      root.liveFeedback = ""
+       root.clipSource = 0
+       root.clipPreview = false
+       root.clipEdgePreview = false
+@@ -524,7 +484,6 @@
        root.clipWaveBusy = false
        root.clipBusy = false
        root.recordings = Object.assign({}, root.recordings, {available: false, activeCount: 0, error: "Recording manager disconnected."})

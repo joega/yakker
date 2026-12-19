@@ -36,8 +36,28 @@ ShellRoot {
         break
       case 1:
         if (!widget.opened) return
+        if (root.fixture) {
+          for (const key of [Qt.Key_1, Qt.Key_2, Qt.Key_3, Qt.Key_B, Qt.Key_S]) {
+            if (!panel.testLive.shortcut({key: key, modifiers: Qt.ControlModifier}))
+              throw new Error("Missing live shortcut")
+          }
+          root.step = 20
+          return
+        }
         widget.testButton.pressed(Qt.RightButton)
         break
+      case 20:
+        if (radio.liveMarks.length !== 1 || radio.liveFeedback !== "Saved to Clips") return
+        panel.testLive.shortcut({key: Qt.Key_J, modifiers: Qt.ControlModifier})
+        panel.testLive.activate(66)
+        panel.testLive.activate(68)
+        root.step = 21
+        return
+      case 21:
+        if (radio.liveMarks.length) return
+        widget.testButton.pressed(Qt.RightButton)
+        root.step = 2
+        return
       case 2:
         if (!panel.testPicker.popupOpen) return
         panel.testPicker.close()

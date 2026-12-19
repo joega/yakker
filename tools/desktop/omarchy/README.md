@@ -8,6 +8,25 @@ The packaged Desktop widget uses the 1.11 bar, artwork, tooltip, anchored player
 
 The Desktop build uses the shared QML on main. For a stable widget build use the release tag `v1.11.4`. Its QML and update service differ from the Desktop staging inputs. The packaging step stages the module under `io.github.joega.yakker-gio` using a zero-fuzz patch against shared QML. Run the staging tests whenever the original widget changes. The older lightweight companion in the desktop source tree remains available for legacy regression tests.
 
+## Phase 9B live controls
+
+With the Listen popup focused, use **Ctrl+1**, **Ctrl+2** or **Ctrl+3** to
+replay 10, 30 or 60 seconds from the playhead. **Ctrl+S** saves up to
+30 seconds before the playhead directly to Clips. **C** still opens the
+editor with a recent selection, and **Clip…** opens the full selection.
+These actions require available rewind audio.
+
+**Ctrl+B** adds a temporary bookmark. **Ctrl+J** plays from the newest
+one. Use the arrows to select another mark, press its time to jump, or
+choose **Remove**. Marks belong to the live player and expire with the
+buffer. The newest 32 survive a Quickshell restart while the owner stays
+on the same station. The desktop window sees the same marks.
+
+The fixture smoke test exercises all six shortcuts and the bookmark buttons.
+The packaged recovery test adds a mark during recording, kills Quickshell,
+closes the GUI, then reattaches, jumps to that mark, saves a playable clip,
+removes the mark and replays ten seconds before finishing the recording.
+
 ## Process lifetime
 
 Quickshell runs the packaged executable with `-quickshell` as a JSON-lines adapter. It connects to the same library's engine over a Linux abstract Unix socket with a UID and data-directory hash. Both ends check peer credentials. The GUI child continues to use inherited pipes. Only an owner started for the widget suppresses the extra tray icon. A previously started desktop owner keeps its own close preferences.

@@ -46,6 +46,9 @@ ShellRoot {
           r.startRecording(r.recordings.revision, "fixture", 5)
           phase++
         } else if (phase === 2 && active && r.bufferEnd > 4) {
+          r.liveAction("markLive", 0)
+          phase++
+        } else if (phase === 3 && active && r.liveMarks.length === 1) {
           r.send({action: "openDesktop"})
           console.log("CAPTURING", active.id, r.bufferEnd)
           phase++
@@ -55,14 +58,30 @@ ShellRoot {
       if (phase === 0 && active && active.id === Quickshell.env("REATTACH") &&
           r.playbackState === "playing" && r.bufferEnd > Number(Quickshell.env("END")) + 1) {
         console.log("RECOVERED", active.id, r.bufferEnd)
+        if (r.liveMarks.length !== 1) throw new Error("Live bookmark lost during reattach")
+        r.liveAction("jumpLive", r.liveMarks[0].id)
+        phase++
+      } else if (phase === 1 && active && r.behindLive > 4) {
+        r.liveAction("quickSave", 0)
+        phase++
+      } else if (phase === 2 && active && !r.quickBusy && r.quickSerial >= 2 &&
+                 r.recordings.clips?.some(c => c.playable && c.durationSeconds > 1)) {
+        console.log("LIVE_CLIP_PASS", r.recordings.clips[0].durationSeconds)
+        r.liveAction("removeLive", r.liveMarks[0].id)
+        r.goLive()
+        phase++
+      } else if (phase === 3 && active && !r.liveMarks.length && r.behindLive < 2) {
+        r.liveAction("replay", 10)
+        phase++
+      } else if (phase === 4 && active && r.behindLive > 7) {
         r.togglePause()
         r.skip(-2)
         phase++
-      } else if (phase === 1 && active && r.paused && r.bufferEnd-r.position >= 1.8) {
+      } else if (phase === 5 && active && r.paused && r.bufferEnd-r.position >= 1.8) {
         r.goLive()
         r.stopRecording(r.recordings.revision, active.id)
         phase++
-      } else if (phase === 2 && artwork.status === Image.Ready && !active && !r.paused && items.some(x => x.playable)) {
+      } else if (phase === 6 && artwork.status === Image.Ready && !active && !r.paused && items.some(x => x.playable)) {
         r.stop()
         console.log("RECORDING_PASS")
         Qt.quit()

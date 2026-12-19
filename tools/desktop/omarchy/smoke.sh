@@ -49,7 +49,7 @@ fi
 omarchy plugin validate "$p"
 # Expose private IDs only in the isolated copy. Use real layer-shell surfaces.
 sed -i '/^  id: root$/a\  property alias testButton: button\n  readonly property var testPanel: panelLoader.item' "$p/BarWidget.qml"
-sed -i '/^  id: root$/a\  property alias testLibrary: recordingsView\n  property alias testPicker: stationPicker\n  property alias testDesktop: desktopShortcut' "$p/Panel.qml"
+sed -i '/^  id: root$/a\  property alias testLive: liveTools\n  property alias testLibrary: recordingsView\n  property alias testPicker: stationPicker\n  property alias testDesktop: desktopShortcut' "$p/Panel.qml"
 sed -i '/^  id: root$/a\  property alias testClips: clipsRepeater
 /^        id: savedClipRow$/a\        property alias testEdit: clipEdit\n        property alias testName: clipName' "$p/RecordingsView.qml"
 timeout 20 quickshell --no-color -p "$base" > "$base/log" 2>&1 &
