@@ -81,18 +81,40 @@ func TestSettingsNavigationAndDuration(t *testing.T) {
 			t.Fatal("settings navigation failed", page)
 		}
 	}
+	if p.settings.quick.Text() != "30" {
+		t.Fatal("bad quick save default")
+	}
+	for _, bad := range []string{"0", "-1", "1801", "1.5"} {
+		p.settings.quick.SetText(bad)
+		activate("saveQuick")
+		if p.QuickSeconds != 30 || p.status == "" {
+			t.Fatal("invalid quick save duration", bad)
+		}
+	}
+	p.settings.quick.SetText("75")
 	prev := p.Listening
 	p.Listening = nil
 	activate("saveMinutes")
 	if p.Minutes != 60 || p.recordMinutes != 60 || p.status == "" {
 		t.Fatal("failed save changed recording length")
 	}
+	activate("saveQuick")
+	if p.QuickSeconds != 30 {
+		t.Fatal("failed write changed quick save length")
+	}
 	p.Listening = prev
+	activate("saveQuick")
+	if p.quickSeconds() != 75 {
+		t.Fatal("quick save did not update", p.status)
+	}
 	activate("saveMinutes")
 	if p.Minutes != 125 || p.recordMinutes != 125 {
 		t.Fatal("lost draft after switching tabs", p.status)
 	}
 	activate("settingsDone")
+	if err := p.loadPreferences(); err != nil || p.QuickSeconds != 75 {
+		t.Fatal("quick save did not persist", err)
+	}
 	if p.settings != nil {
 		t.Fatal("Done left settings open")
 	}
