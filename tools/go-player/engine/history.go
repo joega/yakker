@@ -69,6 +69,7 @@ type Player struct {
 	reader              reader
 	end, cursor, played int64
 	paused, muted       bool
+	expired             bool
 	liveOnly, deferred  bool
 	floor               int64
 	volume              int
@@ -199,7 +200,12 @@ func (p *Player) publishBlock() {
 	}
 	copy(p.tail[(p.end%recent)*2:], p.pending[:])
 	p.end += block
-	p.cursor = max(p.cursor, p.first())
+	if floor := p.first(); p.cursor < floor {
+		if p.paused {
+			p.expired = true
+		}
+		p.cursor = floor
+	}
 }
 
 type reader struct {
@@ -286,6 +292,7 @@ func (p *Player) SeekFrames(delta int64) int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	old := p.cursor
+	p.expired = false
 	p.cursor += max(p.first()-old, min(delta, p.end-old))
 	p.warm()
 	return p.cursor - old
@@ -294,9 +301,24 @@ func (p *Player) Live() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.cursor = max(p.first(), p.end-Rate/8)
-	p.paused = false
+	p.paused, p.expired = false, false
 }
-func (p *Player) Pause(v bool) { p.mu.Lock(); p.paused = v; p.mu.Unlock() }
+func (p *Player) Pause(v bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.paused = v
+	if !v {
+		p.expired = false
+	}
+}
+
+// HistoryExpired reports forced displacement of a paused playhead. Both
+// clients can read the notice until resume, explicit seek or Go live.
+func (p *Player) HistoryExpired() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.expired
+}
 func (p *Player) Mute(v bool)  { p.mu.Lock(); p.muted = v; p.mu.Unlock() }
 func (p *Player) Volume(v int) { p.mu.Lock(); p.volume = min(100, max(0, v)); p.mu.Unlock() }
 func (p *Player) Stats() (end, cursor, played int64) {

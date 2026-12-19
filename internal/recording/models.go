@@ -96,6 +96,10 @@ func (r Recording) captureEnd() time.Time {
 }
 
 type Snapshot struct {
+	// RecorderUpdate is computed by the Desktop owner and travels over its
+	// private GUI pipe. It is not persisted or part of the service protocol.
+	RecorderUpdate         string         `json:"-"`
+	ClipVersion            string         `json:"clipVersion,omitempty"`
 	SchedulerReadiness     string         `json:"schedulerReadiness"`
 	SleepProtection        string         `json:"sleepProtection"`
 	SleepProtectionEnabled bool           `json:"sleepProtectionEnabled"`

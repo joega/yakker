@@ -47,6 +47,9 @@ type preferences struct {
 
 func (p *panel) loadPreferences() error {
 	p.preferences = preferences{Favorites: map[string]bool{}, Buffer: 30, Minutes: 60}
+	// First launch has no file. Apply the same defaults to the session
+	// that we display in Settings before the first tune.
+	p.nextBuffer, p.recordMinutes = p.Buffer, p.Minutes
 	if p.playbackOnly() {
 		return nil
 	}
@@ -58,9 +61,9 @@ func (p *panel) loadPreferences() error {
 	if err != nil {
 		return err
 	}
-	var prefs preferences
-	if err = json.Unmarshal(b, &prefs); err != nil {
-		return err
+	var prefs *preferences
+	if err = json.Unmarshal(b, &prefs); err != nil || prefs == nil {
+		return errUnreadablePreferences
 	}
 	if prefs.Favorites == nil {
 		prefs.Favorites = map[string]bool{}
@@ -71,19 +74,30 @@ func (p *panel) loadPreferences() error {
 	if prefs.Minutes < 1 || prefs.Minutes > 720 {
 		prefs.Minutes = 60
 	}
-	p.preferences = prefs
+	p.preferences = *prefs
 	p.recordMinutes = p.Minutes
 	p.nextBuffer = p.Buffer
 	p.r.stations = append(p.r.stations, p.Custom...)
 	p.restoreListening()
 	return nil
 }
+
+var errUnreadablePreferences = errors.New("cannot save settings. Repair or move desktop.json and restart Yakker")
+
 func (p *panel) savePreferences() error {
+	return p.savePreferencesFor(p.r.current.ID)
+}
+
+func (p *panel) savePreferencesFor(stationID string) error {
 	if p.playbackOnly() {
 		return nil
 	}
+	if p.Listening == nil {
+		return errUnreadablePreferences
+	}
 	next := p.preferences
 	next.platformPreferences = p.listeningState()
+	next.Listening.Station = stationID
 	data, err := json.Marshal(next)
 	if err != nil {
 		return err
@@ -126,6 +140,8 @@ func (p *panel) selectStation(i int) {
 }
 
 type settingsForm struct {
+	storage                                                 recording.Settings
+	previewPath, previewID                                  string
 	support                                                 supportForm
 	city, country, website, sleep                           widget.Editor
 	page, editing                                           string
@@ -136,7 +152,7 @@ type settingsForm struct {
 
 func (p *panel) openSettings() {
 	s := p.snapshot.Settings
-	p.settings = &settingsForm{page: "Listening", city: input(""), country: input(""), website: input(""), sleep: input(""), folder: input(s.Folder), cap: input(fmt.Sprint(s.StorageCapBytes >> 20)), reserve: input(fmt.Sprint(s.FreeSpaceReserveBytes >> 20)), slots: input(fmt.Sprint(s.Concurrency)), minutes: input(fmt.Sprint(p.Minutes)), name: input(""), url: input(""), backup: input("")}
+	p.settings = &settingsForm{storage: s, page: "Listening", city: input(""), country: input(""), website: input(""), sleep: input(""), folder: input(s.Folder), cap: input(fmt.Sprint(s.StorageCapBytes >> 20)), reserve: input(fmt.Sprint(s.FreeSpaceReserveBytes >> 20)), slots: input(fmt.Sprint(s.Concurrency)), minutes: input(fmt.Sprint(p.Minutes)), name: input(""), url: input(""), backup: input("")}
 	p.settings.list.Axis = layout.Vertical
 	p.status = ""
 }
@@ -197,16 +213,10 @@ func (p *panel) customStation(remove bool) error {
 	}
 	p.Details = details
 	p.Custom = next
-	if err := p.savePreferences(); err != nil {
+	if err := p.saveCatalog(len(old)); err != nil {
 		p.Custom, p.Details, p.Favorites = old, oldDetails, oldFavorites
 		return err
 	}
-	if p.r.current.ID == id {
-		p.stopAudio()
-	}
-	p.r.stations = append(p.r.stations[:len(p.r.stations)-len(old)], next...)
-	p.index = max(0, slices.IndexFunc(p.r.stations, func(s station) bool { return s.ID == p.r.current.ID }))
-	p.r.current = p.r.stations[p.index]
 	f.loadStation(station{}, stationDetails{})
 	p.stations.Position = layout.Position{}
 	return nil
@@ -233,11 +243,38 @@ func (p *panel) customSleep(raw string) {
 
 var listeningControls func(*panel, C)
 
+// Queue a duration without disturbing paused playback or saved audio.
+// A failed save must leave the owner and the displayed preference in sync.
+func (p *panel) setReplay(minutes int) error {
+	old := p.Buffer
+	p.Buffer = minutes
+	if err := p.savePreferences(); err != nil {
+		p.Buffer = old
+		return err
+	}
+	p.nextBuffer = minutes
+	return nil
+}
+
+func (p *panel) replaySummary() string {
+	if !p.active() || p.head().ID != "" {
+		return "Replay buffer · Applies on next tune"
+	}
+	active := fmt.Sprintf("%d min", p.bufferMinutes)
+	if p.bufferMinutes < 0 {
+		active = "Live only"
+		if !p.liveOnly {
+			active = "Temporary 15 min"
+		}
+	}
+	return "Replay now · " + active + "     Choose for next tune"
+}
+
 func (p *panel) settingsView(g C) {
 	f := p.settings
 	w := width(g)
 	p.label(g, 24, 14, 240, 42, 23, p.fg, true, "Settings")
-	p.label(g, 145, 16, w-270, 40, 13, p.sub, false, "Yakker "+desktopVersion)
+	p.chip(g, "releases", "Yakker "+desktopVersion+"  ·  Releases ↗", 145, 18, min(315, w-270), false, func() { p.check(openReleases()) })
 	p.chip(g, "settingsDone", "Done", w-112, 18, 86, true, func() { p.settings = nil; p.status = "" })
 	pages := []string{"Listening", "Storage", "Stations", "Backups", "Support"}
 	if p.playbackOnly() {
@@ -259,18 +296,17 @@ func (p *panel) settingsView(g C) {
 	case "Support":
 		p.supportView(g)
 	case "Listening":
-		title(128, "Replay buffer   ·   applies on next tune")
+		title(128, p.replaySummary())
 		for i, n := range []int{-1, 5, 15, 30} {
 			label := fmt.Sprintf("%d min", n)
 			if n == -1 {
 				label = "Live only"
 			}
 			p.chip(g, fmt.Sprint("buffer", n), label, 24+i*92, 164, 84, p.Buffer == n, func() {
-				p.Buffer = n
-				p.nextBuffer = n
-				p.check(p.savePreferences())
+				p.check(p.setReplay(n))
 			})
 		}
+		p.label(g, 24, 198, w-48, 18, 12, p.sub, false, "Default 30 min · Temporary disk cache when available · Stop clears history")
 		title(216, "Sleep timer   ·   stop listening, keep recording")
 		for i, n := range []int{15, 30, 45, 60, 0} {
 			label := fmt.Sprintf("%d min", n)
@@ -300,7 +336,7 @@ func (p *panel) settingsView(g C) {
 			p.check(p.savePreferences())
 		})
 		title(387, "Ctrl+E   Switch player     Ctrl+F   Stations     P   Play / pause     M   Mute")
-		title(416, "Search   ↓ results     ↑ / ↓ browse     Enter choose     F favorite")
+		title(416, "Search   ↓ results   Enter choose   F favorite     Timeline   ← / → seek")
 		title(445, "[ / ]   Skip 30s     G   Live     R   Retry     Ctrl+Shift+C   Clip     I / O   Cuts")
 		if listeningControls != nil {
 			listeningControls(p, g)
@@ -316,7 +352,7 @@ func (p *panel) settingsView(g C) {
 			p.label(g, x, 215, (w-40)/3, 26, 13, p.sub, false, []string{"Library cap (MiB)", "Free reserve (MiB)", "Concurrent captures"}[i])
 			p.field(g, field, x, 245, (w-40)/3-8, "")
 		}
-		p.chip(g, "saveStorage", "Save storage", 24, 300, 135, true, func() { p.check(p.change("storage", f.cap.Text(), f.reserve.Text(), f.slots.Text(), f.folder.Text())) })
+		p.chip(g, "saveStorage", "Save storage", 24, 300, 135, true, func() { p.check(p.saveStorage()) })
 		if recording.BackgroundSupported() {
 			protection := "off"
 			if p.snapshot.SleepProtectionEnabled {
@@ -337,6 +373,12 @@ func (p *panel) settingsView(g C) {
 		}
 		if p.managed {
 			owner = "Login recorder enabled"
+			switch p.snapshot.RecorderUpdate {
+			case "ready":
+				owner = "Login recorder differs from this player · Update recorder to match"
+			case "busy":
+				owner = "Recorder version differs · Update when captures and schedules allow"
+			}
 			if !p.snapshot.Available || p.serviceDown {
 				owner = "Login recorder unavailable · retry or disable"
 			}
@@ -380,9 +422,14 @@ func (p *panel) settingsView(g C) {
 		p.chip(g, "backup", "Back up", 24, 215, 100, false, func() { p.metadata("metadataBackup", "", "") })
 		p.chip(g, "export", "Export", 134, 215, 100, false, func() { p.metadata("metadataExport", f.backup.Text(), "") })
 		p.chip(g, "review", "Review file", 244, 215, 110, false, func() { p.metadata("metadataPreview", f.backup.Text(), "") })
+		if f.preview != nil && !f.reviewCurrent() {
+			f.preview = nil
+			p.status = "Backup changed. Review again before restoring."
+		}
 		if f.preview != nil {
-			v := f.preview
-			title(257, fmt.Sprintf("%d schedules, %d recordings, %d unavailable. Schedules will pause.", v.Schedules, v.Recordings, v.UnavailableAudio))
+			for i, line := range f.restoreSummary() {
+				p.label(g, 24, 258+i*23, w-48, 23, 13, p.fg, false, line)
+			}
 			p.chip(g, "restore", "Confirm restore", 366, 215, 152, true, func() { p.metadata("metadataRestore", "", "") })
 		}
 		p.settingsList(g, len(p.snapshot.Metadata.Backups), func(i int) (string, func()) {
@@ -394,6 +441,9 @@ func (p *panel) settingsView(g C) {
 }
 func (p *panel) settingsList(g C, n int, item func(int) (string, func())) {
 	y := 320
+	if p.settings.page == "Backups" && p.settings.preview != nil {
+		y = 268 + 23*len(p.settings.restoreSummary())
+	}
 	if p.settings.page == "Stations" {
 		y = 403
 	}
@@ -405,10 +455,71 @@ func (p *panel) settingsList(g C, n int, item func(int) (string, func())) {
 		})
 	})
 }
+func (f *settingsForm) loadStorage(s recording.Settings) {
+	f.storage = s
+	f.folder.SetText(s.Folder)
+	f.cap.SetText(fmt.Sprint(s.StorageCapBytes >> 20))
+	f.reserve.SetText(fmt.Sprint(s.FreeSpaceReserveBytes >> 20))
+	f.slots.SetText(fmt.Sprint(s.Concurrency))
+}
+
+func (p *panel) saveStorage() error {
+	f := p.settings
+	capMiB, e1 := strconv.ParseInt(f.cap.Text(), 10, 40)
+	reserveMiB, e2 := strconv.ParseInt(f.reserve.Text(), 10, 40)
+	slots, e3 := strconv.Atoi(f.slots.Text())
+	if errors.Join(e1, e2, e3) != nil {
+		return errors.New("enter whole numbers for cap, reserve and concurrent captures")
+	}
+	if err := p.refresh(); err != nil {
+		return err
+	}
+	if f.storage != p.snapshot.Settings {
+		return errors.New("storage changed. Reopen Settings to review the current values")
+	}
+	settings := recording.Settings{Folder: f.folder.Text(), StorageCapBytes: capMiB << 20, FreeSpaceReserveBytes: reserveMiB << 20, Concurrency: slots}
+	if _, err := p.r.backend.Request(recording.Request{Action: "recordingSettings", Revision: p.snapshot.Revision, Settings: &settings}); err != nil {
+		return err
+	}
+	if err := p.refresh(); err != nil {
+		return err
+	}
+	f.loadStorage(p.snapshot.Settings)
+	return nil
+}
+
+func (f *settingsForm) reviewCurrent() bool {
+	return f.preview != nil && f.preview.Token != "" && f.backup.Text() == f.previewPath && (f.previewID != "") != (f.previewPath != "")
+}
+
+func (f *settingsForm) restoreSummary() []string {
+	v := f.preview
+	source := "File shown above"
+	if f.previewID != "" {
+		source = fmt.Sprintf("Snapshot %.12s", strings.TrimPrefix(f.previewID, "snapshot-"))
+	}
+	lines := []string{
+		fmt.Sprintf("%s · %d schedules (paused), %d recordings, %d clips", source, v.Schedules, v.Recordings, v.Clips),
+		fmt.Sprintf("%d audio files unavailable · %d newer entries kept. Audio stays on disk.", v.UnavailableAudio, v.RetainedNewer),
+	}
+	if v.LegacyIndex {
+		lines = append(lines, "No checksum on this older index. Restore only a trusted copy.")
+	}
+	if v.RecoveringCorruptIndex {
+		lines = append(lines, "Damaged index. Audio absent from the backup won’t appear in Library.")
+	}
+	return lines
+}
+
 func (p *panel) metadata(action, path, id string) {
 	f := p.settings
 	req := recording.Request{Action: action, Path: path, BackupID: id}
 	if action == "metadataRestore" {
+		if !f.reviewCurrent() {
+			f.preview = nil
+			p.status = "Review the selected backup before restoring"
+			return
+		}
 		if p.active() {
 			p.status = "Stop playback before restoring"
 			return
@@ -416,7 +527,7 @@ func (p *panel) metadata(action, path, id string) {
 		req.Token = f.preview.Token
 	}
 	f.preview = nil
-	_, err := p.r.backend.Request(req)
+	reply, err := p.r.backend.Request(req)
 	if err == nil {
 		err = p.refresh()
 	}
@@ -424,8 +535,15 @@ func (p *panel) metadata(action, path, id string) {
 	if err == nil {
 		p.status = "Metadata updated"
 		if action == "metadataPreview" {
-			f.preview = p.snapshot.Metadata.Preview
+			if reply.Preview == nil || p.snapshot.Metadata.Preview == nil || reply.Preview.Token != p.snapshot.Metadata.Preview.Token {
+				p.status = "Preview unavailable or changed. Update the recorder and review again."
+				return
+			}
+			f.preview, f.previewPath, f.previewID = reply.Preview, path, id
+			f.backup.SetText(path)
 			p.status = "Review the metadata above before confirming"
+		} else if action == "metadataRestore" {
+			f.loadStorage(p.snapshot.Settings)
 		}
 	}
 }

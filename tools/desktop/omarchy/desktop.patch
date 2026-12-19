@@ -140,10 +140,19 @@
 -    : radio.temporaryBuffer ? "Temporary 15 min replay · In memory"
 -    : radio.bufferMinutes > 0 ? radio.bufferMinutes + " min replay · In memory" : "Live only · Pause to keep your place"
 +    : radio.temporaryBuffer ? "Temporary 15 min replay"
-+    : radio.bufferMinutes > 0 ? radio.bufferMinutes + " min replay" : "Live only · Pause to keep your place"
++    : radio.activeBufferMinutes > 0 ? radio.activeBufferMinutes + " min replay" : "Live only · Pause to keep your place"
    readonly property string playbackDescription: radio.playbackPaused ? (pausedLive
        ? "Resume from your paused position. The station is still buffering." : "Resume this recording from the paused position.")
      : radio.playbackStopped ? (radio.playbackKind === "recording"
+@@ -202,7 +201,7 @@
+     if (text === "]") radio.skip(30)
+     if (text.toLowerCase() === "g") radio.goLive()
+     if (text.toLowerCase() === "m") radio.toggleMute()
+-    if (text.toLowerCase() === "r" && !radio.wanted) radio.play()
++    if (text.toLowerCase() === "r" && (!radio.wanted || connectionIssue)) radio.play()
+     if (text.toLowerCase() === "c" && !auxiliaryView && canClipRecent) openClip(true)
+   }
+   function openSettings() {
 @@ -221,19 +220,6 @@
      cursor = 30
      keyboardNavigation = true
@@ -228,15 +237,19 @@
              }
              SettingsControl {
                id: settingsButton
-@@ -925,7 +920,7 @@
+@@ -924,9 +919,9 @@
+                     SettingLabel { id: bufferSummary; text: root.radio.bufferMinutes ? root.radio.bufferMinutes + " minutes of replay" : "Live only" }
                      SettingHint {
                        id: bufferDescription
-                       text: root.radio.bufferMinutes
+-                      text: root.radio.bufferMinutes
 -                        ? "History grows as you listen and stays in memory. No recording files are created."
-+                        ? "Yakker caches recent audio as you listen. Stopping playback clears the replay history."
-                         : "Pause still keeps your place with a temporary 15-minute buffer."
+-                        : "Pause still keeps your place with a temporary 15-minute buffer."
++                      text: root.radio.wanted && root.radio.playbackKind === "live" && root.radio.activeBufferMinutes !== root.radio.bufferMinutes
++                        ? strings.t("nextReplay").arg(root.radio.activeBufferMinutes ? strings.t("minutes").arg(root.radio.activeBufferMinutes) : strings.t("liveOnly"))
++                        : root.radio.bufferMinutes ? strings.t("cache") : "Pause still keeps your place with a temporary 15-minute buffer."
                      }
                    }
+                 }
 @@ -935,15 +930,13 @@
                  Column {
                    width: parent.width
@@ -264,7 +277,7 @@
                  title: !root.radio.ready ? "Playback unavailable" : root.radio.playbackState === "retrying" ? "Reconnecting to station" : "Can’t connect to this station"
                  description: root.radio.playbackState === "retrying"
 -                  ? "Trying again in " + root.retryCountdown + ". Retry now or choose another station."
-+                  ? "Trying to reconnect. Choose another station or wait for the stream to return."
++                  ? (root.radio.error || strings.t("retryHint"))
                    : "This stream didn’t start. Try again, or choose another station."
                  iconName: "radio"
                  iconColor: Commons.Color.urgent
@@ -273,7 +286,7 @@
              visible: root.auxiliaryView && root.connectionIssue
              spacing: Style.space(8)
 -            Text { width: parent.width - dockRetry.width - parent.spacing; anchors.verticalCenter: parent.verticalCenter; text: root.radio.playbackState === "retrying" ? "Reconnecting in " + root.retryCountdown : "Station connection unavailable"; textFormat: Text.PlainText; color: Qt.alpha(root.barForeground, 0.8); font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
-+            Text { width: parent.width - dockRetry.width - parent.spacing; anchors.verticalCenter: parent.verticalCenter; text: root.radio.playbackState === "retrying" ? "Reconnecting…" : "Station connection unavailable"; textFormat: Text.PlainText; color: Qt.alpha(root.barForeground, 0.8); font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
++            Text { width: parent.width - dockRetry.width - parent.spacing; anchors.verticalCenter: parent.verticalCenter; text: root.radio.playbackState === "retrying" ? (root.radio.error || "Reconnecting…") : "Station connection unavailable"; textFormat: Text.PlainText; color: Qt.alpha(root.barForeground, 0.8); font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
              Radio.FocusButton { id: dockRetry; text: "Retry"; fontSize: Style.fontPx(1); foreground: root.barForeground; color: Qt.alpha(Commons.Color.accent, 0.12); enabled: root.radio.hasStation; focusable: true; hasCursor: root.virtualFocus && root.cursor === 53; onHovered: hovered => { if (hovered) { root.keyboardNavigation = false; root.cursor = 53 } }; onClicked: root.radio.play() }
            }
            Text { width: parent.width; visible: root.auxiliaryView && !root.connectionIssue && text.length > 0; text: root.radio.error || root.radio.playbackProgressError; textFormat: Text.PlainText; color: Commons.Color.urgent; font.family: root.uiFontFamily; font.pixelSize: Style.fontPx(1); wrapMode: Text.Wrap }
@@ -322,7 +335,7 @@
    property int clipsPage: 0
 +  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 +  property string editingClipId: ""
-+  property int editingClipRevision: 0
++  property var editingClipRevision: ({})
    property int revealSerial: 0
    property bool nowEditing: false
    readonly property string viewMode: settingsTabbed ? "storage" : editing ? "editor" : storageEditing ? "storage" : nowEditing ? "now" : tab
@@ -363,6 +376,24 @@
        }
      }
      function onStatusReceived(serial) {
+@@ -1273,7 +1275,7 @@
+                 Hint { text: partRow.active ? "Recording live audio" : !partRow.modelData.playable ? "Audio unavailable" : root.partProgress(partRow.modelData) }
+                 MissedRecordingNote { recording: partRow.modelData }
+                 Hint { visible: !!partRow.modelData.reason && partRow.modelData.status !== "missed"; text: partRow.modelData.reason || ""; font.pixelSize: Style.fontPx(0.917) }
+-                Hint { visible: root.confirmation === partRow.deleteKey; text: "Delete part " + (partRow.index + 1) + " and its audio file? Other parts are kept."; color: Commons.Color.urgent }
++                Hint { visible: root.confirmation === partRow.deleteKey; text: strings.t("sharedPart").arg(partRow.index + 1); color: Commons.Color.urgent }
+                 Flow {
+                   width: parent.width
+                   spacing: Style.space(8)
+@@ -1360,7 +1362,7 @@
+             }
+             Hint {
+               visible: root.confirmation === "deleteRecording:" + recordRow.rowData.id
+-              text: "Delete this recording and its audio file?"
++              text: strings.t("sharedDelete")
+               color: Commons.Color.urgent
+             }
+             Flow {
 @@ -1450,7 +1452,18 @@
          readonly property bool playing: root.radio.playingClip && root.radio.wanted && root.radio.recordingId === rowData.id
          width: root.width
@@ -392,12 +423,12 @@
 +            enabled: root.available && !root.pending && (!savedClipRow.renaming || !!clipName.text.trim())
 +            onClicked: {
 +              if (savedClipRow.renaming) {
-+                root.submit(root.radio.send({action: "editClip", revision: root.editingClipRevision,
++                root.submit(root.radio.send({action: "editClip", revision: root.editingClipRevision.revision, token: root.editingClipRevision.token,
 +                  id: savedClipRow.rowData.id, clip: {title: clipName.text.trim()}}), "editClip")
 +                return
 +              }
 +              root.editingClipId = savedClipRow.rowData.id
-+              root.editingClipRevision = root.snapshot.revision
++              root.editingClipRevision = {revision: root.snapshot.revision, token: root.snapshot.clipVersion || ""}
 +              clipName.text = savedClipRow.rowData.title
 +              root.focusItem(clipName)
 +            }
@@ -447,7 +478,27 @@
      Column {
        width: parent.width
        spacing: Style.space(6)
-@@ -1786,12 +1813,6 @@
+@@ -1750,7 +1777,18 @@
+       }
+       Hint {
+         visible: !!root.radio.backgroundRefresh
+-        text: root.radio.backgroundRefresh === "refreshing" ? "Refreshing the background recorder…" : "Background recorder refresh pending. Yakker waits for an idle window."
++        text: root.radio.backgroundRefresh === "busy" ? strings.t("recorderBusy") : strings.t("recorderMismatch")
++      }
++      Radio.FocusButton {
++        width: Math.min(implicitWidth, parent.width)
++        text: strings.t("updateRecorder")
++        visible: root.radio.backgroundRefresh === "ready"
++        enabled: root.radio.ready && root.backgroundMode === "running"
++        foreground: root.foreground
++        fontFamily: root.uiFontFamily
++        focusable: true
++        onActiveFocusChanged: if (activeFocus) root.ensureVisible(this)
++        onClicked: root.radio.changeBackgroundRecording("update")
+       }
+       Hint { visible: !!root.radio.backgroundError; text: root.radio.backgroundError }
+       Radio.FocusButton {
+@@ -1786,12 +1824,6 @@
        ensureVisible: root.ensureVisible
        pathFromUrl: root.pathFromFolderUrl
        presentPicker: root.presentPicker
@@ -476,7 +527,18 @@
    property int serial: 0
    property int latestIntent: 0
    property int latestStationIntent: 0
-@@ -77,8 +75,6 @@
+@@ -26,8 +24,9 @@
+   property bool wanted: false
+   property bool paused: false
+   property int bufferMinutes: 0
++  property int activeBufferMinutes: 0
+   property bool temporaryBuffer: false
+-  readonly property bool bufferActive: bufferMinutes > 0 || temporaryBuffer
++  readonly property bool bufferActive: activeBufferMinutes > 0 || temporaryBuffer
+   property bool dvr: false
+   property real position: 0
+   property real bufferStart: 0
+@@ -77,8 +76,6 @@
    property string backgroundRecording: ""
    property string backgroundError: ""
    property string backgroundRefresh: ""
@@ -485,7 +547,7 @@
    property string customStationError: ""
    property string customCatalogError: ""
    property int customMutationSerial: 0
-@@ -120,21 +116,19 @@
+@@ -120,21 +117,19 @@
    property int retryDelay: 0
    property int playerPid: 0
    property string stationId: ""
@@ -508,7 +570,7 @@
    signal statusReceived(int serial)
 
    function noteIssue(category) {
-@@ -160,7 +154,7 @@
+@@ -160,7 +155,7 @@
        next.push(id)
      } else next.splice(index, 1)
      favoriteIds = next
@@ -517,7 +579,7 @@
    }
 
    function clock(seconds) {
-@@ -168,20 +162,13 @@
+@@ -168,20 +163,13 @@
      return Math.floor(value / 60) + ":" + (value % 60 < 10 ? "0" : "") + (value % 60)
    }
 
@@ -540,7 +602,7 @@
    }
    function release() {
      clients = Math.max(0, clients - 1)
-@@ -197,28 +184,8 @@
+@@ -197,28 +185,8 @@
      helper.write(JSON.stringify(command) + "\n")
      return command.serial
    }
@@ -570,7 +632,18 @@
    }
    function selectStation(id) {
      if (id === stationId) { if (playbackKind === "recording") goLive(); return }
-@@ -307,13 +274,11 @@
+@@ -255,10 +223,6 @@
+   function setBufferMinutes(minutes) {
+     if ([0,5,15,30].indexOf(minutes) < 0 || minutes === bufferMinutes) return
+     bufferMinutes = minutes
+-    dvr = false
+-    paused = false
+-    position = 0; bufferStart = 0; bufferEnd = 0; bufferExpired = false
+-    playbackState = wanted ? "connecting" : "stopped"
+     configure()
+     preferencesChanged(volume, muted, stationId, bufferMinutes)
+   }
+@@ -307,13 +271,11 @@
    function setSleepTimer(minutes) { return send({action: "sleepTimer", minutes: minutes}) }
    function setRecordingNotifications(value) {
      recordingNotifications = value === true
@@ -586,7 +659,7 @@
    }
    function setRecordingSleepProtection(value) {
      if (backgroundRecording === "off") {
-@@ -324,32 +289,6 @@
+@@ -324,32 +286,6 @@
    }
    function changeBackgroundRecording(operation) {
      send({action: "backgroundRecording", operation: operation})
@@ -619,7 +692,7 @@
    }
    function saveCustomStation(station) {
      if (!ready || !helper.running) { customStationError = "Station manager is unavailable. Try again when Yakker reconnects."; return 0 }
-@@ -399,17 +338,15 @@
+@@ -399,17 +335,15 @@
    }
    Process {
      id: helper
@@ -640,7 +713,7 @@
        if (root.pendingPlay) { root.pendingPlay = false; root.send({action: "play"}) }
      }
      stdout: SplitParser {
-@@ -434,21 +371,19 @@
+@@ -434,21 +368,19 @@
            root.clipSaved = next.clipSaved === true
            root.clipInLibrary = next.clipInLibrary === true
            root.clipError = String(next.clipError || "")
@@ -670,7 +743,15 @@
            if (typeof next.schedulePreviewSerial === "number" && next.schedulePreviewSerial > root.schedulePreviewSerial) {
              root.schedulePreview = next.schedulePreview || ({})
              root.schedulePreflight = next.schedulePreflight || null
-@@ -524,7 +459,6 @@
+@@ -489,6 +421,7 @@
+             root.bufferEnd = Number(next.bufferEnd) || 0
+             root.bufferExpired = next.bufferExpired === true
+             if ([0,5,15,30].indexOf(next.bufferMinutes) >= 0) root.bufferMinutes = next.bufferMinutes
++            root.activeBufferMinutes = next.activeBufferMinutes ?? root.bufferMinutes
+             root.error = next.error || ""
+             root.title = next.title || ""
+             const selectedStation = next.station && next.station.id ? next.station : root.noStation
+@@ -524,7 +457,6 @@
        root.clipWaveBusy = false
        root.clipBusy = false
        root.recordings = Object.assign({}, root.recordings, {available: false, activeCount: 0, error: "Recording manager disconnected."})

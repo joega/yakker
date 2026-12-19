@@ -115,7 +115,7 @@ func runGUIChild(ctx context.Context, base string, _ []station) bool {
 
 func (p *panel) transportSnapshot() transportState {
 	s := transportState{WidgetRevision: p.widgetRevision, Managed: p.managed, Active: p.p != nil, Index: p.index, Volume: p.volume, Muted: p.muted, Paused: p.paused,
-		LiveOnly: p.liveOnly, Buffer: p.bufferMinutes, History: p.historyFloor, Retry: p.retryFrame.Load(),
+		LiveOnly: p.liveOnly, Buffer: p.bufferMinutes, History: p.historyFloor, Retry: p.retry.Load(),
 		Deadline: p.sleepDeadline.Load(), Head: p.head(), Clip: p.l.clip, Generation: p.generation}
 	if t := p.program.Load(); t != nil {
 		s.Program = *t
@@ -123,6 +123,7 @@ func (p *panel) transportSnapshot() transportState {
 	if p.p != nil {
 		s.End, s.Cursor, s.Played = p.stats()
 		s.Floor = p.p.HistoryFloor()
+		s.Expired = p.historyExpired()
 		if s.Head.ID == "" && !s.LiveOnly {
 			s.Peaks = make([]uint16, 256)
 			p.p.WaveformFrom(s.Peaks, s.History)
@@ -140,6 +141,11 @@ func (p *panel) transportSnapshot() transportState {
 }
 
 func (p *panel) acceptPreferences(raw string) error {
+	// A child may have read a different file. Its Listening field cannot
+	// authorize a write after the owner failed to load preferences.
+	if p.Listening == nil {
+		return errUnreadablePreferences
+	}
 	var next preferences
 	if len(raw) >= maxPreferencesBytes {
 		return errors.New("oversized preferences")
@@ -150,14 +156,10 @@ func (p *panel) acceptPreferences(raw string) error {
 	old, mode := p.preferences, p.mode
 	p.preferences = next
 	p.applyTheme(next)
-	if err := p.savePreferences(); err != nil {
+	if err := p.saveCatalog(len(old.Custom)); err != nil {
 		p.preferences, p.mode = old, mode
 		return err
 	}
-	p.nextBuffer, p.recordMinutes = next.Buffer, next.Minutes
-	p.r.stations = append(p.r.stations[:len(p.r.stations)-len(old.Custom)], next.Custom...)
-	p.index = max(0, slices.IndexFunc(p.r.stations, func(st station) bool { return st.ID == p.r.current.ID }))
-	p.r.current = p.r.stations[p.index]
 	return nil
 }
 
@@ -186,6 +188,8 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 			return p.tune(n)
 		}
 		p.selectStation(n)
+	case "retry":
+		return p.retryStream()
 	case "toggle":
 		return p.toggle()
 	case "stop":
@@ -241,6 +245,26 @@ func (p *panel) guiCommand(q guiRequest, pid uint32, r *guiReply) error {
 	}
 	return nil
 }
+
+// Both transports must check the owner's current playhead under p.ui.
+// A GUI snapshot can predate a tray or widget action.
+func (p *panel) ownerLibrary(q recording.Request) (recording.Reply, error) {
+	if p.changing || p.r == nil || p.r.backend == nil {
+		return recording.Reply{}, errors.New("recorder unavailable")
+	}
+	switch q.Action {
+	case "metadataPreview", "metadataRestore":
+		if p.active() {
+			return recording.Reply{}, errors.New("stop listening before restoring recording metadata")
+		}
+	case "deleteRecording", "removeClip":
+		if p.active() && p.head().ID == q.ID {
+			return recording.Reply{}, errors.New("stop playback before removing this item")
+		}
+	}
+	return p.r.backend.Request(q)
+}
+
 func (p *panel) serveGUI(in io.Reader, out io.Writer, pid uint32) error {
 	dec, enc := gob.NewDecoder(in), gob.NewEncoder(out)
 	for {
@@ -250,16 +274,16 @@ func (p *panel) serveGUI(in io.Reader, out io.Writer, pid uint32) error {
 		}
 		var r guiReply
 		var err error
+		p.ui.Lock()
 		if q.Op == "library" && q.Library != nil {
-			r.Library, err = p.r.backend.Request(*q.Library)
+			r.Library, err = p.ownerLibrary(*q.Library)
 		} else {
-			p.ui.Lock()
 			err = p.guiCommand(q, pid, &r)
 			if err == nil && q.Op != "hello" && q.Op != "preview" && q.Op != "freeze" {
 				r.State = p.transportSnapshot()
 			}
-			p.ui.Unlock()
 		}
+		p.ui.Unlock()
 		if err != nil {
 			r.Error = err.Error()
 		}

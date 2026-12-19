@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +43,7 @@ func (p *panel) editRule(r recording.Schedule) {
 		r.StartTime, r.EndTime = "09:00", "10:00"
 		r.PreRollSeconds, r.PostRollSeconds = 30, 60
 	}
-	f := &scheduleForm{station: station{r.StationID, r.StationName, r.StreamURL}, id: r.ID, weekly: r.Kind != "once", enabled: r.Enabled,
+	f := &scheduleForm{revision: p.snapshot.Revision, station: station{r.StationID, r.StationName, r.StreamURL}, id: r.ID, weekly: r.Kind != "once", enabled: r.Enabled,
 		label: input(r.Label), date: input(r.Date), start: input(r.StartTime), end: input(r.EndTime), zone: input(r.Timezone), early: input(strconv.Itoa(r.PreRollSeconds)), late: input(strconv.Itoa(r.PostRollSeconds))}
 	for _, day := range r.Weekdays {
 		if day >= 0 && day < 7 {
@@ -105,6 +106,14 @@ func (p *panel) reviewRule() error {
 	if err = p.refresh(); err != nil {
 		return err
 	}
+	if f.id != "" {
+		if !slices.ContainsFunc(p.snapshot.Schedules, func(current recording.Schedule) bool { return current.ID == f.id }) {
+			return errors.New("schedule was deleted. Cancel this edit")
+		}
+		if f.revision != p.snapshot.Revision {
+			return errors.New("recordings changed. Cancel and reopen the schedule to review it")
+		}
+	}
 	reply, err := p.r.backend.Request(recording.Request{Action: "schedulePreflight", Schedule: &r})
 	if err != nil {
 		return err
@@ -120,6 +129,9 @@ func (p *panel) reviewRule() error {
 		f.summary += fmt.Sprintf("    ·    %.1f MiB estimated", float64(c.EstimatedBytes)/(1<<20))
 		if c.Conflict != nil {
 			f.warning = "Overlapping captures at " + c.Conflict.At
+		}
+		if !c.DiskChecked {
+			f.warning += "  Disk check unavailable"
 		}
 		if c.LibraryBytes < c.EstimatedBytes || c.DiskChecked && c.DiskBytes < c.EstimatedBytes {
 			f.warning += "  Insufficient free space"

@@ -49,3 +49,38 @@ func (p *panel) flushListening() error {
 	}
 	return p.savePreferences()
 }
+
+// Persist the fallback selection with the edit. Only the owner knows which
+// stream is playing. A split window receives an index into the new catalog.
+func (p *panel) saveCatalog(oldCustomCount int) error {
+	previous := p.r.current
+	stations := slices.Concat(p.r.stations[:len(p.r.stations)-oldCustomCount], p.Custom)
+	index := slices.IndexFunc(stations, func(s station) bool { return s.ID == previous.ID })
+	if err := p.savePreferencesFor(stations[max(index, 0)].ID); err != nil {
+		return err
+	}
+	p.nextBuffer, p.recordMinutes = p.Buffer, p.Minutes
+	p.r.stations = stations
+	if p.remote != nil {
+		p.r.current = stations[p.index]
+		p.Listening.Station = p.r.current.ID
+		return nil
+	}
+	live := p.active() && p.head().ID == ""
+	if live && index < 0 {
+		p.stopAudio()
+	}
+	p.index = max(index, 0)
+	p.r.current = stations[p.index]
+	if live && index >= 0 && previous.StreamURL != p.r.current.StreamURL {
+		paused := p.paused
+		if err := p.session.start(true); err != nil {
+			// The catalog is already committed. Report playback failure
+			// without rolling back the station edit.
+			p.check(err)
+		} else if paused {
+			p.check(p.toggle())
+		}
+	}
+	return nil
+}

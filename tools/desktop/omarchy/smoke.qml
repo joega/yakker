@@ -57,14 +57,25 @@ ShellRoot {
       case 4:
         if (root.fixture && (panel.testLibrary.pending || panel.testLibrary.editingClipId ||
             radio.recordings.clips[0].title !== "New title")) return
+        if (root.fixture) {
+          radio.setBufferMinutes(5)
+          if (!radio.paused || !radio.dvr || !radio.bufferExpired || radio.position !== 90)
+            throw new Error("Changing replay discarded paused history")
+        }
         panel.openSchedules()
         break
       case 5:
         if (panel.testLibrary.tab !== "schedules") return
+        if (root.fixture) {
+          if (radio.playbackState !== "retrying" || radio.bufferMinutes !== 5 ||
+              radio.activeBufferMinutes !== 30 || !radio.error.includes("MP3")) return
+          panel.playbackShortcut("r")
+        }
         panel.openSettings()
         break
       case 6:
         if (!panel.settingsOpen) return
+        if (root.fixture && (radio.playbackState !== "playing" || radio.error || radio.bufferExpired)) return
         panel.selectSettingsTab("storage")
         break
       case 7:
@@ -92,7 +103,7 @@ ShellRoot {
         break
       case 11:
         if (widget.opened) return
-        if (root.fixture && (radio.controllerSerial < 9 || radio.volume !== 42 ||
+        if (root.fixture && (radio.controllerSerial < 11 || radio.volume !== 42 ||
             radio.favoriteIds.length || radio.recordingNotifications || !radio.recordingStartNotifications)) return
         console.log("WIDGET_SMOKE_PASS", radio.stations.length, "stations")
         Qt.quit()

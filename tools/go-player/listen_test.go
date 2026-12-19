@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -36,9 +37,10 @@ func TestResumeSelection(t *testing.T) {
 }
 
 type testLibrary struct {
-	rows   []recording.Recording
-	writes []recording.Request
-	path   string
+	rows          []recording.Recording
+	writes        []recording.Request
+	path          string
+	progressError func(recording.Request) error
 }
 
 func (b *testLibrary) Request(q recording.Request) (recording.Reply, error) {
@@ -49,6 +51,9 @@ func (b *testLibrary) Request(q recording.Request) (recording.Reply, error) {
 		return recording.Reply{Path: b.path}, nil
 	case "playbackProgress":
 		b.writes = append(b.writes, q)
+		if b.progressError != nil {
+			return recording.Reply{}, b.progressError(q)
+		}
 		return recording.Reply{}, nil
 	}
 	return recording.Reply{}, errors.New("unexpected action")
@@ -128,5 +133,133 @@ func TestAsyncCompletionOrdering(t *testing.T) {
 	}
 	if len(b.writes) != 2 || b.writes[0].ID != "first" || b.writes[1].ID != "second" || !b.writes[1].Completed {
 		t.Fatal(b.writes)
+	}
+}
+
+func multipartLibrary(t *testing.T) *testLibrary {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "part.opus")
+	if err := engine.SaveClip(path, make([]int16, 4*sampleRate), sampleRate); err != nil {
+		t.Fatal(err)
+	}
+	return &testLibrary{path: path, rows: []recording.Recording{
+		{ID: "a", ShowID: "show", Playable: true, DurationSeconds: 2},
+		{ID: "b", ShowID: "show", Playable: true, DurationSeconds: 2},
+	}}
+}
+
+func TestFailedInitialCheckpoint(t *testing.T) {
+	b := multipartLibrary(t)
+	failure := errors.New("write failed")
+	b.progressError = func(q recording.Request) error {
+		if q.ID == "b" {
+			return failure
+		}
+		return nil
+	}
+	l := listener{backend: b}
+	defer l.stop()
+	if err := l.play("b", false, false); !errors.Is(err, failure) || l.deck.Head().ID != "" || len(l.items) != 0 || l.deck.Render(nil, 100) {
+		t.Fatal(err, l.deck.Head(), l.items)
+	}
+	if err := l.play("a", false, false); err != nil {
+		t.Fatal(err)
+	}
+	before := l.deck.Head()
+	if err := l.play("b", false, false); !errors.Is(err, failure) || l.deck.Head() != before || l.items[0].ID != "a" {
+		t.Fatal(err, l.deck.Head(), l.items)
+	}
+	renderUntilPart(t, &l, "a")
+}
+
+func renderUntilPart(t *testing.T, l *listener, id string) {
+	t.Helper()
+	out := make([]byte, 480*4)
+	until := time.Now().Add(3 * time.Second)
+	for time.Now().Before(until) {
+		l.deck.Render(out, 100)
+		if h := l.deck.Head(); h.ID == id && h.Frame > 0 {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("did not hear", id, l.deck.Head())
+}
+
+func TestDeletedCompletion(t *testing.T) {
+	b := multipartLibrary(t)
+	l := listener{backend: b}
+	defer l.stop()
+	if err := l.play("a", false, false); err != nil {
+		t.Fatal(err)
+	}
+	renderUntilPart(t, &l, "b")
+	b.rows = b.rows[1:]
+	b.progressError = func(q recording.Request) error {
+		if q.ID == "a" {
+			return errors.New("recording not found")
+		}
+		return nil
+	}
+	if err := l.checkpoint(true); err != nil || len(l.pending) != 0 {
+		t.Fatal(err, l.pending)
+	}
+	if len(b.writes) != 3 || !b.writes[1].Completed || b.writes[1].ID != "a" || b.writes[2].ID != "b" || b.writes[2].Position <= 0 {
+		t.Fatal(b.writes)
+	}
+	if handled, err := l.command([]string{"live"}); err != nil || handled || l.deck.Render(nil, 100) {
+		t.Fatal(handled, err, l.deck.Head())
+	}
+}
+
+func TestCompletionRetry(t *testing.T) {
+	failure := errors.New("temporarily unavailable")
+	b := &testLibrary{progressError: func(q recording.Request) error {
+		if q.ID == "deleted" {
+			return errors.New("recording not found")
+		}
+		return failure
+	}}
+	l := listener{backend: b, pending: []string{"deleted", "a", "b"}}
+	if err := l.checkpoint(true); !errors.Is(err, failure) || !slices.Equal(l.pending, []string{"a", "b"}) {
+		t.Fatal(err, l.pending)
+	}
+	b.progressError = nil
+	if err := l.stop(); err != nil || len(b.writes) != 4 || b.writes[2].ID != "a" || b.writes[3].ID != "b" {
+		t.Fatal(err, b.writes)
+	}
+}
+
+type pathObserver struct {
+	*testLibrary
+	secondPart chan struct{}
+}
+
+func (b pathObserver) Request(q recording.Request) (recording.Reply, error) {
+	if q.Action == "recordingPath" && q.ID == "b" {
+		b.secondPart <- struct{}{}
+	}
+	return b.testLibrary.Request(q)
+}
+
+func TestReadAheadFollowsOwner(t *testing.T) {
+	b := multipartLibrary(t)
+	first := pathObserver{b, make(chan struct{}, 2)}
+	second := pathObserver{b, make(chan struct{}, 2)}
+	l := listener{backend: first}
+	defer l.stop()
+	for _, next := range []pathObserver{second, first} {
+		if err := l.play("a", false, false); err != nil {
+			t.Fatal(err)
+		}
+		// The two-second first part exceeds the deck's read-ahead buffer.
+		// Switch owners before rendering frees space to prepare part B.
+		l.replaceBackend(next)
+		renderUntilPart(t, &l, "b")
+		select {
+		case <-next.secondPart:
+		default:
+			t.Fatal("second lookup missed new owner")
+		}
 	}
 }

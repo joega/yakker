@@ -9,8 +9,12 @@ import (
 	"os"
 	"sync"
 
+	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
+	"gioui.org/widget"
 	"github.com/joega/yakker/tools/go-player/engine"
 )
 
@@ -141,7 +145,18 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 			}
 		}
 	}
+	seekable := h.ID != ""
+	if !seekable && p.active() && !p.liveOnly {
+		end, _, _ := p.stats()
+		seekable = p.available(end) > 0
+	}
+	if seekable {
+		p.timelineFocus(g, h)
+	}
 	if p.timeline.Update(g) {
+		if seekable {
+			g.Execute(key.FocusCmd{Tag: &p.timeline})
+		}
 		if h.ID == "" || !p.timeline.Dragging() {
 			p.check(p.seek(float64(p.timeline.Value)))
 		} else {
@@ -172,6 +187,36 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 	if p.active() {
 		box(g, min(width(g)-2, pos), 0, 2, height(g), 1, p.fg)
 	}
-	pointer.CursorPointer.Add(g.Ops)
-	p.timeline.Layout(g, layout.Horizontal, 0)
+	if seekable {
+		pointer.CursorPointer.Add(g.Ops)
+		p.timeline.Layout(g, layout.Horizontal, 0)
+		if g.Focused(&p.timeline) {
+			widget.Border{Width: 2, Color: p.accent, CornerRadius: 4}.Layout(g, func(g C) D { return D{Size: g.Constraints.Max} })
+		}
+	}
+}
+
+func (p *panel) timelineFocus(g C, h engine.Playhead) {
+	tag := &p.timeline
+	event.Op(g.Ops, tag)
+	for {
+		ev, ok := g.Event(key.FocusFilter{Target: tag}, key.Filter{Focus: tag, Name: key.NameHome}, key.Filter{Focus: tag, Name: key.NameEnd})
+		if !ok {
+			break
+		}
+		if k, ok := ev.(key.Event); ok && k.State == key.Press {
+			if k.Name == key.NameHome {
+				p.check(p.seek(0))
+			} else {
+				p.check(p.seek(1))
+			}
+		}
+	}
+	semantic.DescriptionOp("Timeline. Left and right seek 30 seconds. Home and End seek to the limits.").Add(g.Ops)
+	if h.ID != "" {
+		semantic.LabelOp(clock(h.Frame) + " of " + clock(h.Length)).Add(g.Ops)
+	} else {
+		end, pos, _ := p.stats()
+		semantic.LabelOp(clock(max(0, end-pos)) + " behind live, " + clock(p.available(end)) + " buffered").Add(g.Ops)
+	}
 }

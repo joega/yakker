@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -28,6 +29,13 @@ var restoreOwner = func(string) bool { return false }
 
 var childSession func(context.Context, string, []station) bool
 
+// Store the reason and the live edge together. New audio automatically
+// expires the notice, including in a GUI attached during a retry.
+type streamRetry struct {
+	Frame  int64
+	Reason string
+}
+
 type session struct {
 	remote                               remotePlayer
 	state                                transportState
@@ -35,7 +43,7 @@ type session struct {
 	reclaimAtFrame                       int64
 	managed, serviceDown, desktopPolling bool
 	sleepDeadline                        atomic.Int64
-	retryFrame                           atomic.Int64
+	retry                                atomic.Pointer[streamRetry]
 	program                              atomic.Pointer[string]
 	ctx                                  context.Context
 	r                                    *recorder
@@ -123,7 +131,7 @@ func (s *session) start(live bool) error {
 	done := make(chan struct{})
 	url := s.r.current.StreamURL
 	s.program.Store(nil)
-	s.retryFrame.Store(0)
+	s.retry.Store(nil)
 	var title func(string)
 	if s.waveform {
 		title = func(v string) { s.program.Store(&v) }
@@ -134,15 +142,42 @@ func (s *session) start(live bool) error {
 			if err := p.StreamWithTitle(ctx, url, func(err error, d time.Duration) {
 				s.program.Store(nil)
 				end, _, _ := p.Stats()
-				s.retryFrame.Store(end + 1)
-				log.Printf("reconnecting in %v: %v", d, err)
+				reason := engine.StreamMessage(err)
+				s.retry.Store(&streamRetry{Frame: end, Reason: reason})
+				log.Printf("reconnecting in %v (%s)", d, reason)
 			}, title); err != nil && ctx.Err() == nil {
-				log.Print(err)
+				log.Print(engine.StreamMessage(err))
 			}
 		}
 	}()
 	s.halt = func() { cancel(); stop(); output.close(); <-done; p.Close() }
 	s.paused = false
+	return nil
+}
+
+func (s *session) retryReason(end int64) string {
+	if retry := s.retry.Load(); retry != nil && retry.Frame == end {
+		return retry.Reason
+	}
+	return ""
+}
+
+// Reuse the live producer so manual recovery keeps the buffer, pause state
+// and sleep deadline. Ignore stale requests after audio has already resumed.
+func (s *session) retryStream() error {
+	if s.remote != nil {
+		return s.control("retry")
+	}
+	if s.head().ID != "" {
+		return nil
+	}
+	if !s.active() {
+		return s.toggle()
+	}
+	end, _, _ := s.stats()
+	if s.retryReason(end) != "" {
+		s.p.RefreshStream(errors.New("manual retry"))
+	}
 	return nil
 }
 
@@ -281,7 +316,7 @@ func (s *session) record() error {
 	return s.change("record", ".", fmt.Sprint(minutes))
 }
 func (s *session) change(args ...string) error {
-	if err := s.r.command(args); err != nil {
+	if err := s.r.commandTo(args, io.Discard); err != nil {
 		return err
 	}
 	return s.refresh()
@@ -361,7 +396,7 @@ func (s *session) read() view {
 	} else if s.active() {
 		end, pos, n := s.stats()
 		v.played = n
-		v.reconnecting = s.retryFrame.Load() == end+1
+		reason := s.retryReason(end)
 		if !s.paused {
 			v.play = "Pause"
 		}
@@ -375,9 +410,10 @@ func (s *session) read() view {
 			v.fraction = 1 - float64(end-pos)/float64(size)
 			v.detail = clock(size) + " buffered     −" + clock(end-pos) + " from live"
 		}
-	}
-	if v.reconnecting {
-		v.detail = "Stream interrupted · reconnecting…"
+		if reason != "" {
+			v.reconnecting = true
+			v.detail = reason
+		}
 	}
 	if s.status != "" {
 		v.detail = s.status

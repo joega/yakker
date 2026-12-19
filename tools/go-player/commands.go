@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -58,7 +59,11 @@ func openRecorder(ctx context.Context, base string, stations []station, current 
 	if err != nil {
 		return nil, err
 	}
-	r.backend, r.manager = manager, manager
+	r.backend, err = recording.StandaloneBackground(dir).LocalBackend(manager)
+	if err != nil {
+		return nil, errors.Join(err, manager.Close())
+	}
+	r.manager = manager
 	// Manager handles wall-clock jumps itself, including linked recovery.
 	r.stop = watchEnvironment(ctx, func(reason error) {
 		if errors.Is(reason, errNetworkChanged) {
@@ -150,10 +155,13 @@ func recordingCommand(name string) bool {
 }
 
 func (r *recorder) command(args []string) error {
+	return r.commandTo(args, os.Stdout)
+}
+func (r *recorder) commandTo(args []string, output io.Writer) error {
 	if len(args) == 0 || !recordingCommand(args[0]) {
 		return errors.New(recorderCommands)
 	}
-	out := json.NewEncoder(os.Stdout)
+	out := json.NewEncoder(output)
 	snapshot := func() (*recording.Snapshot, error) {
 		reply, err := r.backend.Request(recording.Request{Action: "snapshot"})
 		if err != nil {

@@ -44,15 +44,15 @@ func BenchmarkRecordingRows(b *testing.B) {
 func TestRecordingIndex(t *testing.T) {
 	s := &recording.Snapshot{Recordings: []recording.Recording{{ID: "b", ShowID: "s", Label: "News"}, {ID: "a", ShowID: "s", Label: "News"}, {ID: "c", Label: "Sports"}}}
 	var idx recordingIndex
-	idx.filter(s, "", "")
+	idx.filter(s, "", "", "")
 	if len(idx.rows) != 2 || idx.groups[0].parts[0].ID != "a" || s.Recordings[0].ID != "b" {
 		t.Fatal(idx)
 	}
-	idx.filter(s, "news", "s")
+	idx.filter(s, "news", "s", "")
 	if len(idx.rows) != 3 || idx.rows[0].part != -1 || idx.rows[2].part != 1 {
 		t.Fatal(idx)
 	}
-	idx.filter(&recording.Snapshot{}, "news", "s")
+	idx.filter(&recording.Snapshot{}, "news", "s", "")
 	if len(idx.rows) != 0 {
 		t.Fatal("stale rows")
 	}
@@ -100,5 +100,25 @@ func TestReclaimDue(t *testing.T) {
 	}
 	if !p.reclaimDue(now.Add(5*time.Second)) || p.reclaimDue(now.Add(10*time.Second)) {
 		t.Fatal("expected one hidden trim")
+	}
+}
+
+func TestRecordingStatusFilter(t *testing.T) {
+	s := &recording.Snapshot{Recordings: []recording.Recording{
+		{ID: "a", ShowID: "show", Label: "News", Status: "partial"},
+		{ID: "b", ShowID: "show", Label: "News", Status: "complete"},
+		{ID: "c", Label: "Sports", Status: "missed"},
+	}}
+	var idx recordingIndex
+	for _, tc := range []struct {
+		query, status string
+		count         int
+	}{
+		{"news", "complete", 3}, {"news", "partial", 3}, {"news", "missed", 0}, {"", "missed", 1}, {"", "missing", 0}, {"", "", 4},
+	} {
+		idx.filter(s, tc.query, "show", tc.status)
+		if len(idx.rows) != tc.count {
+			t.Fatal(tc, idx.rows)
+		}
 	}
 }

@@ -475,8 +475,23 @@ func metadataAudio(state diskState) (int, int, string) {
 func mustMetadataJSON(value any) []byte { raw, _ := json.Marshal(value); return raw }
 
 func (m *Manager) MetadataPreview(path, backupID string) error {
+	_, err := m.reviewMetadata(path, backupID)
+	return err
+}
+
+// Return this request's preview while still holding the lock. Another client
+// can replace the shared preview before the caller reads its next snapshot.
+func (m *Manager) reviewMetadata(path, backupID string) (*MetadataRestorePreview, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.metadataPreviewLocked(path, backupID); err != nil {
+		return nil, err
+	}
+	preview := *m.metadata.Preview
+	return &preview, nil
+}
+
+func (m *Manager) metadataPreviewLocked(path, backupID string) error {
 	m.restorePlan, m.metadata.Preview = nil, nil
 	if err := m.metadataIdleLocked(); err != nil {
 		return err

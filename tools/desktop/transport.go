@@ -8,15 +8,17 @@ import (
 // The GUI consumes one coherent playback snapshot per frame. Audio buffers,
 // the decoder, the disk ring and saved playback remain with the owner.
 type transportState struct {
-	WidgetRevision                                       uint64
-	Managed, Active, Paused, Muted, LiveOnly, Clip       bool
-	Index, Volume, Buffer                                int
-	End, Cursor, Played, Floor, History, Retry, Deadline int64
-	Program                                              string
-	Head                                                 engine.Playhead
-	Items                                                []recording.Recording
-	Peaks                                                []uint16
-	Generation                                           uint64
+	Retry                                          *streamRetry
+	Expired                                        bool
+	WidgetRevision                                 uint64
+	Managed, Active, Paused, Muted, LiveOnly, Clip bool
+	Index, Volume, Buffer                          int
+	End, Cursor, Played, Floor, History, Deadline  int64
+	Program                                        string
+	Head                                           engine.Playhead
+	Items                                          []recording.Recording
+	Peaks                                          []uint16
+	Generation                                     uint64
 }
 type remotePlayer interface {
 	recording.Backend
@@ -37,6 +39,12 @@ func (s *session) head() engine.Playhead {
 		return s.state.Head
 	}
 	return s.l.deck.Head()
+}
+func (s *session) historyExpired() bool {
+	if s.remote != nil {
+		return s.state.Expired
+	}
+	return s.p != nil && s.p.HistoryExpired()
 }
 func (s *session) stats() (int64, int64, int64) {
 	if s.remote != nil {
@@ -59,7 +67,7 @@ func (s *session) control(name string, args ...string) error {
 	}
 	s.bufferMinutes, s.liveOnly, s.historyFloor = st.Buffer, st.LiveOnly, st.History
 	s.program.Store(&st.Program)
-	s.retryFrame.Store(st.Retry)
+	s.retry.Store(st.Retry)
 	s.sleepDeadline.Store(st.Deadline)
 	return nil
 }

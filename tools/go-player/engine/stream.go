@@ -18,6 +18,29 @@ import (
 	"github.com/grafov/m3u8"
 )
 
+// StreamMessage is safe for logs and desktop surfaces. Stream errors can
+// otherwise contain signed URLs, credentials, or arbitrary server text.
+func StreamMessage(err error) string {
+	var code httpStatusError
+	switch {
+	case errors.Is(err, errUnsupportedAudio):
+		return "Unsupported audio · try MP3 or AAC"
+	case errors.Is(err, errUnsupportedHLS):
+		return "Unsupported HLS · choose another stream"
+	case errors.As(err, &code):
+		return fmt.Sprintf("Station unavailable · HTTP %d", code)
+	default:
+		return "Stream interrupted · reconnecting…"
+	}
+}
+
+var errUnsupportedAudio = errors.New("unsupported audio")
+var errUnsupportedHLS = errors.New("unsupported HLS")
+
+type httpStatusError int
+
+func (code httpStatusError) Error() string { return fmt.Sprintf("HTTP %d", int(code)) }
+
 type idleConn struct{ net.Conn }
 
 func (c idleConn) Read(p []byte) (int, error) {
@@ -55,7 +78,7 @@ func fetchRadio(ctx context.Context, addr string, metadata bool) (*http.Response
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		res.Body.Close()
-		return nil, fmt.Errorf("HTTP %s", res.Status)
+		return nil, httpStatusError(res.StatusCode)
 	}
 	return res, nil
 }
@@ -189,7 +212,7 @@ func (h *playlistCursor) hls(ctx context.Context, base *url.URL, source io.Reade
 				}
 				s := pl.Segments[n]
 				if s.Limit != 0 || s.Map != nil || pl.Map != nil || s.Key != nil && s.Key.Method != "NONE" || pl.Key != nil && pl.Key.Method != "NONE" {
-					return errors.New("unsupported HLS encryption, byte range or initialization map")
+					return fmt.Errorf("%w encryption, byte range or initialization map", errUnsupportedHLS)
 				}
 				_, b, err := getBytes(ctx, base, s.URI, 8<<20)
 				if err != nil {
@@ -217,7 +240,7 @@ func (h *playlistCursor) hls(ctx context.Context, base *url.URL, source io.Reade
 				return err
 			}
 		default:
-			return errors.New("unsupported HLS playlist")
+			return fmt.Errorf("%w playlist", errUnsupportedHLS)
 		}
 	}
 }

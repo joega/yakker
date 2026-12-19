@@ -52,19 +52,16 @@ func (p *panel) reconnect() error {
 	}
 	if enabled != p.managed {
 		old := p.r
-		next, err := openRecorder(p.ctx, filepath.Dir(p.dataDir), old.stations, old.current, false, enabled)
+		next, err := openDesktopRecorder(p.ctx, filepath.Dir(p.dataDir), old.stations, old.current, enabled)
 		if err != nil {
 			return err
 		}
 		p.r = next
-		p.l.backend = next.backend
+		p.l.replaceBackend(next.backend)
 		p.managed = enabled
 		p.watchOwner()
 		if err := old.close(); err != nil {
 			return err
-		}
-		if next.manager != nil {
-			next.manager.SetSleepProtection(b.SleepProtection())
 		}
 	}
 	return p.refresh()
@@ -77,7 +74,10 @@ func (p *panel) serviceControls(g C) {
 	if p.managed {
 		p.chip(g, "disableService", "Disable login", 24, 505, 142, false, func() { p.manage("disable") })
 		p.chip(g, "retryService", "Retry", 177, 505, 88, false, func() { p.manage("retry") })
-		p.chip(g, "updateService", "Update recorder", 276, 505, 161, false, func() { p.manage("update") })
+		pending := p.snapshot.RecorderUpdate
+		if pending != "busy" || p.serviceDown {
+			p.chip(g, "updateService", "Update recorder", 276, 505, 161, pending == "ready", func() { p.manage("update") })
+		}
 	} else if p.r.manager != nil || p.remote != nil {
 		p.chip(g, "enableService", "Run at login", 24, 505, 144, false, func() { p.manage("enable") })
 		p.label(g, 180, 505, width(g)-200, 34, 13, p.sub, false, "Keep recording after the window closes")

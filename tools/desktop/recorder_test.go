@@ -88,6 +88,9 @@ echo $! > "$HOME/pid"
 	if err = p.schedule(time.Now().Add(48*time.Hour).Format(time.DateOnly), "09:00", "10:00"); err != nil {
 		t.Fatal(err)
 	}
+	if err := p.change("sleep", "on"); err != nil {
+		t.Fatal(err)
+	}
 	b := recording.StandaloneBackground(dir)
 	defer func() {
 		if enabled, _ := b.Enabled(); enabled {
@@ -131,6 +134,15 @@ echo $! > "$HOME/pid"
 	if err = p.reconnect(); err != nil || len(p.snapshot.Schedules) != 1 {
 		t.Fatal(err)
 	}
+	if p.snapshot.RecorderUpdate != "ready" {
+		t.Fatal("missed outdated login recorder", p.snapshot.RecorderUpdate)
+	}
+	if !p.snapshot.SleepProtectionEnabled {
+		t.Fatal("login recorder lost local protection")
+	}
+	if err := p.change("sleep", "off"); err != nil {
+		t.Fatal(err)
+	}
 	files, _ := filepath.Glob(filepath.Join(dir, "background", "*.service"))
 	if len(files) != 1 || !strings.HasPrefix(filepath.Base(files[0]), "yakker-gio-") {
 		t.Fatal(files)
@@ -171,13 +183,16 @@ echo $! > "$HOME/pid"
 		t.Fatal(err)
 	}
 	verify(current)
+	if p.snapshot.RecorderUpdate != "" {
+		t.Fatal("update notice survived successful refresh")
+	}
 	if err = p.manageService("update"); err != nil {
 		t.Fatal("repeat update", err)
 	}
 	if err = p.manageService("disable"); err != nil {
 		t.Fatal(err)
 	}
-	if err = p.reconnect(); err != nil || p.r.manager == nil || p.managed || len(p.snapshot.Schedules) != 1 {
+	if err = p.reconnect(); err != nil || p.r.manager == nil || p.managed || p.snapshot.SleepProtectionEnabled || len(p.snapshot.Schedules) != 1 {
 		t.Fatal("local handoff failed", err)
 	}
 }
@@ -200,5 +215,39 @@ func TestDesktopStorageFailureIsNotPlaybackOnly(t *testing.T) {
 	}
 	if data, err := os.ReadFile(library); err != nil || string(data) != "occupied" {
 		t.Fatal("existing file changed", err)
+	}
+}
+
+type serviceStatus struct{ recording.Reply }
+
+func (s serviceStatus) Request(recording.Request) (recording.Reply, error) { return s.Reply, nil }
+
+func TestRecorderUpdateAvailability(t *testing.T) {
+	digest, err := playerDigest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		digest, hold string
+		active       int
+		want         string
+	}{
+		{digest, "", 0, ""}, {"older", "", 1, "busy"}, {"older", "upcoming recording", 0, "busy"}, {"older", "", 0, "ready"},
+	} {
+		snap := &recording.Snapshot{ActiveCount: tc.active}
+		snap.Metadata.Writable = true
+		b := monitoredRecorder{serviceStatus{recording.Reply{ServiceDigest: tc.digest, Hold: tc.hold, Snapshot: snap}}}
+		r, err := b.Request(recording.Request{Action: "snapshot"})
+		if err != nil || r.Snapshot.RecorderUpdate != tc.want {
+			t.Fatal(tc, r.Snapshot.RecorderUpdate, err)
+		}
+		p := testPanel(t)
+		p.managed = true
+		p.snapshot = r.Snapshot
+		out := map[string]any{}
+		p.widgetLibraryState(out)
+		if out["backgroundRefresh"] != tc.want {
+			t.Fatal(out)
+		}
 	}
 }

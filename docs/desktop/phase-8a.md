@@ -1,6 +1,6 @@
 # Phase 8A · Yakker 1.11.3 and Desktop Beta 2
 
-**Decision — proceed to a corrective Beta 3. Hold RC1.** The main listening and recording workflows have equivalents. The highest risks are changes made through two clients, restoring the wrong metadata, and errors that leave the player or preferences in a misleading state. All seven new regression probes failed on the merged build. Those defects are open.
+**Decision — proceed to a corrective Beta 3. Hold RC1.** The main listening and recording workflows have equivalents. The highest risks are changes made through two clients, restoring the wrong metadata, and errors that leave the player or preferences in a misleading state. All seven new regression probes failed on the merged build. The [Phase 8B follow-up](phase-8b.md) fixes all seven on the development branch. The published Beta 2 still has these defects.
 
 | Review | What it covers |
 |---|---|

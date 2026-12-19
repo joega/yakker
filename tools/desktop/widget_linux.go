@@ -49,6 +49,7 @@ func (p *panel) widgetState(out map[string]any) {
 	out["stations"], out["favorites"] = stations, favorites
 	out["recordingNotifications"], out["recordingStartNotifications"] = !p.Quiet, p.AnnounceStarts
 	out["volume"], out["muted"], out["bufferMinutes"] = p.volume, p.muted, max(0, p.Buffer)
+	out["activeBufferMinutes"] = max(0, p.Buffer)
 	out["sleepRemaining"] = max(0, int(math.Ceil(time.Until(p.sleepUntil).Seconds())))
 	state := "stopped"
 	if h := p.head(); h.ID != "" {
@@ -59,16 +60,21 @@ func (p *panel) widgetState(out map[string]any) {
 	} else if p.active() {
 		end, pos, _ := p.stats()
 		size := p.available(end)
+		out["activeBufferMinutes"], out["bufferExpired"] = max(0, p.bufferMinutes), p.historyExpired()
 		out["position"], out["bufferStart"], out["bufferEnd"] = seconds(pos), seconds(end-size), seconds(end)
 		out["temporaryBuffer"], out["dvr"] = p.bufferMinutes < 0 && !p.liveOnly, !p.liveOnly && size > 0
 		if title := p.program.Load(); title != nil {
 			out["title"] = *title
 		}
+		reason := p.retryReason(end)
 		switch {
 		case p.paused:
 			state = "paused"
-		case p.retryFrame.Load() == end+1:
+		case reason != "":
 			state = "retrying"
+			if out["error"] == nil {
+				out["error"] = reason
+			}
 		case end == 0:
 			state = "connecting"
 		default:
@@ -104,6 +110,9 @@ func (p *panel) widgetAction(req, out map[string]any) error {
 			p.wakeOwner()
 		}
 	case "play", "pause":
+		if action == "play" && p.active() && !paused {
+			return p.retryStream()
+		}
 		if (action == "play" && (!p.active() || paused)) || (action == "pause" && p.active() && !paused) {
 			return p.toggle()
 		}
@@ -222,7 +231,7 @@ func (p *panel) widgetPreferences(action, id string, index int, req map[string]a
 	p.widgetRevision++
 	if action == "configure" {
 		p.nextBuffer = p.Buffer
-		if index != p.index || (old.Buffer != p.Buffer && p.active() && p.head().ID == "") {
+		if index != p.index {
 			if p.active() {
 				if err := p.tune(index); err != nil {
 					return err

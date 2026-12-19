@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 const libraryFilename = "library.json"
@@ -173,18 +174,21 @@ func (m *Manager) commitLibrary(s diskState) error {
 		return errIndexFull
 	}
 	_, library := splitLibrary(s)
-	if err := m.writeLibrary(library); err != nil {
-		var committed committedWriteError
-		if errors.As(err, &committed) {
-			m.state = s
-			m.restorePlan, m.metadata.Preview = nil, nil
-			m.notify()
-		}
+	err := m.writeLibrary(library)
+	var committed committedWriteError
+	if err != nil && !errors.As(err, &committed) {
 		return err
+	}
+	// Library writes do not advance the scheduler revision. Invalidate
+	// open clip editors on a rename or relink, including hidden path changes.
+	if !slices.Equal(s.Clips, m.state.Clips) {
+		m.clipVersion = ""
 	}
 	m.state = s
 	m.restorePlan, m.metadata.Preview = nil, nil
-	m.automaticMetadataLocked(true)
+	if err == nil {
+		m.automaticMetadataLocked(true)
+	}
 	m.notify()
-	return nil
+	return err
 }

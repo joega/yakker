@@ -14,6 +14,20 @@ work=$(mktemp -d "$config/omarchy/.yakker-install.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 exec 9>"$config/omarchy/.yakker-install.lock"
 flock -n 9 || { echo "Another widget installation is running" >&2; exit 1; }
+# The stable host uses this same lock. Never invalidate its rollback
+# receipt by replacing a managed slot with a direct install or rollback.
+state=${XDG_STATE_HOME:-}
+[[ $state = /* ]] || state=$HOME/.local/state
+receipt=$state/yakker/updates/desktop-beta.json
+if [[ $config -ef $HOME/.config && ( -e $receipt || -L $receipt ) ]]; then
+    if [[ ! -f $receipt || -L $receipt ]] || ! jq -es '
+        length == 1 and (.[0] | type == "object" and has("Active") and has("Pending")
+          and .Active == null and .Pending == null)
+    ' "$receipt" >/dev/null; then
+        echo "Cannot verify an unmanaged Desktop slot. Use the 1.11 widget to update or roll back before installing directly." >&2
+        exit 1
+    fi
+fi
 valid(){
     [[ -d $1 && ! -L $1 && -f $1/manifest.json && -f $1/BarWidget.qml ]] &&
     grep -Eq '"id"[[:space:]]*:[[:space:]]*"io\.github\.joega\.yakker-gio"' "$1/manifest.json"

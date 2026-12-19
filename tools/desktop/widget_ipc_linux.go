@@ -135,7 +135,14 @@ func serveWidget(p *panel) func() {
 			}()
 		}
 	}()
-	return func() { cancel(); listener.Close(); wg.Wait() }
+	return func() {
+		cancel()
+		listener.Close()
+		wg.Wait()
+		p.ui.Lock()
+		p.cancelWidgetPreview()
+		p.ui.Unlock()
+	}
 }
 func (p *panel) widgetStream(ctx context.Context, c net.Conn) {
 	ctx, cancel := context.WithCancel(ctx)

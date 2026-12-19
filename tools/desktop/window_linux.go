@@ -230,6 +230,9 @@ func (p *panel) hostEvent(event any) {
 func (p *panel) hostCommand(q guiRequest, _ uint32) error {
 	switch q.Op {
 	case "service":
+		if p.changing {
+			return errors.New("recorder handoff already in progress")
+		}
 		if len(q.Args) != 1 {
 			return errors.New("missing login recorder action")
 		}
