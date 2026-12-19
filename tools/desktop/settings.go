@@ -47,6 +47,9 @@ type preferences struct {
 
 func (p *panel) loadPreferences() error {
 	p.preferences = preferences{Favorites: map[string]bool{}, Buffer: 30, Minutes: 60}
+	// First launch has no file. Apply the same defaults to the session
+	// that we display in Settings before the first tune.
+	p.nextBuffer, p.recordMinutes = p.Buffer, p.Minutes
 	if p.playbackOnly() {
 		return nil
 	}

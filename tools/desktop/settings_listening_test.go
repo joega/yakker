@@ -30,6 +30,9 @@ func TestListeningRestart(t *testing.T) {
 		return p
 	}
 	p := open(first, second)
+	if p.nextBuffer != 30 || p.recordMinutes != 60 {
+		t.Fatal("fresh session defaults differ from Settings", p.nextBuffer, p.recordMinutes)
+	}
 	path := filepath.Join(p.dataDir, "desktop.json")
 	if err := p.flushListening(); err != nil {
 		t.Fatal(err)

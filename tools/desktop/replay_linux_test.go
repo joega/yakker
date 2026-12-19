@@ -21,7 +21,7 @@ func TestWidgetDeferredReplay(t *testing.T) {
 	must(p.loadPreferences())
 	audio, err := engine.New(1)
 	must(err)
-	p.p, p.halt, p.bufferMinutes = audio, audio.Close, 30
+	p.p, p.halt, p.bufferMinutes = audio, audio.Close, p.nextBuffer
 	must(p.toggle())
 	must(audio.Append(make([]int16, 4*sampleRate)))
 	state := func() map[string]any {
