@@ -86,10 +86,14 @@ def check(exe, station, clip_start, result):
             result["replay_s"] = round(state["position"] - first, 2)
             require(1.5 < result["replay_s"] < 3, "replay progress")
             require(state.get("clipSaved") and state.get("clipInLibrary"), "clip export")
-            send("live")
+            # Observe both the seek and subsequent movement of the stream edge.
+            seek = send("live")
+            result["seek_gap_s"] = round(seek["bufferEnd"] - seek["position"], 3)
+            require(0 <= result["seek_gap_s"] < 2, "go live position")
             time.sleep(.5)
             state = send("status")
-            result["live_gap_s"] = round(state["bufferEnd"]-state["position"], 2)
+            result["edge_advance_s"] = round(state["bufferEnd"] - seek["bufferEnd"], 3)
+            result["live_gap_s"] = round(state["bufferEnd"] - state["position"], 2)
             require(state["state"] == "playing" and 0 <= result["live_gap_s"] < 2, "return to live")
             frames = [int(line.split()[-1]) for line in (base / "frames").read_text().splitlines()
                       if line.startswith("frames ")]
