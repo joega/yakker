@@ -211,8 +211,18 @@ func (u *updater) installBeta(ctx context.Context, dest, old string, p betaPin, 
 	}
 	next := filepath.Join(slot, "widget")
 	if err = os.Rename(dir, next); err != nil {
+		_ = os.Remove(slot)
 		return err
 	}
+	// Until the exchange, this slot contains only our staged package.
+	swapped := false
+	defer func() {
+		if !swapped && betaMatches(next, p.Version, receipt.Tree) {
+			if os.Rename(next, dir) == nil {
+				_ = os.Remove(slot)
+			}
+		}
+	}()
 	state.Pending = receipt
 	if err = u.writeState(betaFile, state); err != nil {
 		return err
@@ -220,9 +230,12 @@ func (u *updater) installBeta(ctx context.Context, dest, old string, p betaPin, 
 	if err = swapBeta(next, dest, old != ""); err != nil {
 		return errors.New("Atomic install failed. Your previous widget is still in place.")
 	}
+	swapped = true
 	// The pending receipt is already durable if the process exits right here.
 	state.Active, state.Pending = receipt, nil
-	_ = u.writeState(betaFile, state)
+	if err := u.writeState(betaFile, state); err == nil && managed {
+		u.retainBetaBackup(slot, old, originalTree, receipt.Slot)
+	}
 	return nil
 }
 

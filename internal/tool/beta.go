@@ -197,13 +197,18 @@ func (u *updater) betaCommand(ctx context.Context, args []string, input io.Reade
 		if err := u.rollbackBeta(ctx, dest, state.Active); err != nil {
 			return err
 		}
-		version = state.Active.PreviousVersion
+		receipt := state.Active
+		version = receipt.PreviousVersion
 		state.Active = nil
 		state.Enabled = false
 		state.Checked = betaPin{}
 		state.NextCheck = 0
 		st.Message = "Desktop rolled back. Your 1.x widget and both libraries are unchanged."
-		return u.writeState(betaFile, state)
+		if err := u.writeState(betaFile, state); err != nil {
+			return err
+		}
+		u.retireBeta(dest, receipt)
+		return nil
 	}
 	if args[0] == "automatic" {
 		now := u.now()
