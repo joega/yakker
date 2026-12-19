@@ -73,6 +73,20 @@ func TestLiveKeyboardActions(t *testing.T) {
 	if p.status == "" {
 		t.Fatal("Ctrl release did not reset quick save")
 	}
+	send("S", key.Release)
+	p.status = ""
+	router.Queue(key.Event{Name: "S", State: key.Press, Modifiers: key.ModCtrl | key.ModShift})
+	frame()
+	if p.status == "" {
+		t.Fatal("Ctrl+Shift+S did not dispatch")
+	}
+	p.status = ""
+	router.Queue(key.Event{Name: key.NameCtrl, State: key.Release, Modifiers: key.ModShift})
+	frame()
+	send("S", key.Press)
+	if p.status == "" {
+		t.Fatal("releasing Ctrl before Shift left quick save latched")
+	}
 	p.rule = &scheduleForm{}
 	frame()
 	_, before, _ := p.stats()

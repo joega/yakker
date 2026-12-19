@@ -34,7 +34,7 @@ func (p *panel) liveShortcuts(g C) {
 			key.Filter{Name: "I"}, key.Filter{Name: "O"}, key.Filter{Name: key.NameEscape},
 			key.Filter{Name: "B", Required: key.ModCtrl},
 			key.Filter{Name: "J", Required: key.ModCtrl},
-			key.Filter{Name: key.NameCtrl, Optional: key.ModCtrl},
+			key.Filter{Name: key.NameCtrl, Optional: key.ModCtrl | key.ModShift},
 		)
 		if !ok {
 			return
