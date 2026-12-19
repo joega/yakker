@@ -65,7 +65,18 @@ case "$desktop" in
     sway)
         export XDG_CURRENT_DESKTOP=sway
         printf '%s\n' 'output * mode 1280x900' 'xwayland disable' 'for_window [title="Yakker.*"] floating enable' > "$work/sway.conf"
-        cmd=(env WLR_BACKENDS=headless WLR_RENDERER=pixman sway -c "$work/sway.conf");;
+        # Keep the historical software-rendered baseline unless a benchmark
+        # explicitly selects a render node. Never acquire the physical seat.
+        renderer=(WLR_RENDERER=pixman)
+        if [[ -n ${YAKKER_SWAY_RENDER_NODE:-} ]]; then
+            node=$YAKKER_SWAY_RENDER_NODE
+            if [[ ! $node =~ ^/dev/dri/renderD[0-9]+$ || ! -c $node || ! -w $node ]]; then
+                echo "Expected a writable DRM render node, got $node" >&2
+                exit 2
+            fi
+            renderer=(WLR_RENDERER=gles2 "WLR_RENDER_DRM_DEVICE=$node")
+        fi
+        cmd=(env WLR_BACKENDS=headless "${renderer[@]}" sway -c "$work/sway.conf");;
     *) echo "Expected gnome, plasma, mutter, kwin, hyprland or sway" >&2;exit 2;;
 esac
 "${cmd[@]}" >"$work/compositor.log" 2>&1 &
