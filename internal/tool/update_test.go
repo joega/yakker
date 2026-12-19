@@ -586,3 +586,21 @@ func TestUpdateHoldStopsBeforeReleaseRequestsAndDownloads(t *testing.T) {
 		t.Fatal("performed update work before hold cleared")
 	}
 }
+
+func TestUpdateDesktopLatestKeepsWidgetOnVerified1x(t *testing.T) {
+	f := newUpdateFixture(t)
+	f.routes[updateReleaseURL] = []byte(`{"tag_name":"v2.0.0"}`)
+	f.check(t) // A newer verified 1.x release is still offered.
+	f.pin.Tag = "v1.8.1"
+	f.routes[updatePinURL] = jsonBytes(t, f.pin)
+	s, err := f.u.check(context.Background(), true)
+	if err != nil || s.State != "current" || s.Pin != nil || s.Available != "" {
+		t.Fatal("Desktop Latest affected current widget", s, err)
+	}
+	f.pin.Tag = "v2.0.0"
+	f.routes[updatePinURL] = jsonBytes(t, f.pin)
+	s, err = f.u.check(context.Background(), true)
+	if err != nil || s.State != "failed" || s.Pin != nil || s.Available != "" {
+		t.Fatal("accepted non-widget pin", s, err)
+	}
+}

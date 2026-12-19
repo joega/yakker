@@ -227,7 +227,7 @@ func (u *updater) installBeta(ctx context.Context, dest, old string, p betaPin, 
 }
 
 func (u *updater) rollbackBeta(ctx context.Context, dest string, r *betaReceipt) error {
-	if !betaSlot.MatchString(r.Slot) || betaNumber(r.Version) == 0 {
+	if !betaSlot.MatchString(r.Slot) || desktopRank(r.Version) == 0 {
 		return errors.New("Invalid Desktop rollback receipt.")
 	}
 	parent := filepath.Dir(filepath.Dir(dest))

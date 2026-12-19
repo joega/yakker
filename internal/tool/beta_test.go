@@ -119,7 +119,7 @@ func TestBetaOptIn(t *testing.T) {
 	}
 }
 func TestBetaInvalidPins(t *testing.T) {
-	for _, v := range []string{"2.0.0", "2.0.0-beta.0", "2.0.0-beta.1", "2.0.0-beta.02", "2.0.0-beta.2/../a", "v2.0.0-beta.3", "2.0.0-beta.2?url=x"} {
+	for _, v := range []string{"2.0.00", "2.0.01", "2.0.1-beta.5", "2.1.0", "2.0.0-rc.0", "2.0.0-rc.01", "2.0.0-rc.10000000", "2.0.0-rc.1+build", "2.0.0-beta.0", "2.0.0-beta.1", "2.0.0-beta.02", "2.0.0-beta.2/../a", "v2.0.0-beta.3", "2.0.0-beta.2?url=x"} {
 		h := betaTest(t)
 		h.pin.Version = v
 		h.run(t, true, "enable")
@@ -294,14 +294,19 @@ func TestBetaUpgradeReturnsToStable(t *testing.T) {
 	if err := h.u.writeState(welcomeFile, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, next := range []string{"2.0.0-beta.3", "2.0.0-beta.4"} {
+	for _, next := range []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0-rc.10", "2.0.0", "2.0.1", "2.0.10"} {
 		previous := h.pin.Version
 		h.image = bytes.ReplaceAll(h.image, []byte(previous), []byte(next))
 		h.pin.Version = next
+		h.pin.Image.Size = int64(len(h.image))
 		h.pin.Image.SHA256 = fmt.Sprintf("%x", sha256.Sum256(h.image))
 		if s := h.run(t, true, "check"); s.Version != next || s.Installed != previous || !s.InBar {
 			t.Fatal(s)
 		}
+		h.pin.Version = previous
+		h.run(t, false, "check")
+		h.run(t, false, "install", next)
+		h.pin.Version = next
 		h.run(t, false, "install", previous)
 		h.desktop.holdError = true
 		if s := h.run(t, false, "install", next); !s.InBar || s.Installed != previous {

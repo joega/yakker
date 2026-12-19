@@ -63,7 +63,7 @@ func compareVersions(a, b string) (int, error) {
 	return 0, nil
 }
 func (p ReleasePin) validate() error {
-	if p.SchemaVersion != 1 || !strings.HasPrefix(p.Tag, "v") || !commitPattern.MatchString(p.SourceCommit) {
+	if p.SchemaVersion != 1 || !strings.HasPrefix(p.Tag, "v1.") || !commitPattern.MatchString(p.SourceCommit) {
 		return errors.New("invalid release pin")
 	}
 	if _, err := compareVersions(p.Tag, p.Tag); err != nil {
@@ -157,6 +157,11 @@ func (s updateSource) published(ctx context.Context, installed string) (ReleaseP
 	cmp, err := compareVersions(pin.Tag, release.Tag)
 	if err != nil || cmp > 0 {
 		return pin, "", errors.New("release publication is not consistent yet")
+	}
+	// A Desktop release can become GitHub Latest. Only a later 1.x tag
+	// should put the widget into the waiting-for-publication state.
+	if !strings.HasPrefix(release.Tag, "v1.") {
+		return pin, pin.Tag, nil
 	}
 	return pin, release.Tag, nil
 }
