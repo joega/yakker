@@ -24,11 +24,14 @@ func waveformPixels(size int) *image.NRGBA {
 	if err != nil {
 		return nil
 	}
+	if img, ok := src.(*image.NRGBA); ok && img.Rect == image.Rect(0, 0, size, size) {
+		return img
+	}
 	dst := image.NewNRGBA(image.Rect(0, 0, size, size))
 	if src.Bounds() == dst.Bounds() {
 		draw.Draw(dst, dst.Bounds(), src, image.Point{}, draw.Src)
 	} else {
-		draw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
 	}
 	return dst
 }
