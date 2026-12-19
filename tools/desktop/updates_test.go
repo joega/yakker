@@ -1,0 +1,113 @@
+//go:build gio
+
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestDesktopChannels(t *testing.T) {
+	versions := []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0", "2.0.1", "2.1.0-beta.1", "2.1.0", "3.0.0"}
+	for i, v := range versions {
+		for j, old := range versions {
+			for _, preview := range []bool{false, true} {
+				if newerRelease(v, old, preview) != (i > j && (preview || !strings.Contains(v, "-"))) {
+					t.Fatalf("%s vs %s preview=%t", v, old, preview)
+				}
+			}
+		}
+	}
+	for _, v := range []string{"v2.0.0", "2.0.1-rc.0", "2.0.1-beta.01", "2.00.1", "2.0.1+dev", "2.0.1/../../", "2.0.1000000000"} {
+		if _, ok := versionKey(v); ok {
+			t.Error(v)
+		}
+	}
+}
+func TestDesktopFeed(t *testing.T) {
+	for _, tc := range []struct {
+		preview    bool
+		body, want string
+	}{
+		{true, `{"schemaVersion":1,"version":"2.0.0-rc.3","linuxAMD64":{}}`, "2.0.0-rc.3"},
+		{false, `{"schemaVersion":1,"version":"2.0.0"}`, "2.0.0"},
+		{false, `{"schemaVersion":1,"version":""}`, ""},
+		{false, `{"schemaVersion":1,"version":"2.0.0-beta.8"}`, "error"},
+		{true, `{"schemaVersion":1,"version":"1.11.4"}`, "error"},
+		{true, `{"schemaVersion":2,"version":"2.0.0"}`, "error"},
+		{true, `{"schemaVersion":1,"version":"2.0.0"}` + strings.Repeat(" ", 4096), "error"},
+		{true, "redirect", "error"}, {false, "404", "error"}, {true, "{}", "error"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path := "/desktop-stable.json"
+			if tc.preview {
+				path = "/desktop-lock.json"
+			}
+			if r.URL.String() != path {
+				t.Errorf("unexpected URL %v", r.URL)
+			}
+			switch tc.body {
+			case "redirect":
+				http.Redirect(w, r, "/wrong", 302)
+			case "404":
+				http.NotFound(w, r)
+			default:
+				w.Write([]byte(tc.body))
+			}
+		}))
+		got, err := fetchRelease(context.Background(), srv.URL+"/", tc.preview)
+		srv.Close()
+		if err != nil {
+			got = "error"
+		}
+		if got != tc.want {
+			t.Fatalf("got %q want %q", got, tc.want)
+		}
+	}
+}
+func TestDesktopUpdatePolicy(t *testing.T) {
+	dir := t.TempDir()
+	var r releaseChecks
+	r.load(dir, "Yakker")
+	now := time.Now()
+	if r.due(now) || r.path == "" {
+		t.Fatal(r)
+	}
+	if !r.save(updatePrefs{Daily: true, Attempt: now, Available: "999.0.0"}) {
+		t.Fatal(r)
+	}
+	var again releaseChecks
+	again.load(dir, "Yakker")
+	if again.due(now.Add(23*time.Hour)) || !again.due(now.Add(24*time.Hour)) || !again.alert() {
+		t.Fatal(again)
+	}
+	again.Dismissed = again.Available
+	if again.alert() {
+		t.Fatal("dismissal ignored")
+	}
+	again.Available = "999.0.1"
+	if !again.alert() {
+		t.Fatal("missed subsequent release")
+	}
+	if runtime.GOOS == "linux" {
+		var managed releaseChecks
+		managed.load(dir, "/plugin/yakker-controller")
+		if !managed.managed || managed.due(now.Add(25*time.Hour)) {
+			t.Fatal(managed)
+		}
+	}
+	if err := os.WriteFile(r.path, []byte("null"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var broken releaseChecks
+	broken.load(dir, "Yakker")
+	if broken.path != "" || broken.message == "" {
+		t.Fatal("corrupt preferences accepted")
+	}
+}

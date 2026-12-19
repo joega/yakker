@@ -39,6 +39,7 @@ func (p *panel) post(fn func()) {
 var startWidget = func(*panel) func() { return func() {} }
 
 type panel struct {
+	releases                    releaseChecks
 	glow                        paint.ImageOp
 	glowColor                   ink
 	skyline                     cityCache
@@ -233,6 +234,7 @@ func (p *panel) expand() {
 	p.resize()
 }
 func (p *panel) frame(g C) {
+	p.updateTick(g.Now)
 	for {
 		ev, ok := g.Event(key.Filter{Name: "F", Required: key.ModCtrl}, key.Filter{Name: "C", Required: key.ModCtrl | key.ModShift}, key.Filter{Name: "P", Required: key.ModCtrl}, key.Filter{Name: "E", Required: key.ModCtrl}, key.Filter{Name: "M", Required: key.ModCtrl})
 		if !ok {

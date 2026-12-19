@@ -17,6 +17,9 @@ func (p *panel) masthead(g C) {
 	}
 	p.label(g, 66, 6, 86, 42, 22, p.fg, true, "Yakker")
 	p.indicators(g, 148, 10)
+	if p.releases.alert() && p.settings == nil && p.rule == nil && p.cut == nil && p.recordDetail == "" {
+		p.chip(g, "updateAlert", "Update available", 280, 10, 158, true, p.showUpdates)
+	}
 	if p.active() {
 		p.symbol(g, "stop", "Stop playback", w-207, 9, 36, 19, p.sub, icons.AVStop, p.stopAudio)
 	}
