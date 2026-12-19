@@ -46,12 +46,10 @@ func (p *panel) openCapture() {
 	p.status = ""
 }
 
-var errCaptureMinutes = errors.New("enter a duration from 1 to 720 whole minutes")
-
 func (f *scheduleForm) durationMinutes() (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(f.minutes.Text()))
 	if err != nil || n < 1 || n > 720 {
-		return 0, errCaptureMinutes
+		return 0, errors.New("enter a duration from 1 to 720 whole minutes")
 	}
 	return n, nil
 }
@@ -158,9 +156,13 @@ func (p *panel) captureEditor(g C) {
 	message := p.status
 	if err != nil {
 		message = err.Error()
-	} else if message == errCaptureMinutes.Error() {
-		p.status, message = "", ""
 	}
 	p.label(g, 26, 412, w-52, 26, 13, p.red, false, message)
-	p.captureAction(g, "startCapture", "Start recording", 26, 456, 166, icons.AVFiberManualRecord, func() { p.check(p.startCapture()) })
+	p.captureAction(g, "startCapture", "Start recording", 26, 456, 166, icons.AVFiberManualRecord, func() {
+		// Duration errors are shown inline as the draft changes. Do not
+		// persist one as a backend error once the user fixes the field.
+		if _, err := f.durationMinutes(); err == nil {
+			p.check(p.startCapture())
+		}
+	})
 }

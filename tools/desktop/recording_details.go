@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/joega/yakker/internal/recording"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 func localStamp(raw string) string {
@@ -67,43 +68,89 @@ func (p *panel) recordingDetails(g C) {
 		return
 	}
 	r := parts[at]
-	p.listArt(g, r.StationID, 26, 65, 48)
-	p.label(g, 88, 60, w-114, 30, 17, p.fg, true, r.Label)
-	p.label(g, 88, 89, w-114, 24, 14, p.sub, false, r.StationName+"   ·   "+r.Status)
+	state := r.Status
+	for _, item := range recordingStatuses[1:] {
+		if r.Status == item.value {
+			state = item.label
+			break
+		}
+	}
+	title := cmp.Or(r.Label, r.StationName)
+	subtitle := state
+	if title != r.StationName && r.StationName != "" {
+		subtitle += "   ·   " + r.StationName
+	}
+	p.captureStation(g, 64, 68, r.StationID, title, subtitle)
+	y := 148
 	if len(parts) > 1 {
 		info := fmt.Sprintf("Part %d of %d", at+1, len(parts))
 		if gap := captureGap(parts, at); gap != "" {
 			info += "   ·   " + gap + " before this part"
 		}
-		p.label(g, 26, 127, w-248, 34, 14, p.accent, true, info)
+		p.label(g, 26, 141, w-248, 34, 14, p.accent, true, info)
 		move := func(i int) { p.recordDetail, p.confirm, p.status = parts[i].ID, "", "" }
 		if at > 0 {
-			p.chip(g, "prevPart", "Previous", w-212, 127, 90, false, func() { move(at - 1) })
+			p.chip(g, "prevPart", "Previous", w-212, 141, 90, false, func() { move(at - 1) })
 		}
 		if at+1 < len(parts) {
-			p.chip(g, "nextPart", "Next", w-116, 127, 90, false, func() { move(at + 1) })
+			p.chip(g, "nextPart", "Next", w-116, 141, 90, false, func() { move(at + 1) })
 		}
+		y += 40
 	}
 	actual := recordingWindow(r.StartedAt, r.EndedAt)
 	if r.Status == "recording" {
 		actual = localStamp(r.StartedAt) + "  –  in progress"
 	}
+	box(g, 26, y, w-52, 118, 11, p.surface)
 	for i, field := range [][2]string{
 		{"Planned show", recordingWindow(r.PlannedStart, r.PlannedEnd)},
 		{"With padding", recordingWindow(cmp.Or(r.CaptureStart, r.PlannedStart), cmp.Or(r.CaptureEnd, r.PlannedEnd))},
 		{"Actual capture", actual},
-		{"Audio", fmt.Sprintf("%s   ·   %.2f MiB   ·   %d bookmarks", clock(frames(r.DurationSeconds)), float64(r.Bytes)/(1<<20), len(r.Bookmarks))},
-		{"Last position", clock(frames(r.ResumePosition))},
 	} {
-		y := 174 + 34*i
-		p.label(g, 26, y, 120, 28, 13, p.sub, false, field[0])
-		p.label(g, 146, y, w-172, 28, 14, p.fg, false, field[1])
+		top := y + 8 + 34*i
+		if i > 0 {
+			box(g, 40, top, w-80, 1, 0, p.line)
+		}
+		p.label(g, 40, top, 116, 34, 13, p.sub, false, field[0])
+		p.label(g, 156, top, w-196, 34, 14, p.fg, i == 2, field[1])
 	}
-	p.label(g, 26, 348, w-52, 26, 14, p.accent, true, r.Reason)
-	p.label(g, 26, 377, w-52, 26, 13, p.sub, false, r.Filename)
-	p.label(g, 26, 412, w-52, 26, 13, p.red, false, p.status)
+	y += 130
+	bookmarks := fmt.Sprintf("%d bookmarks", len(r.Bookmarks))
+	if len(r.Bookmarks) == 1 {
+		bookmarks = "1 bookmark"
+	}
+	duration := clock(frames(r.DurationSeconds))
 	if r.Status == "recording" {
-		p.chip(g, "stopCapture", "Stop recording", 26, 455, 148, true, func() { p.check(p.change("stop", r.ID)) })
+		if started, err := time.Parse(time.RFC3339Nano, r.StartedAt); err == nil {
+			duration = clock(frames(max(0, time.Since(started).Seconds()))) + " elapsed"
+		}
+		box(g, 26, y+9, 8, 8, 4, p.red)
+	}
+	p.label(g, 40, y, w-80, 26, 14, p.fg, true, fmt.Sprintf("%s   ·   %.2f MiB   ·   %s", duration, float64(r.Bytes)/(1<<20), bookmarks))
+	if r.Playable && r.DurationSeconds > 0 {
+		pos := min(r.DurationSeconds, max(0, r.ResumePosition))
+		p.label(g, 40, y+28, 178, 26, 13, p.sub, false, "Last position   "+clock(frames(pos)))
+		track := w - 266
+		box(g, 226, y+39, track, 4, 2, p.line)
+		if pos > 0 {
+			box(g, 226, y+39, max(3, int(float64(track)*pos/r.DurationSeconds)), 4, 2, p.accent)
+		}
+		y += 28
+	}
+	y += 32
+	if r.Filename != "" {
+		p.label(g, 40, y, w-80, 24, 13, p.sub, false, r.Filename)
+		y += 25
+	}
+	if r.Reason != "" {
+		p.label(g, 40, y, w-80, 24, 14, p.accent, true, r.Reason)
+		y += 25
+	}
+	p.label(g, 26, y, w-52, 24, 13, p.red, false, p.status)
+	// Keep the action row stable as a background recording finishes.
+	y = 465
+	if r.Status == "recording" {
+		p.captureAction(g, "stopCapture", "Stop recording", 26, y, 166, icons.AVStop, func() { p.check(p.change("stop", r.ID)) })
 		return
 	}
 	if r.Playable {
@@ -117,10 +164,10 @@ func (p *panel) recordingDetails(g C) {
 		if r.ResumePosition > 0 {
 			caption = "Resume"
 		}
-		p.chip(g, "playCapture", caption, 26, 455, 94, true, func() { play(p.play(r.ID)) })
-		p.chip(g, "restartCapture", "Restart", 128, 455, 94, false, func() { play(p.restartSaved(r.ID, false)) })
+		p.captureAction(g, "playCapture", caption, 26, y, 112, icons.AVPlayArrow, func() { play(p.play(r.ID)) })
+		p.chip(g, "restartCapture", "Restart", 146, y+2, 94, false, func() { play(p.restartSaved(r.ID, false)) })
 		if nativeFiles {
-			p.chip(g, "showCapture", "Show", 230, 455, 80, false, func() {
+			p.chip(g, "showCapture", "Show", 248, y+2, 80, false, func() {
 				path, err := p.l.path(r.ID, false)
 				if err != nil {
 					p.check(err)
@@ -138,9 +185,9 @@ func (p *panel) recordingDetails(g C) {
 			}
 			back()
 		})
-		p.chip(g, "deleteCapture", del.label, w-136, 455, 110, false, del.run)
+		p.chip(g, "deleteCapture", del.label, w-136, y+2, 110, false, del.run)
 		if p.confirm == r.ID {
-			p.label(g, 26, 500, w-52, 28, 13, p.red, false, "Deletes this audio file permanently, including for any 1.11 library sharing it.")
+			p.label(g, 26, y+46, w-52, 28, 13, p.red, false, "Deletes this audio file permanently, including for any 1.11 library sharing it.")
 		}
 	}
 }
