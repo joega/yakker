@@ -1,8 +1,8 @@
 # Phase 8C · Desktop usability and parity
 
-This is development work for Beta 3. The public Desktop download is still Beta 2. The original Omarchy widget remains on 1.11.3.
+These changes ship in [Beta 3](beta-3.md). The original Omarchy widget remains on 1.11.3.
 
-See the [player guide](../../tools/desktop/README.md#changes-since-the-published-beta-2) for controls, the [Phase 8A audit](phase-8a.md) for the starting point and [Phase 8B](phase-8b.md) for the seven correctness fixes.
+See the [player guide](../../tools/desktop/README.md#new-in-beta-3) for controls, the [Phase 8A audit](phase-8a.md) for the starting point and [Phase 8B](phase-8b.md) for the seven correctness fixes.
 
 ## Listening
 

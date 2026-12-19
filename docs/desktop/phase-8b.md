@@ -1,6 +1,6 @@
 # Phase 8B · Desktop regression fixes
 
-All seven [Phase 8A probes](../../tools/desktop/audit/) failed on the merged Beta 2 baseline at `15c235d`. All seven pass on the Phase 8B branch with the original fixtures unchanged. These fixes are pending release. The published Beta 2 downloads still contain the audited behavior.
+All seven [Phase 8A probes](../../tools/desktop/audit/) failed on the merged Beta 2 baseline at `15c235d`. All seven pass on the Phase 8B branch with the original fixtures unchanged. These fixes ship in [Beta 3](beta-3.md). The published Beta 2 downloads still contain the audited behavior.
 
 ## Changes and regression coverage
 
