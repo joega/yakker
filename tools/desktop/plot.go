@@ -135,7 +135,7 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 	}
 	peaks := w.bins[:n]
 	clear(peaks)
-	var available, behind int64
+	var available, behind, edge int64
 	if h.ID != "" {
 		select {
 		case w.peaks = <-w.result:
@@ -146,7 +146,7 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 		available = h.Length
 	} else if p.active() {
 		end, pos, _ := p.stats()
-		available, behind = p.available(end), max(0, end-pos)
+		edge, available, behind = end, p.available(end), max(0, end-pos)
 		if !p.liveOnly {
 			if p.remote != nil {
 				waveBins(peaks, p.state.Peaks)
@@ -167,7 +167,7 @@ func (p *panel) plot(g C, v view, h engine.Playhead) {
 		hh -= 27
 	}
 	at(g, 0, 0, width(g), hh, func(g C) {
-		p.waveStrip(g, v, h, peaks, available, behind)
+		p.waveStrip(g, v, h, peaks, available, behind, edge)
 	})
 	if captions {
 		p.waveCaption(g, v, h, hh, available, behind)
@@ -192,7 +192,7 @@ func waveBins(dst, src []uint16) {
 	}
 }
 
-func (p *panel) waveStrip(g C, v view, h engine.Playhead, peaks []uint16, available, behind int64) {
+func (p *panel) waveStrip(g C, v view, h engine.Playhead, peaks []uint16, available, behind, edge int64) {
 	w, hh := width(g), height(g)
 	seekable := available > 0
 	if seekable {
@@ -250,16 +250,20 @@ func (p *panel) waveStrip(g C, v view, h engine.Playhead, peaks []uint16, availa
 	if !seekable {
 		return
 	}
-	if h.ID != "" && !p.l.clip && p.snapshot != nil {
+	if h.ID == "" {
+		for _, m := range p.liveMarks() {
+			if m.Frame >= edge-available && m.Frame <= edge {
+				x := int((m.Frame - (edge - available)) * int64(w) / available)
+				p.icon(g, max(0, min(w-14, x-7)), 0, 14, p.bookmarkColor(), icons.ActionBookmark)
+			}
+		}
+	} else if !p.l.clip && p.snapshot != nil {
 		for i := range p.snapshot.Recordings {
 			r := &p.snapshot.Recordings[i]
 			if r.ID != h.ID {
 				continue
 			}
-			c := hex("#f3c66b")
-			if on(p.bg).R < 100 {
-				c = hex("#8e5100")
-			}
+			c := p.bookmarkColor()
 			for _, m := range r.Bookmarks {
 				x := int(float64(w) * m.Position / seconds(h.Length))
 				p.icon(g, max(0, min(w-14, x-7)), 0, 14, c, icons.ActionBookmark)
@@ -277,7 +281,7 @@ func (p *panel) waveStrip(g C, v view, h engine.Playhead, peaks []uint16, availa
 			x = min(w-1, int(float32(w)*f))
 			box(g, x, top, 1, hh-top, 0, p.sub)
 		}
-		if preview || (top > 2 && h.ID == "" && behind > sampleRate && p.status == "" && !v.reconnecting) {
+		if preview || (h.ID == "" && behind > sampleRate && p.status == "" && !v.reconnecting) {
 			value := timelineTime(available, f, h.ID == "", preview)
 			p.waveTip(g, x, value)
 		}
@@ -287,6 +291,13 @@ func (p *panel) waveStrip(g C, v view, h engine.Playhead, peaks []uint16, availa
 	if g.Focused(&p.timeline) {
 		widget.Border{Width: 2, Color: p.accent, CornerRadius: 4}.Layout(g, func(g C) D { return D{Size: g.Constraints.Max} })
 	}
+}
+
+func (p *panel) bookmarkColor() ink {
+	if on(p.bg).R < 100 {
+		return hex("#8e5100")
+	}
+	return hex("#f3c66b")
 }
 
 func (w *savedWave) pointer(g C) {
@@ -341,16 +352,12 @@ func (p *panel) waveCaption(g C, v view, h engine.Playhead, y int, available, be
 	box(g, 0, y, w, 1, 0, p.line)
 	label := v.detail
 	active := p.active() && h.ID == "" && v.play == "Pause" && (p.liveOnly && v.played > 0 || available > 0 && behind <= sampleRate)
-	if h.ID == "" && !v.reconnecting && p.status == "" {
-		if p.historyExpired() {
+	if h.ID == "" && !v.reconnecting && available > 0 && w >= 410 {
+		if p.historyExpired() && p.status == "" {
 			label = "Earlier audio expired · At oldest available audio"
-		} else if available > 0 {
+		} else {
 			label = "−" + clock(available)
-			if y < 70 && behind > sampleRate {
-				// Compact mode keeps the entire waveform clear.
-				left := min(w-180, max(73, int(float32(w)*p.timeline.Value)-43))
-				p.label(g, left, y+1, 96, 26, 13, p.fg, false, timelineTime(available, p.timeline.Value, true, false))
-			}
+			p.liveControls(g, y+1)
 		}
 	}
 	p.label(g, 0, y+1, w-94, 26, 13, p.sub, false, label)

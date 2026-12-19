@@ -181,6 +181,18 @@ func (p *panel) bookmarks(g C, y int) {
 		y += 46
 	}
 	var rows []entry
+	if h.ID == "" && p.active() && !p.liveOnly {
+		end, _, _ := p.stats()
+		marks := p.liveMarks()
+		for i := len(marks) - 1; i >= 0; i-- {
+			m := marks[i]
+			id := fmt.Sprintf("liveMark%d:", m.ID)
+			rows = append(rows, entry{id: id, title: "Live · " + p.r.current.Name, detail: clock(max(0, end-m.Frame)) + " behind · Expires with rewind", station: p.r.current.ID, actions: []option{
+				{"Jump", func() { p.runLiveAction("jumpLive", m.ID) }},
+				{"Remove", func() { p.runLiveAction("removeLive", m.ID) }},
+			}})
+		}
+	}
 	for _, r := range p.snapshot.Recordings {
 		for _, m := range r.Bookmarks {
 			rows = append(rows, entry{id: m.ID, title: m.Name, detail: clock(frames(m.Position)) + "   ·   " + r.Label, station: r.StationID, actions: []option{
@@ -189,7 +201,11 @@ func (p *panel) bookmarks(g C, y int) {
 			}})
 		}
 	}
-	p.rows(g, y, rows, "Play a recording to save your first bookmark.")
+	empty := "Play a recording to save your first bookmark."
+	if h.ID == "" && p.active() && !p.liveOnly {
+		empty = "Press Ctrl+B to bookmark live audio while it stays in rewind."
+	}
+	p.rows(g, y, rows, empty)
 }
 func (p *panel) libraryAction(args ...string) error {
 	_, err := p.l.command(args)
