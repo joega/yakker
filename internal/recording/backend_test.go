@@ -179,3 +179,82 @@ func TestBufferedStorageLimits(t *testing.T) {
 		}
 	}
 }
+
+// Reopen copies of both on-disk indexes taken before the encoder finishes.
+// The recovered file covers only the first three seconds of the prefix.
+func TestRewindBookmarksSurviveOwnerCrash(t *testing.T) {
+	cfg := Config{Backend: &testBackend{}, DataDir: t.TempDir(), DefaultFolder: t.TempDir(), PollInterval: time.Hour}
+	m, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	st := rule("test")
+	input := &BufferedCapture{Frames: 5 * 48000, Source: &wireInput{}, Bookmarks: []Bookmark{{Name: "Outside", Position: 4}, {Name: "Inside", Position: 1}}}
+	if err = m.StartBuffered(Request{Schedule: &st, Minutes: 2, Revision: m.Snapshot().Revision}, input); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Snapshot().Recordings[0].Bookmarks) != 0 {
+		t.Fatal("unconfirmed marks exposed before finalization")
+	}
+	// An unrelated library write must not erase the in-progress annotations.
+	path := filepath.Join(cfg.DefaultFolder, "clip.opus")
+	if err = os.WriteFile(path, []byte("audio"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = m.AddClip(Clip{Title: "Other", Path: path, DurationSeconds: 1}); err != nil {
+		t.Fatal(err)
+	}
+	cfg.DataDir = t.TempDir()
+	for _, name := range []string{"recordings.json", libraryFilename} {
+		data, e := os.ReadFile(m.libraryPath(name))
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = replaceIndexFile(filepath.Join(cfg.DataDir, name), data); e != nil {
+			t.Fatal(e)
+		}
+	}
+	for range 2 {
+		recovered, e := Open(cfg)
+		if e != nil {
+			t.Fatal(e)
+		}
+		snap := recovered.Snapshot()
+		if e = recovered.Close(); e != nil {
+			t.Fatal(e)
+		}
+		if len(snap.Clips) != 1 || len(snap.Recordings) != 1 || !snap.Recordings[0].Playable {
+			t.Fatal(snap)
+		}
+		marks := snap.Recordings[0].Bookmarks
+		if len(marks) != 1 || marks[0].Name != "Inside" || marks[0].Position != 1 {
+			t.Fatalf("unexpected recovered bookmarks: %+v", marks)
+		}
+	}
+}
+
+func TestRewindBookmarkWriteFailureDoesNotStartCapture(t *testing.T) {
+	m, err := Open(Config{Backend: &testBackend{}, DataDir: t.TempDir(), DefaultFolder: t.TempDir(), PollInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	// A directory at the library path prevents atomic replacement even
+	// when the tests are running as a privileged user.
+	if err = os.Mkdir(m.libraryPath(libraryFilename), 0700); err != nil {
+		t.Fatal(err)
+	}
+	st := rule("test")
+	q := Request{Schedule: &st, Minutes: 1, Revision: m.Snapshot().Revision}
+	input := &BufferedCapture{Frames: 48000, Source: &wireInput{}, Bookmarks: []Bookmark{{Name: "Start"}}}
+	if err = m.StartBuffered(q, input); err == nil {
+		t.Fatal("recording accepted without durable bookmarks")
+	}
+	if s := m.Snapshot(); s.Revision != q.Revision || s.ActiveCount != 0 || len(s.Recordings) != 0 {
+		t.Fatal("failed start changed recorder state", s)
+	}
+	if err = m.StartNow(q.Revision, st, time.Minute); err != nil {
+		t.Fatal("unrelated recording blocked", err)
+	}
+}

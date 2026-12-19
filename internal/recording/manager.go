@@ -33,7 +33,6 @@ type CaptureBackend interface {
 type activeJob struct {
 	capture   captureJob
 	discard   func()
-	bookmarks []Bookmark
 	reason    string
 	resume    bool
 	stopping  bool
@@ -936,8 +935,19 @@ func (m *Manager) startWithAudioLocked(rule Schedule, o occurrence, now time.Tim
 			}
 		}
 	}
+	if input != nil && len(input.Bookmarks) > 0 {
+		s.Version = libraryIndexVersion
+		r.pendingMarks = input.Bookmarks
+	}
 	s.Recordings = append(s.Recordings, r)
 	s.Seen[o.Key] = true
+	// Stage annotations before creating the audio. If the scheduler write
+	// fails, the unused ID is ignored and dropped on the next library write.
+	if len(r.pendingMarks) > 0 {
+		if err := m.saveAnnotations(s); err != nil {
+			return err
+		}
+	}
 	if err := m.commit(s); err != nil {
 		return err
 	}
@@ -960,7 +970,6 @@ func (m *Manager) startWithAudioLocked(rule Schedule, o occurrence, now time.Tim
 	}
 	m.jobs[r.ID] = &activeJob{capture: job}
 	if input != nil {
-		m.jobs[r.ID].bookmarks = input.Bookmarks
 		m.jobs[r.ID].discard = input.Source.Close
 	}
 	m.readinessAt = time.Time{}
@@ -1073,24 +1082,7 @@ func (m *Manager) finishLocked(id string, job *activeJob, result CaptureResult) 
 			r.Reason = "recording produced no recoverable audio"
 		}
 	}
-	// Bookmarks live in a separate index. Write them first so a normal
-	// scheduler commit cannot report success while leaving them only in RAM.
-	// On recovery, loadLibrary filters offsets against the actual duration.
-	if len(job.bookmarks) > 0 && (r.Status == "complete" || r.Status == "partial") {
-		for _, mark := range job.bookmarks {
-			if mark.Position <= r.DurationSeconds {
-				r.Bookmarks = append(r.Bookmarks, mark)
-			}
-		}
-		if len(r.Bookmarks) > 0 {
-			s.Version = libraryIndexVersion
-			_, library := splitLibrary(s)
-			if m.libraryError != "" || len(mustMetadataJSON(s)) > maxIndexBytes || m.writeLibrary(library) != nil {
-				r.Bookmarks = nil
-				r.Reason = strings.TrimPrefix(r.Reason+"; could not save live bookmarks", "; ")
-			}
-		}
-	}
+	r.finishMarks()
 	// Retain the active runtime until the durable transition succeeds. Its Done
 	// result is cached by replacing the completed capture below on write failure.
 	if err := m.commit(s); err != nil {
@@ -1114,6 +1106,15 @@ func resultChannel(r CaptureResult) chan CaptureResult {
 }
 func (c *finishedCapture) Done() <-chan CaptureResult { return c.done }
 func (c *finishedCapture) Stop()                      {}
+
+// The saved audio may be shorter than the requested history, particularly
+// after an abrupt exit. The same filter runs when reopening the library.
+func (r *entry) finishMarks() {
+	if len(r.pendingMarks) > 0 && r.DurationSeconds > 0 && (r.Status == "complete" || r.Status == "partial") {
+		r.Bookmarks = mergeBookmarks(nil, r.pendingMarks, r.DurationSeconds)
+	}
+	r.pendingMarks = nil
+}
 
 func (m *Manager) recoverLocked() {
 	s := m.state.clone()
@@ -1168,6 +1169,7 @@ func (m *Manager) recoverLocked() {
 				r.Status = "error"
 				r.Reason = "interrupted output could not be validated"
 			}
+			r.finishMarks()
 			if filepath.Ext(path) == ".opus" {
 				r.Filename = r.ID + ".opus"
 			}

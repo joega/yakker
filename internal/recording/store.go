@@ -15,12 +15,15 @@ import (
 
 type entry struct {
 	Recording
-	StreamURL   string `json:"streamUrl,omitempty"`
-	Occurrence  string `json:"occurrence"`
-	Resume      bool   `json:"resume,omitempty"`
-	Deleting    bool   `json:"deleting,omitempty"`
-	Failures    int    `json:"failures,omitempty"`
-	ResumeAfter string `json:"resumeAfter,omitempty"`
+	// Immutable until the encoder reports a duration. Only library.json
+	// carries these, keeping the scheduler index compatible with 2.0.
+	pendingMarks []Bookmark
+	StreamURL    string `json:"streamUrl,omitempty"`
+	Occurrence   string `json:"occurrence"`
+	Resume       bool   `json:"resume,omitempty"`
+	Deleting     bool   `json:"deleting,omitempty"`
+	Failures     int    `json:"failures,omitempty"`
+	ResumeAfter  string `json:"resumeAfter,omitempty"`
 }
 
 type diskState struct {
