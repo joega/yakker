@@ -87,3 +87,19 @@ validate QML rendering or the compositor. Run
 host for native controls, repeated update navigation and Escape handling after
 Settings returns to Library or Schedules. Physical
 suspend, power loss and physical ARM64 playback remain separate acceptance work.
+
+## Managed 1.11.4 to 1.11.5
+
+On Linux x86-64, put the published 1.11.4 amd64 archive, the two candidate
+1.11.5 archives and checksums, and the pinned Desktop 2.0.0 and 2.1.0-beta.1
+AppImages in `dist`. Run from the clean candidate commit.
+
+```sh
+YAKKER_WIDGET_COMMIT=$(git rev-parse HEAD) go test -race -count=1 -v ./internal/tool -run '^TestManagedWidgetUpgrade$'
+```
+
+The isolated shell starts the old controller, installs managed Desktop 2.0.0,
+reports Desktop as GitHub Latest and offers the new host via the 1.x pin.
+The old updater verifies and installs the new host. Its replacement checks
+Stable, chooses Preview, installs the beta, verifies the original rollback
+slot, switches back to Stable without a downgrade and restores the 1.x bar.

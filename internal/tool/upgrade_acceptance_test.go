@@ -318,7 +318,8 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	target := filepath.Join(home, ".config/omarchy/plugins/io.github.joega.yakker")
 	owner := filepath.Join(root, "original-source")
 	background := strings.HasPrefix(scenario, "background-capture-")
-	published := scenario == "published-1.9.4-upgrade"
+	managed := scenario == "managed-widget-upgrade"
+	published := scenario == "published-1.9.4-upgrade" || managed
 	libraryUpgrade := scenario == "shell-library-upgrade" || scenario == "background-capture-upgrade"
 	var oldManifest struct{ Version string }
 	acceptanceReadJSON(t, filepath.Join(legacyBundle, "manifest.json"), &oldManifest)
@@ -402,6 +403,9 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 		}
 		routes[updateRepository+"/releases/download/"+pin.Tag+"/"+name] = raw
 	}
+	if managed {
+		managedRoutes(t, routes, archives)
+	}
 	var downloadGate, stageGate *acceptanceGate
 	if scenario == "interrupted-download-retry" || scenario == "duplicate-worker-retry" {
 		downloadGate = newAcceptanceGate(t)
@@ -449,6 +453,25 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	}
 	if err := desktop.start(); err != nil {
 		t.Fatal(err)
+	}
+	beta := func(args ...string) betaStatus {
+		t.Helper()
+		raw := acceptanceMustRun(t, childCtx, home, desktop.env, append([]string{filepath.Join(target, "yakker"), "beta"}, args...)...)
+		var status betaStatus
+		if err := json.Unmarshal(raw, &status); err != nil || !status.OK {
+			t.Fatal(string(raw), err)
+		}
+		return status
+	}
+	var receipt betaState
+	receiptFile := filepath.Join(state, "yakker/updates", betaFile)
+	if managed {
+		beta("enable")
+		beta("check")
+		if s := beta("install", "2.0.0"); !s.InBar || !s.CanRollback || s.Installed != "2.0.0" {
+			t.Fatal(s)
+		}
+		acceptanceReadJSON(t, receiptFile, &receipt)
 	}
 	for _, action := range []string{"--disable-automatic", "--check"} {
 		acceptanceMustRun(t, childCtx, home, desktop.env, filepath.Join(target, "yakker"), "update", action)
@@ -570,6 +593,36 @@ func acceptanceScenario(t *testing.T, ctx context.Context, legacyBundle, archive
 	}
 	if final["version"] != wantVersion || final["ready"] != true || final["wanted"] != false || final["volume"] != float64(42) || final["muted"] != true {
 		t.Fatal("restarted controller or preferences mismatch", final)
+	}
+	if managed {
+		if s := beta("status"); s.Preview || !s.InBar || !s.CanRollback || s.Installed != "2.0.0" || !s.Enabled {
+			t.Fatal(s)
+		}
+		if s := beta("check"); s.Version != "2.0.0" {
+			t.Fatal(s)
+		}
+		if s := beta("preview"); !s.Preview || s.Version != "" {
+			t.Fatal(s)
+		}
+		if s := beta("check"); s.Version != "2.1.0-beta.1" {
+			t.Fatal(s)
+		}
+		if s := beta("install", "2.1.0-beta.1"); !s.InBar || !s.CanRollback || s.Installed != "2.1.0-beta.1" {
+			t.Fatal(s)
+		}
+		var updated betaState
+		acceptanceReadJSON(t, receiptFile, &updated)
+		if updated.Active == nil || receipt.Active == nil || updated.Active.Slot != receipt.Active.Slot {
+			t.Fatal("lost rollback slot")
+		}
+		beta("stable")
+		if s := beta("check"); s.Version != "" || s.Installed != "2.1.0-beta.1" || !s.InBar {
+			t.Fatal(s)
+		}
+		if s := beta("rollback"); s.InBar || s.Installed != "" || s.CanRollback || s.Enabled {
+			t.Fatal(s)
+		}
+		result["managedUpgradeAndRollback"] = true
 	}
 	if capture != nil {
 		capture.verify(t, childCtx, final)

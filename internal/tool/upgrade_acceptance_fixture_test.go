@@ -367,7 +367,7 @@ func (d *acceptanceDesktop) bridge(w http.ResponseWriter, r *http.Request) {
 			var raw []byte
 			raw, err = readRegular(filepath.Join(path, "manifest.json"), 16384)
 			var manifest struct{ ID string }
-			if err == nil && (json.Unmarshal(raw, &manifest) != nil || manifest.ID != "io.github.joega.yakker") {
+			if err == nil && (json.Unmarshal(raw, &manifest) != nil || manifest.ID != "io.github.joega.yakker" && manifest.ID != betaID) {
 				err = errors.New("invalid fixture manifest")
 			}
 			if err == nil && d.stageGate != nil {
