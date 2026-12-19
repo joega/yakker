@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/widget/material"
 	"github.com/joega/yakker/internal/recording"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 // The action is either a settings page or a recorder/library operation.
@@ -93,21 +94,34 @@ func latestAttempts(rows []recording.Recording) map[string]*recording.Recording 
 
 func (p *panel) schedules(g C, y int) {
 	w := width(g)
-	p.chip(g, "newRule", "+ Schedule", 24, y, 113, true, func() { p.editRule(recording.Schedule{}) })
+	p.hit(g, "newRule", "New schedule", w-160, y, 142, 36, 8, func() { p.editRule(recording.Schedule{}) }, func(g C) {
+		p.icon(g, 4, 9, 18, p.accent, icons.ContentAdd)
+		p.label(g, 25, 0, 117, 36, 14, p.accent, true, "New schedule")
+	})
 	code := p.snapshot.SchedulerReadiness
 	if p.serviceDown {
 		code = "unavailable"
 	}
 	text, action := scheduleReadiness(code)
 	color := p.sub
+	icon := icons.ActionSchedule
+	if code == "ready" {
+		color, icon = p.accent, icons.ActionDone
+	}
 	if action != "" {
-		p.chip(g, "readinessAction", action, w-126, y, 102, false, func() { p.recordingAction(action) })
+		p.chip(g, "readinessAction", action, w-270, y+1, 102, false, func() { p.recordingAction(action) })
 		color = p.red
 		w -= 112
 	}
-	p.label(g, 150, y, w-174, 34, 13, color, false, text)
+	p.icon(g, 24, y+9, 18, color, icon)
+	p.label(g, 50, y, w-218, 36, 13, color, false, text)
 	if len(p.snapshot.Schedules) == 0 {
-		p.label(g, 26, y+44, width(g)-52, 38, 14, p.sub, false, "No scheduled recordings.")
+		w = width(g)
+		y += 44 + max(0, (height(g)-y-116)/2)
+		box(g, 24, y, w-48, 66, 10, blend(p.bg, p.accent, 7))
+		p.icon(g, 40, y+20, 26, p.accent, icons.ActionEvent)
+		p.label(g, 82, y+8, w-118, 25, 15, p.fg, true, "No scheduled recordings")
+		p.label(g, 82, y+32, w-118, 24, 13, p.sub, false, "Use New schedule to record a show once or repeat it weekly.")
 		return
 	}
 	latest := latestAttempts(p.snapshot.Recordings)
@@ -119,32 +133,53 @@ func (p *panel) schedules(g C, y int) {
 	})
 }
 
-func (p *panel) scheduleRow(g C, r recording.Schedule, last *recording.Recording) D {
-	w := width(g) - 10
-	when := r.Date
-	if r.Kind != "once" {
-		var days []string
-		for _, d := range r.Weekdays {
+func scheduleWhen(r recording.Schedule) string {
+	if r.Kind == "once" {
+		return r.Date
+	}
+	var selected [7]bool
+	for _, day := range r.Weekdays {
+		if day >= 0 && day < len(selected) {
+			selected[day] = true
+		}
+	}
+	for _, preset := range repeatPresets {
+		if selected == preset.days {
+			return preset.label
+		}
+	}
+	var days []string
+	for i := range 7 {
+		d := (i + 1) % 7
+		if selected[d] {
 			days = append(days, time.Weekday(d).String()[:3])
 		}
-		when = strings.Join(days, " ")
 	}
+	return strings.Join(days, " ")
+}
+
+func (p *panel) scheduleRow(g C, r recording.Schedule, last *recording.Recording) D {
+	w := width(g) - 10
+	when := scheduleWhen(r)
 	action, command := "Pause", "disable"
 	next := "No upcoming capture"
+	color := p.sub
 	if !r.Enabled {
 		action, command, next = "Enable", "enable", "Paused"
 	} else if r.NextCaptureStart != "" {
-		next = "Capture   ·   " + recordingWindow(r.NextCaptureStart, r.NextCaptureEnd)
+		color = p.accent
+		next = "Next   ·   " + recordingWindow(r.NextCaptureStart, r.NextCaptureEnd)
 	}
-	p.listArt(g, r.StationID, 4, 8, 38)
-	p.label(g, 53, 4, w-285, 23, 14, p.fg, true, r.Label)
-	p.label(g, 53, 27, w-285, 22, 13, p.sub, false, r.StationName)
+	p.listArt(g, r.StationID, 10, 9, 42)
+	p.label(g, 65, 4, w-295, 23, 15, p.fg, true, r.Label)
+	p.label(g, 65, 27, w-295, 22, 13, p.sub, false, r.StationName)
 	p.chip(g, r.ID+"edit", "Edit", w-220, 10, 70, true, func() { p.editRule(r) })
 	p.chip(g, r.ID+"toggle", action, w-145, 10, 70, false, func() { p.check(p.change(command, r.ID)) })
 	del := p.destructive(r.ID, "Delete", func() { p.check(p.change("unschedule", r.ID)) })
 	p.chip(g, r.ID+"delete", del.label, w-70, 10, 70, false, del.run)
-	p.label(g, 53, 49, w-53, 21, 13, p.sub, false, when+"   ·   "+r.StartTime+"–"+r.EndTime+"   ·   "+r.Timezone)
-	p.label(g, 53, 70, w-53, 21, 13, p.accent, false, next)
+	p.label(g, 65, 49, w-65, 21, 13, p.sub, false, when+"   ·   "+r.StartTime+"–"+r.EndTime+"   ·   "+r.Timezone)
+	box(g, 65, 77, 7, 7, 4, color)
+	p.label(g, 79, 70, w-79, 21, 13, color, false, next)
 	h := 98
 	if last != nil && last.Status == "missed" {
 		reason, fix := missedGuidance(last.Reason)
