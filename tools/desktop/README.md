@@ -2,6 +2,8 @@
 
 [Startup, CPU and endurance checks](phase6f.md) · [Visible window memory](phase6e.md) · [Mac background playback](phase6d.md)
 
+[Phase 8G settings, scheduling, recording and performance](../../docs/desktop/phase-8g.md)
+
 [Phase 8F development screenshots and Beta 3 benchmarks](../../docs/desktop/phase-8f.md)
 
 ## Choose a beta build
