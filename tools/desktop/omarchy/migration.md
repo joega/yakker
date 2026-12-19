@@ -2,7 +2,7 @@
 
 The two widgets have different plugin IDs. Installing the desktop widget leaves the 1.11 widget and its library in place. The new bar controls and the full desktop window share one player and one 2.0 library.
 
-**Using 1.11.3 in the original bar slot?** Keep that slot in place. Middle-click for stable settings, update checks and rollback. Use the [managed rollback instructions](../../../docs/releases/1.11.3.md) instead of removing the bar entry. The following import and audio precautions apply to both installation methods.
+**Using 1.11.4 in the original bar slot?** Keep that slot in place. Middle-click for stable settings, update checks and rollback. Use the [managed rollback instructions](../../../docs/releases/1.11.4.md) instead of removing the bar entry. The following import and audio precautions apply to both installation methods.
 
 ### Switching installation methods
 
