@@ -14,7 +14,7 @@ import (
 )
 
 func TestDesktopChannels(t *testing.T) {
-	versions := []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0", "2.0.1", "2.1.0-beta.1", "2.1.0", "3.0.0"}
+	versions := []string{"2.0.0-beta.4", "2.0.0-beta.10", "2.0.0-rc.1", "2.0.0-rc.2", "2.0.0", "2.0.1", "2.1.0-beta.1", "2.1.0", "3.0.0"}
 	for i, v := range versions {
 		for j, old := range versions {
 			for _, preview := range []bool{false, true} {
@@ -76,7 +76,7 @@ func TestDesktopUpdatePolicy(t *testing.T) {
 	var r releaseChecks
 	r.load(dir, "Yakker")
 	now := time.Now()
-	if r.due(now) || r.path == "" {
+	if r.due(now) || r.path == "" || r.Preview != strings.Contains(desktopVersion, "-") {
 		t.Fatal(r)
 	}
 	if !r.save(updatePrefs{Daily: true, Attempt: now, Available: "999.0.0"}) {
