@@ -23,10 +23,10 @@ def require(condition, reason):
 
 
 def rank(version):
-    # Match the bridge's supported 2.0 series and seven-digit bounds.
-    m = re.fullmatch(r"2\.0\.(?:0-(beta|rc)\.([1-9][0-9]{0,6})|(0|[1-9][0-9]{0,6}))", version)
+    # Match the managed widget's seven-digit bounds. Only .0 gets prereleases.
+    m = re.fullmatch(r"2\.([01])\.(?:0-(beta|rc)\.([1-9][0-9]{0,6})|(0|[1-9][0-9]{0,6}))", version)
     require(m and version != "2.0.0-beta.1", f"Unsupported version {version}")
-    return {"beta": 0, "rc": 1, None: 2}[m[1]], int(m[2] or m[3])
+    return int(m[1]), {"beta": 0, "rc": 1, None: 2}[m[2]], int(m[3] or m[4])
 
 
 def sha(data):
@@ -107,21 +107,36 @@ def verify(folder, meta, version):
     return dict(schemaVersion=1, version=version, linuxAMD64=dict(size=len(data), sha256=sha(data)))
 
 
+PREVIEW = "desktop-preview.json"
+STABLE = "desktop-stable.json"
+LEGACY = "desktop-lock.json"  # 1.11.4 can only parse 2.0.x.
+
+
 def promote(current, pin):
-    candidate = pin["version"]
-    files = ["desktop-lock.json"]
-    if "-" not in candidate:
-        files.append("desktop-stable.json")
-    if "-beta." in candidate:
-        files.append("beta-lock.json")
+    version = pin["version"]
+    candidate = rank(version)
+    files = [PREVIEW]
+    if "-" not in version:
+        files.append(STABLE)
+    if version.startswith("2.0."):
+        files.append(LEGACY)
+    updates = {}
     for name in files:
         previous = current[name]
-        old = previous["version"]
+        current_version = previous["version"]
+        old = rank(current_version)
         require(previous["schemaVersion"] == 1 and
-                (old == "" and name == "desktop-stable.json" or
-                 old and (rank(old) < rank(candidate) or previous == pin)),
+                (name != LEGACY or current_version.startswith("2.0.")) and
+                (name != STABLE or "-" not in current_version),
+                f"Invalid existing pin for {name}")
+        # A 2.0 maintenance release may follow a 2.1 preview or stable release.
+        # Advance only those channels that are still on 2.0.
+        if old[0] > candidate[0]:
+            continue
+        require(old < candidate or previous == pin,
                 f"Refusing downgrade or changed bytes for {name}")
-    return {name: pin for name in files}
+        updates[name] = pin
+    return updates
 
 
 def main():
@@ -141,7 +156,7 @@ def main():
         if args.mode == "pins":
             require(args.output, "Provide a new --output directory")
             current = {n: json.loads((ROOT / "packaging" / n).read_text())
-                       for n in ["desktop-lock.json", "desktop-stable.json", "beta-lock.json"]}
+                       for n in [PREVIEW, STABLE, LEGACY]}
             pins = promote(current, pin)
             args.output.mkdir(parents=True, exist_ok=False)
             for name, value in pins.items():
